@@ -43,7 +43,7 @@ from telegram.ext import (
 # =====================================
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-MINIAPP_URL = os.getenv("MINIAPP_URL", "").strip()
+MINIAPP_URL = os.getenv("MINIAPP_URL", "https://telegram-bot-production-e2c78a29.up.railway.app/miniapp").strip()
 ADMIN_BOT_TOKEN = os.getenv("ADMIN_BOT_TOKEN")
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "5864523026")
 BOT_OWNER_ID = "5864523026"
