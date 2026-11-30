@@ -6996,9 +6996,6 @@ async def wolvpay_webhook(request):
     if not invoice_id:
         return web.Response(status=400, text="Missing invoice_id.")
 
-    if str(event.get("status", "")).upper() != "PAID":
-        return web.Response(status=200, text="Event ignored.")
-
     try:
         with sqlite3.connect(DATABASE_PATH) as db:
             row = db.execute(
@@ -7144,13 +7141,99 @@ async def wolvpay_webhook(request):
                     return web.Response(status=502, text="Could not verify invoice.")
         invoice = invoice_payload.get("data") or invoice_payload
         verified_amount = Decimal(str(invoice.get("amount", "0")))
+        provider_status = str(invoice.get("status", "")).upper()
+        event_amount = event.get("amount")
         if (
             str(invoice.get("invoice_id", invoice_id)) != invoice_id
-            or str(invoice.get("status", "")).upper() != "PAID"
             or verified_amount != Decimal(expected_amount)
-            or Decimal(str(event.get("amount", "0"))) != Decimal(expected_amount)
+            or (event_amount is not None and Decimal(str(event_amount)) != Decimal(expected_amount))
         ):
             logger.warning("WolvPay invoice verification mismatch for %s", invoice_id)
+            return web.Response(status=400, text="Invoice verification mismatch.")
+
+        if provider_status != "PAID":
+            intermediate_statuses = {
+                "CONFIRMING_PAYMENT": (
+                    "⌛️ PAGO EN CONFIRMACIÓN | UNARED",
+                    "WolvPay detectó tu pago. Está esperando confirmaciones de la red blockchain. "
+                    "No necesitas volver a pagar; UnaRed te avisará cuando quede confirmado.",
+                    "⌛️ PAGO EN CONFIRMACIÓN | UNARED",
+                    "WolvPay detectó un pago para esta factura, pero todavía espera confirmaciones blockchain. "
+                    "No entregar ni acreditar saldo hasta recibir PAID.",
+                ),
+                "UNDERPAID": (
+                    "⚠️ PAGO INCOMPLETO | UNARED",
+                    "WolvPay registró un importe inferior al requerido. Tu pedido queda pendiente de revisión. "
+                    "No realices otro pago sin consultar primero con el equipo.",
+                    "⚠️ PAGO INCOMPLETO | UNARED",
+                    "WolvPay informa que el importe recibido es inferior al solicitado. Revisar manualmente; "
+                    "no marcar como pagado ni entregar.",
+                ),
+                "EXPIRED": (
+                    "⌛️ FACTURA VENCIDA | UNARED",
+                    "Tu factura venció sin quedar confirmada. Si ya enviaste un pago, contacta al equipo "
+                    "antes de crear otra factura.",
+                    "⌛️ FACTURA VENCIDA | UNARED",
+                    "WolvPay informa que esta factura expiró. Verificar con el cliente si reporta un pago "
+                    "antes de emitir una nueva factura.",
+                ),
+            }
+            if provider_status not in intermediate_statuses:
+                return web.Response(status=200, text="Non-actionable invoice status acknowledged.")
+
+            customer_title, customer_detail, admin_title, admin_detail = intermediate_statuses[provider_status]
+            try:
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    db.execute("""CREATE TABLE IF NOT EXISTS wolvpay_status_notifications (
+                        invoice_id TEXT NOT NULL,
+                        provider_status TEXT NOT NULL,
+                        customer_sent INTEGER NOT NULL DEFAULT 0,
+                        admin_sent INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY (invoice_id, provider_status)
+                    )""")
+                    db.execute(
+                        "INSERT OR IGNORE INTO wolvpay_status_notifications (invoice_id, provider_status) VALUES (?, ?)",
+                        (invoice_id, provider_status),
+                    )
+                    state = db.execute(
+                        "SELECT customer_sent, admin_sent FROM wolvpay_status_notifications "
+                        "WHERE invoice_id=? AND provider_status=?",
+                        (invoice_id, provider_status),
+                    ).fetchone()
+
+                application = request.app["telegram_application"]
+                if not state[0]:
+                    await application.bot.send_message(
+                        chat_id=int(telegram_id),
+                        text=f"{customer_title}\\n\\n{customer_detail}\\n\\n🧾 Factura: {invoice_id}",
+                        disable_web_page_preview=True,
+                    )
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "UPDATE wolvpay_status_notifications SET customer_sent=1 "
+                            "WHERE invoice_id=? AND provider_status=?",
+                            (invoice_id, provider_status),
+                        )
+                if not state[1]:
+                    admin_bot = application.bot_data.get("admin_bot") or application.bot
+                    await admin_bot.send_message(
+                        chat_id=int(BOT_OWNER_ID),
+                        text=f"{admin_title}\\n\\n{admin_detail}\\n\\n"
+                             f"Cliente Telegram ID: {telegram_id}\\nFactura: {invoice_id}",
+                    )
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "UPDATE wolvpay_status_notifications SET admin_sent=1 "
+                            "WHERE invoice_id=? AND provider_status=?",
+                            (invoice_id, provider_status),
+                        )
+            except Exception:
+                logger.exception("Could not notify intermediate WolvPay status %s for %s.", provider_status, invoice_id)
+                return web.Response(status=500, text="Intermediate payment notification failed.")
+            return web.Response(status=200, text=f"WolvPay status {provider_status} notified.")
+
+        if Decimal(str(event.get("amount", "0"))) != Decimal(expected_amount):
+            logger.warning("WolvPay event amount mismatch for %s", invoice_id)
             return web.Response(status=400, text="Invoice verification mismatch.")
     except (aiohttp.ClientError, asyncio.TimeoutError, InvalidOperation, ValueError, TypeError):
         logger.exception("Error verifying WolvPay invoice %s", invoice_id)
