@@ -4,6 +4,7 @@ import unittest
 from customer_tracking import (
     ensure_customer_indexes,
     ensure_interaction_indexes,
+    get_customer_registration_counts,
     should_track_customer,
 )
 
@@ -47,6 +48,18 @@ class CustomerTrackingTests(unittest.TestCase):
             indexes = {row[1] for row in db.execute("PRAGMA index_list(unared_interactions)")}
             self.assertIn("idx_unared_interactions_customer_created", indexes)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM unared_interactions").fetchone()[0], 1)
+
+    def test_registration_counts_use_utc_and_exclude_owner(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute(
+                "CREATE TABLE unared_customers "
+                "(telegram_id INTEGER PRIMARY KEY, first_seen TEXT)"
+            )
+            db.execute("INSERT INTO unared_customers VALUES (1, CURRENT_TIMESTAMP)")
+            db.execute("INSERT INTO unared_customers VALUES (2, datetime('now','-3 days'))")
+            db.execute("INSERT INTO unared_customers VALUES (3, datetime('now','-8 days'))")
+            db.execute("INSERT INTO unared_customers VALUES (999, CURRENT_TIMESTAMP)")
+            self.assertEqual(get_customer_registration_counts(db, "999"), (3, 1, 2))
 
 
 if __name__ == "__main__":
