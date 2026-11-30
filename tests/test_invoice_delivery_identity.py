@@ -126,6 +126,21 @@ class DeliveryStatusIdentityTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(resolved[1]["telegram_id"], 101)
 
+    def test_reservation_blocks_duplicate_id_when_other_record_is_not_paid(self):
+        with sqlite3.connect(NAMESPACE["DATABASE_PATH"]) as db:
+            db.execute("INSERT INTO bill_invoices VALUES ('DUP-MIXED', 101, 'PAID')")
+            db.execute("INSERT INTO demo_bot_invoices VALUES ('DUP-MIXED', 202, 'PENDING')")
+            reserved = reserve_delivery(db, "DUP-MIXED", 101, 9001)
+            status_count = db.execute(
+                "SELECT COUNT(*) FROM invoice_delivery_status WHERE invoice_id='DUP-MIXED'"
+            ).fetchone()[0]
+            attempt_count = db.execute(
+                "SELECT COUNT(*) FROM invoice_delivery_attempts WHERE invoice_id='DUP-MIXED'"
+            ).fetchone()[0]
+        self.assertFalse(reserved)
+        self.assertEqual(status_count, 0)
+        self.assertEqual(attempt_count, 0)
+
     def test_reservation_blocks_duplicate_invoice_id_across_customers(self):
         with sqlite3.connect(NAMESPACE["DATABASE_PATH"]) as db:
             db.execute("INSERT INTO bill_invoices VALUES ('DUP-2', 101, 'PAID')")
