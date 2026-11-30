@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from database_config import resolve_database_path, database_storage_status
 from admin_routing import resolve_admin_route
 from customer_tracking import should_track_customer
-from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes, backfill_customer_timestamps, ensure_interaction_schema, ensure_customer_schema
+from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes, backfill_customer_timestamps, backfill_interaction_timestamps, ensure_interaction_schema, ensure_customer_schema
 from customer_tracking import get_customer_registration_counts
 
 import aiohttp
@@ -3980,34 +3980,6 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
         activity_rows = []
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
-            db.execute("""CREATE TABLE IF NOT EXISTS unared_interactions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                telegram_id INTEGER NOT NULL,
-                username TEXT NOT NULL DEFAULT '',
-                full_name TEXT NOT NULL DEFAULT '',
-                button_key TEXT NOT NULL DEFAULT '',
-                button_label TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL DEFAULT ''
-            )""")
-            interaction_columns = {
-                row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")
-            }
-            migrations = (
-                ("username", "TEXT NOT NULL DEFAULT ''"),
-                ("full_name", "TEXT NOT NULL DEFAULT ''"),
-                ("button_key", "TEXT NOT NULL DEFAULT ''"),
-                ("button_label", "TEXT NOT NULL DEFAULT ''"),
-                ("created_at", "TEXT NOT NULL DEFAULT ''"),
-            )
-            for column, definition in migrations:
-                if column not in interaction_columns:
-                    db.execute(
-                        f"ALTER TABLE unared_interactions ADD COLUMN {column} {definition}"
-                    )
-            db.execute("""UPDATE unared_interactions
-                          SET created_at=CURRENT_TIMESTAMP
-                          WHERE created_at IS NULL OR created_at=''""")
-
             total_events = db.execute(
                 "SELECT COUNT(*) FROM unared_interactions WHERE telegram_id != ?",
                 (int(BOT_OWNER_ID),),
