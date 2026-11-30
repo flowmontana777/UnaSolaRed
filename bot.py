@@ -230,6 +230,32 @@ async def notify_invoice_pending(
 
 
 
+async def notify_admin_coin_selected(application, telegram_id, service, coin):
+    """Notify the admin panel when a customer selects a WolvPay payment currency."""
+    coin_labels = {
+        "btc": "Bitcoin (BTC)",
+        "trc20_usdt": "USDT (TRC20)",
+        "ltc": "Litecoin (LTC)",
+        "bch": "Bitcoin Cash (BCH)",
+        "eth": "Ethereum (ETH)",
+        "trx": "TRON (TRX)",
+    }
+    admin_bot = application.bot_data.get("admin_bot") or application.bot
+    try:
+        await admin_bot.send_message(
+            chat_id=int(ADMIN_CHAT_ID),
+            text=(
+                "💚 UNARED | CLIENTE SELECCIONÓ MONEDA\n\n"
+                f"👤 Cliente Telegram ID: {int(telegram_id)}\n"
+                f"🛠️ Servicio: {service}\n"
+                f"💳 Moneda elegida: {coin_labels.get(coin, str(coin).upper())}\n"
+                "⌛ Estado: preparando factura WolvPay."
+            ),
+        )
+    except Exception:
+        logger.exception("No se pudo notificar al panel la selección de moneda para %s.", telegram_id)
+
+
 # =====================================
 # REGISTRO
 # =====================================
@@ -4045,6 +4071,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Pago de servicios", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -4302,6 +4329,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Método PyP", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -4429,6 +4457,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Dayler", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text(
                 "El pago automático no está configurado todavía. "
@@ -4984,6 +5013,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Páginas web", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -5628,6 +5658,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Préstamos", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -5685,6 +5716,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "iCloud", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -5846,6 +5878,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Editar y subir papel", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
