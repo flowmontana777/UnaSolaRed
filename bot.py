@@ -1935,7 +1935,7 @@ def get_invoice_reconciliation_snapshot(limit=20):
     cases.sort(key=lambda item: (
         priority.get(item["status"], 5), item["table"], item["invoice_id"]
     ))
-    return summary, cases[:max(1, min(int(limit), 50))]
+    return summary, cases[:max(1, min(int(limit), 50000))]
 
 
 async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1986,6 +1986,41 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
         logger.exception("No se pudo generar la conciliación de facturas.")
         if update.effective_message:
             await update.effective_message.reply_text("⚠️ No se pudo consultar la conciliación. No se modificó ningún registro.")
+
+
+
+async def export_admin_invoice_reconciliation(update: Update, context: ContextTypes.DEFAULT_TYPE, filter_key="ALL"):
+    """Exporta casos de conciliación en CSV desde una consulta de solo lectura."""
+    if not is_admin(update.effective_user):
+        return
+    filters = {"ALL": None, "AMBIGUOUS": {"AMBIGUOUS_ID", "AMBIGUOUS_DELIVERY"},
+               "MISMATCH": {"CUSTOMER_MISMATCH"}, "UNMATCHED": {"UNMATCHED_DELIVERY_RECORD"},
+               "MISSING": {"NO_DELIVERY_RECORD"}}
+    if filter_key not in filters:
+        filter_key = "ALL"
+    try:
+        _, cases = get_invoice_reconciliation_snapshot(limit=50000)
+        selected = [x for x in cases if filters[filter_key] is None or x["status"] in filters[filter_key]]
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["tabla_origen", "invoice_id", "telegram_id", "estado", "estado_entrega"])
+        for item in selected:
+            writer.writerow([item.get("table", ""), item.get("invoice_id", ""),
+                             item.get("telegram_id", ""), item.get("status", ""),
+                             item.get("delivery_status", "")])
+        document = BytesIO(output.getvalue().encode("utf-8-sig"))
+        document.name = f"unared_conciliacion_{filter_key.lower()}.csv"
+        document.seek(0)
+        await context.bot.send_document(
+            chat_id=update.effective_chat.id, document=document,
+            caption=f"UNARED // Conciliación · {filter_key} · {len(selected)} casos · Solo lectura",
+        )
+    except (sqlite3.Error, OSError, TypeError, ValueError):
+        logger.exception("No se pudo exportar la conciliación de facturas.")
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text="⚠️ No se pudo exportar la conciliación. No se modificó ningún registro.",
+        )
 
 
 def _admin_health_history_path():
@@ -4140,7 +4175,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         "admin_home", "admin_stats", "admin_stats_more", "admin_alert_priority", "admin_invoice_reconciliation", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
-    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:", "admin_notification_history:", "admin_invoice_reconciliation:")):
+    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:", "admin_notification_history:", "admin_invoice_reconciliation:", "admin_invoice_reconciliation_export:")):
         await query.answer()
         if query.data != "admin_search_prompt":
             context.user_data.pop("admin_customer_search_pending", None)
@@ -4161,7 +4196,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_delivery_reviews": admin_delivery_reviews,
                 "admin_paid_undelivered": admin_paid_undelivered,
             }
-            if query.data == "admin_export_activity":
+            if str(query.data).startswith("admin_invoice_reconciliation_export:"):
+                filter_key = str(query.data).split(":", 1)[1].upper()
+                await export_admin_invoice_reconciliation(update, context, filter_key)
+            elif query.data == "admin_export_activity":
                 await export_admin_activity(update, context)
             elif str(query.data).startswith("admin_export_customers:"):
                 customer_filter = str(query.data).split(":", 1)[1]
@@ -4202,6 +4240,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     else "admin_delivery_reviews" if str(query.data).startswith("admin_delivery_reviews:")
                     else "admin_paid_undelivered" if str(query.data).startswith("admin_paid_undelivered:")
                     else "admin_notification_history" if str(query.data).startswith("admin_notification_history:")
+                    else "admin_invoice_reconciliation" if str(query.data).startswith("admin_invoice_reconciliation:")
                     else query.data
                 )
                 await admin_routes[route_key](update, context)
