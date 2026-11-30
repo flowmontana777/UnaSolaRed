@@ -1124,6 +1124,29 @@ def admin_dashboard_keyboard():
     ])
 
 
+async def _download_admin_panel_photo():
+    """Descarga la portada desde el hosting y entrega bytes al cliente de Telegram."""
+    timeout = aiohttp.ClientTimeout(total=25)
+    headers = {"User-Agent": "UnaRedBot/1.0"}
+    async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+        async with session.get(ADMIN_PANEL_PHOTO_URL, allow_redirects=True) as response:
+            response.raise_for_status()
+            content_type = response.headers.get("Content-Type", "").lower()
+            if not content_type.startswith("image/"):
+                raise ValueError(
+                    f"La portada no devolvió una imagen (Content-Type: {content_type or 'desconocido'})."
+                )
+            image_data = await response.read()
+            if not image_data:
+                raise ValueError("La portada descargada está vacía.")
+            if len(image_data) > 10 * 1024 * 1024:
+                raise ValueError("La portada supera el límite de 10 MB.")
+    photo = BytesIO(image_data)
+    photo.name = "unared-admin-panel.jpg"
+    photo.seek(0)
+    return photo
+
+
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user):
         await update.effective_message.reply_text("⛔ Panel privado.")
@@ -1139,30 +1162,35 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     keyboard = admin_dashboard_keyboard()
 
-    # Al volver desde una sección, reemplaza la foto del mensaje del panel
-    # existente. Así Telegram deja de mostrar la portada anterior.
-    query = update.callback_query
-    message = query.message if query else None
-    if message and message.photo:
-        try:
-            await message.edit_media(
-                media=InputMediaPhoto(media=ADMIN_PANEL_PHOTO_URL, caption=caption),
-                reply_markup=keyboard,
-            )
-            return
-        except Exception:
-            logger.exception("No se pudo reemplazar la imagen del panel existente; se enviará una nueva.")
-
     try:
+        # Descarga desde el servidor del bot: Telegram recibe el archivo,
+        # no tiene que acceder por su cuenta al enlace externo.
+        photo = await _download_admin_panel_photo()
+        query = update.callback_query
+        message = query.message if query else None
+
+        # Si regresamos desde un módulo, sustituimos la foto del panel anterior.
+        if message and message.photo:
+            try:
+                await message.edit_media(
+                    media=InputMediaPhoto(media=photo, caption=caption),
+                    reply_markup=keyboard,
+                )
+                return
+            except Exception:
+                logger.exception(
+                    "No se pudo editar la portada existente; se enviará un panel nuevo."
+                )
+
         await update.effective_message.reply_photo(
-            photo=ADMIN_PANEL_PHOTO_URL,
+            photo=photo,
             caption=caption,
             reply_markup=keyboard,
         )
     except Exception:
-        logger.exception("No se pudo cargar la portada del panel administrativo.")
+        logger.exception("No se pudo descargar o enviar la portada del panel administrativo.")
         await update.effective_message.reply_text(
-            caption + "\n\n⚠️ Portada no disponible; los controles siguen activos.",
+            caption + "\n\n⚠️ No se pudo cargar la portada; los controles siguen activos.",
             reply_markup=keyboard,
         )
 
