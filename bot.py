@@ -10494,6 +10494,20 @@ async def wolvpay_webhook(request):
 
     try:
         with sqlite3.connect(DATABASE_PATH) as db:
+            # Nunca procesar un webhook si el invoice_id aparece en más de una
+            # tabla, incluso cuando solo uno de los registros esté pagado.
+            resolved_invoice, identity_error = resolve_invoice_source(db, invoice_id)
+            if identity_error == "AMBIGUOUS":
+                logger.error(
+                    "WolvPay webhook ignored: ambiguous invoice_id=%s across invoice tables.",
+                    invoice_id,
+                )
+                return web.Response(status=200, text="Ambiguous invoice ignored.")
+            if not resolved_invoice:
+                logger.warning("Received WolvPay event for unknown invoice %s", invoice_id)
+                return web.Response(status=200, text="Unknown invoice ignored.")
+            resolved_table, _resolved_record = resolved_invoice
+
             row = db.execute(
                 "SELECT telegram_id, amount, username, status FROM dayler_invoices WHERE invoice_id = ?",
                 (invoice_id,),
@@ -10564,8 +10578,28 @@ async def wolvpay_webhook(request):
         return web.Response(status=500, text="Database error.")
 
     if not row:
-        logger.warning("Received WolvPay event for unknown invoice %s", invoice_id)
-        return web.Response(status=200, text="Unknown invoice ignored.")
+        logger.warning("WolvPay invoice source %s was resolved but its expected record could not be loaded.", invoice_id)
+        return web.Response(status=200, text="Invoice record unavailable.")
+
+    expected_source_by_type = {
+        "dayler": "dayler_invoices",
+        "pyp": "pyp_invoices",
+        "pages": "pages_invoices",
+        "icloud": "icloud_invoices",
+        "demo": "demo_bot_invoices",
+        "bank_statement": "bank_statement_invoices",
+        "bill": "bill_invoices",
+        "edit_upload": "edit_upload_invoices",
+        "ssn_assistance": "ssn_assistance_invoices",
+        "wallet_topup": "wallet_topup_invoices",
+        "loans": "loans_invoices",
+    }
+    if expected_source_by_type.get(invoice_type) != resolved_table:
+        logger.error(
+            "WolvPay webhook source mismatch: invoice_id=%s resolved=%s queried=%s",
+            invoice_id, resolved_table, expected_source_by_type.get(invoice_type),
+        )
+        return web.Response(status=200, text="Invoice source mismatch ignored.")
 
     if invoice_type == "ssn_assistance":
         telegram_id, expected_amount, current_status = row
