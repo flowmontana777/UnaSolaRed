@@ -1,0 +1,47 @@
+import ast
+import unittest
+from pathlib import Path
+
+BOT_PATH = Path(__file__).resolve().parents[1] / "bot.py"
+SOURCE = BOT_PATH.read_text(encoding="utf-8")
+TREE = ast.parse(SOURCE)
+
+
+class InvoiceReconciliationLayoutTests(unittest.TestCase):
+    def test_report_uses_real_newlines_and_structured_sections(self):
+        handler = next(
+            node for node in TREE.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "admin_invoice_reconciliation"
+        )
+        source = ast.get_source_segment(SOURCE, handler)
+        self.assertIn('admin_terminal_report("\\n".join(lines))', source)
+        self.assertIn("RESUMEN GENERAL", source)
+        self.assertIn("CASO {index:03d}", source)
+        self.assertIn("SOLO LECTURA", source)
+
+    def test_report_has_filter_pagination_and_csv_export_actions(self):
+        handler = next(
+            node for node in TREE.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "admin_invoice_reconciliation"
+        )
+        source = ast.get_source_segment(SOURCE, handler)
+        self.assertIn("admin_invoice_reconciliation_export:{filter_key}", source)
+        self.assertIn("admin_invoice_reconciliation:{filter_key}:{page-1}", source)
+        self.assertIn("admin_invoice_reconciliation:{filter_key}:{page+1}", source)
+
+    def test_reconciliation_does_not_write_to_database(self):
+        handler = next(
+            node for node in TREE.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "admin_invoice_reconciliation"
+        )
+        source = ast.get_source_segment(SOURCE, handler)
+        self.assertNotIn("UPDATE ", source)
+        self.assertNotIn("INSERT INTO ", source)
+        self.assertNotIn("DELETE FROM ", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1984,7 +1984,7 @@ def get_invoice_reconciliation_snapshot(limit=20):
 
 
 async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Conciliación administrativa paginada y filtrable; solo lectura."""
+    """Conciliación administrativa ordenada, paginada y filtrable; solo lectura."""
     if not is_admin(update.effective_user):
         return
     query = update.callback_query
@@ -1994,44 +1994,128 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
         page = max(1, int(parts[2])) if len(parts) > 2 else 1
     except (TypeError, ValueError):
         page = 1
-    filters = {"ALL": None, "AMBIGUOUS": {"AMBIGUOUS_ID", "AMBIGUOUS_DELIVERY"},
-               "MISMATCH": {"CUSTOMER_MISMATCH"}, "UNMATCHED": {"UNMATCHED_DELIVERY_RECORD"},
-               "MISSING": {"NO_DELIVERY_RECORD"}}
+
+    filters = {
+        "ALL": None,
+        "AMBIGUOUS": {"AMBIGUOUS_ID", "AMBIGUOUS_DELIVERY"},
+        "MISMATCH": {"CUSTOMER_MISMATCH"},
+        "UNMATCHED": {"UNMATCHED_DELIVERY_RECORD"},
+        "MISSING": {"NO_DELIVERY_RECORD"},
+    }
+    filter_labels = {
+        "ALL": "TODAS",
+        "AMBIGUOUS": "AMBIGUAS",
+        "MISMATCH": "CLIENTE DISTINTO",
+        "UNMATCHED": "SIN FACTURA",
+        "MISSING": "SIN ENTREGA",
+    }
+    status_labels = {
+        "AMBIGUOUS_ID": "ID DE FACTURA DUPLICADO",
+        "AMBIGUOUS_DELIVERY": "VARIOS REGISTROS DE ENTREGA",
+        "CUSTOMER_MISMATCH": "CLIENTE NO COINCIDE",
+        "UNMATCHED_DELIVERY_RECORD": "REGISTRO SIN FACTURA PAGADA",
+        "NO_DELIVERY_RECORD": "SIN REGISTRO DE ENTREGA",
+        "DELIVERY_FAILED": "ENTREGA FALLIDA",
+        "DELIVERY_REVIEW": "ENTREGA EN REVISIÓN",
+        "DELIVERY_RETRY_READY": "REINTENTO DISPONIBLE",
+        "DELIVERY_UNKNOWN": "ESTADO DE ENTREGA DESCONOCIDO",
+        "SENT_RECORD": "ENTREGA REGISTRADA",
+    }
     if filter_key not in filters:
         filter_key = "ALL"
+
     try:
         summary, cases = get_invoice_reconciliation_snapshot(limit=5000)
-        selected = [x for x in cases if filters[filter_key] is None or x["status"] in filters[filter_key]]
-        page_size = 8
+        selected = [
+            item for item in cases
+            if filters[filter_key] is None or item["status"] in filters[filter_key]
+        ]
+        page_size = 5
         total_pages = max(1, (len(selected) + page_size - 1) // page_size)
         page = min(page, total_pages)
         visible = selected[(page - 1) * page_size:page * page_size]
-        lines = ["▤ CONCILIACIÓN DE FACTURAS / SOLO LECTURA", "",
-                 f"Pagadas: {summary['paid']} · Entregadas: {summary['delivered']}",
-                 f"Sin entrega: {summary['without_delivery']} · Ambiguas: {summary['ambiguous']}",
-                 f"Cliente distinto: {summary['customer_mismatch']} · Sin factura: {summary['unmatched_delivery_records']}",
-                 "", f"FILTRO: {filter_key} · CASOS: {len(selected)} · PÁGINA: {page}/{total_pages}", ""]
+
+        lines = [
+            "▤ CONCILIACIÓN DE FACTURAS",
+            "SOLO LECTURA · NO MODIFICA PAGOS NI ENTREGAS",
+            "",
+            "┏━━ RESUMEN GENERAL ━━━━━━━━━",
+            f"┃ Facturas pagadas       {summary['paid']}",
+            f"┃ Entregas registradas   {summary['delivered']}",
+            f"┃ Sin registro entrega   {summary['without_delivery']}",
+            f"┃ Casos ambiguos         {summary['ambiguous']}",
+            f"┃ Cliente no coincide    {summary['customer_mismatch']}",
+            f"┃ Registros sin factura  {summary['unmatched_delivery_records']}",
+            "┗━━━━━━━━━━━━━━━━━━━━━━━━━━",
+            "",
+            f"▸ FILTRO: {filter_labels[filter_key]}",
+            f"▸ CASOS: {len(selected)}    ·    PÁGINA: {page}/{total_pages}",
+            "",
+        ]
+
         if not visible:
-            lines.append("✓ No hay casos para este filtro.")
-        for item in visible:
-            lines.append(f"• {item['table']} · Factura {item['invoice_id'] or 'SIN ID'} · Cliente {item['telegram_id'] or 'NO IDENTIFICADO'} · {item['status']}")
-        lines.extend(["", "Los casos requieren revisión manual. No se modifican registros ni se envían mensajes."])
+            lines.extend(["✓ SIN CASOS", "No hay registros para el filtro seleccionado."])
+        else:
+            for index, item in enumerate(visible, start=(page - 1) * page_size + 1):
+                status = str(item.get("status") or "UNKNOWN").upper()
+                label = status_labels.get(status, status.replace("_", " "))
+                invoice_id = str(item.get("invoice_id") or "SIN ID")
+                telegram_id = item.get("telegram_id")
+                customer = str(telegram_id) if telegram_id else "NO IDENTIFICADO"
+                source = str(item.get("table") or "ORIGEN DESCONOCIDO")
+                lines.extend([
+                    f"┌─ CASO {index:03d} ─────────────────",
+                    f"│ FACTURA: {invoice_id}",
+                    f"│ CLIENTE: {customer}",
+                    f"│ ESTADO:  {label}",
+                    f"│ ORIGEN:  {source}",
+                ])
+                if item.get("delivery_status"):
+                    lines.append(f"│ ENTREGA: {item['delivery_status']}")
+                lines.append("└────────────────────────────")
+
+        lines.extend([
+            "",
+            "ℹ Revisa cada caso antes de actuar.",
+            "Esta pantalla solo consulta información.",
+        ])
+
         buttons = [
-            [InlineKeyboardButton("TODOS", callback_data="admin_invoice_reconciliation:ALL:1"), InlineKeyboardButton("AMBIGUOS", callback_data="admin_invoice_reconciliation:AMBIGUOUS:1")],
-            [InlineKeyboardButton("CLIENTE DISTINTO", callback_data="admin_invoice_reconciliation:MISMATCH:1"), InlineKeyboardButton("SIN FACTURA", callback_data="admin_invoice_reconciliation:UNMATCHED:1")],
+            [
+                InlineKeyboardButton("TODAS", callback_data="admin_invoice_reconciliation:ALL:1"),
+                InlineKeyboardButton("AMBIGUAS", callback_data="admin_invoice_reconciliation:AMBIGUOUS:1"),
+            ],
+            [
+                InlineKeyboardButton("CLIENTE DISTINTO", callback_data="admin_invoice_reconciliation:MISMATCH:1"),
+                InlineKeyboardButton("SIN FACTURA", callback_data="admin_invoice_reconciliation:UNMATCHED:1"),
+            ],
             [InlineKeyboardButton("SIN ENTREGA", callback_data="admin_invoice_reconciliation:MISSING:1")],
         ]
         nav = []
-        if page > 1: nav.append(InlineKeyboardButton("‹ ANTERIOR", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page-1}"))
-        if page < total_pages: nav.append(InlineKeyboardButton("SIGUIENTE ›", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page+1}"))
-        if nav: buttons.append(nav)
-        buttons.append([InlineKeyboardButton("↻ ACTUALIZAR", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page}"), InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")])
-        await present_admin_text_report(update, admin_terminal_report("\\n".join(lines)), InlineKeyboardMarkup(buttons))
+        if page > 1:
+            nav.append(InlineKeyboardButton("‹ ANTERIOR", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page-1}"))
+        if page < total_pages:
+            nav.append(InlineKeyboardButton("SIGUIENTE ›", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page+1}"))
+        if nav:
+            buttons.append(nav)
+        buttons.append([
+            InlineKeyboardButton("▤ EXPORTAR CSV", callback_data=f"admin_invoice_reconciliation_export:{filter_key}"),
+        ])
+        buttons.append([
+            InlineKeyboardButton("↻ ACTUALIZAR", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page}"),
+            InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home"),
+        ])
+        await present_admin_text_report(
+            update,
+            admin_terminal_report("\n".join(lines)),
+            InlineKeyboardMarkup(buttons),
+        )
     except (sqlite3.Error, OSError, TypeError, ValueError):
         logger.exception("No se pudo generar la conciliación de facturas.")
         if update.effective_message:
-            await update.effective_message.reply_text("⚠️ No se pudo consultar la conciliación. No se modificó ningún registro.")
-
+            await update.effective_message.reply_text(
+                "⚠️ No se pudo consultar la conciliación. No se modificó ningún registro."
+            )
 
 
 async def export_admin_invoice_reconciliation(update: Update, context: ContextTypes.DEFAULT_TYPE, filter_key="ALL"):
