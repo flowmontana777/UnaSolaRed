@@ -1301,6 +1301,24 @@ async def _download_admin_panel_photo():
     return photo
 
 
+async def _send_admin_panel_photo(message, context):
+    """Envía la portada en segundo plano; nunca bloquea la aparición del menú."""
+    try:
+        photo_file_id = context.application.bot_data.get("admin_panel_photo_file_id")
+        photo_source = photo_file_id or ADMIN_PANEL_PHOTO_URL
+        sent_message = await message.reply_photo(
+            photo=photo_source,
+            connect_timeout=3,
+            read_timeout=5,
+            write_timeout=5,
+            pool_timeout=3,
+        )
+        if sent_message.photo:
+            context.application.bot_data["admin_panel_photo_file_id"] = sent_message.photo[-1].file_id
+    except Exception:
+        logger.exception("No se pudo enviar la portada del panel; el menú de texto permanece disponible.")
+
+
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user):
         await update.effective_message.reply_text("⛔ Panel privado.")
@@ -1319,52 +1337,30 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     message = query.message if query else None
 
-    # Si regresamos desde un módulo, reutilizamos la foto del mensaje actual.
-    if message and message.photo:
+    # Al volver desde una sección, editar el mensaje actual evita llamadas de red extra.
+    if message:
         try:
-            await message.edit_caption(caption=caption, reply_markup=keyboard)
+            if message.photo:
+                await message.edit_caption(caption=caption, reply_markup=keyboard)
+            else:
+                await message.edit_text(caption, reply_markup=keyboard, disable_web_page_preview=True)
             return
         except Exception as exc:
             if "message is not modified" in str(exc).lower():
                 return
-            logger.warning("No se pudo reutilizar la portada actual del panel: %s", exc)
+            logger.warning("No se pudo actualizar el mensaje actual del panel: %s", exc)
 
-    try:
-        # Telegram file_id evita descargar y volver a subir la portada en cada /start o /panel.
-        photo_file_id = context.application.bot_data.get("admin_panel_photo_file_id")
-        if photo_file_id:
-            sent_message = await update.effective_message.reply_photo(
-                photo=photo_file_id,
-                caption=caption,
-                reply_markup=keyboard,
-            )
-            if sent_message.photo:
-                context.application.bot_data["admin_panel_photo_file_id"] = sent_message.photo[-1].file_id
-            return
-
-        # Primera carga de esta ejecución: descargar y subir una sola vez.
-        photo_bytes = context.application.bot_data.get("admin_panel_photo_bytes")
-        if not photo_bytes:
-            downloaded_photo = await _download_admin_panel_photo()
-            photo_bytes = downloaded_photo.getvalue()
-            context.application.bot_data["admin_panel_photo_bytes"] = photo_bytes
-
-        photo = BytesIO(photo_bytes)
-        photo.name = "unared-admin-panel.jpg"
-        photo.seek(0)
-        sent_message = await update.effective_message.reply_photo(
-            photo=photo,
-            caption=caption,
-            reply_markup=keyboard,
-        )
-        if sent_message.photo:
-            context.application.bot_data["admin_panel_photo_file_id"] = sent_message.photo[-1].file_id
-    except Exception:
-        logger.exception("No se pudo descargar o enviar la portada del panel administrativo.")
-        await update.effective_message.reply_text(
-            caption + "\n\n⚠️ No se pudo cargar la portada; los controles siguen activos.",
-            reply_markup=keyboard,
-        )
+    # Mostrar los controles primero: la portada nunca debe retrasar /start ni /panel.
+    menu_message = await update.effective_message.reply_text(
+        caption,
+        reply_markup=keyboard,
+        disable_web_page_preview=True,
+    )
+    context.application.create_task(
+        _send_admin_panel_photo(menu_message, context),
+        update=update,
+        name="admin-panel-photo",
+    )
 
 
 async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_TYPE, telegram_id: int):
