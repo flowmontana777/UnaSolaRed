@@ -1026,6 +1026,47 @@ def update_invoice_delivery_status(invoice_id, status, error=None):
         )
 
 
+def resolve_invoice_source(db, invoice_id, telegram_id=None, required_status=None):
+    """Resuelve una factura por tabla de origen; nunca elige arbitrariamente entre colisiones."""
+    invoice_id = str(invoice_id or "").strip()
+    if not invoice_id:
+        return None, None
+    matches = []
+    for table_name in INVOICE_TABLES:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            (table_name,),
+        ).fetchone()
+        if not exists:
+            continue
+        columns = {row[1] for row in db.execute("PRAGMA table_info(" + table_name + ")")}
+        if "invoice_id" not in columns:
+            continue
+        selected = ["invoice_id"]
+        if "telegram_id" in columns:
+            selected.append("telegram_id")
+        if "status" in columns:
+            selected.append("status")
+        rows = db.execute(
+            "SELECT " + ", ".join(selected) + " FROM " + table_name + " WHERE invoice_id=?",
+            (invoice_id,),
+        ).fetchall()
+        for row in rows:
+            values = dict(zip(selected, row))
+            if telegram_id is not None:
+                try:
+                    if int(values.get("telegram_id")) != int(telegram_id):
+                        continue
+                except (TypeError, ValueError):
+                    continue
+            if required_status is not None and str(values.get("status") or "").upper() != str(required_status).upper():
+                continue
+            matches.append((table_name, values))
+    if len(matches) != 1:
+        return None, "NOT_FOUND" if not matches else "AMBIGUOUS"
+    return matches[0], None
+
+
 def ensure_order_tracking_columns(db):
     """Prepara fechas de seguimiento sin alterar facturas ni estados existentes."""
     for table_name in INVOICE_TABLES:
@@ -8984,29 +9025,23 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
-                invoice_found = False
-                for candidate in INVOICE_TABLES:
-                    exists = db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                        (candidate,),
-                    ).fetchone()
-                    if not exists:
-                        continue
-                    row = db.execute(
-                        "SELECT telegram_id, status FROM " + candidate + " WHERE invoice_id=?",
-                        (invoice_id,),
-                    ).fetchone()
-                    if row:
-                        invoice_found = (
-                            int(row[0]) == telegram_id
-                            and str(row[1] or "").upper() == "PAID"
-                        )
-                        break
-                if not invoice_found:
+                resolved, resolve_error = resolve_invoice_source(
+                    db, invoice_id, telegram_id=telegram_id, required_status="PAID"
+                )
+                if not resolved:
                     db.rollback()
                     context.user_data.pop("invoice_delivery_request", None)
-                    await update.message.reply_text("⚠️ La factura ya no está disponible o el pago no figura como confirmado.")
+                    if resolve_error == "AMBIGUOUS":
+                        await update.message.reply_text(
+                            "⚠️ Hay más de una factura con ese ID. No se enviará nada; "
+                            "abre la ficha correcta del cliente y selecciona la factura por servicio."
+                        )
+                    else:
+                        await update.message.reply_text(
+                            "⚠️ La factura ya no está disponible o el pago no figura como confirmado."
+                        )
                     return
+                source_table, source_invoice = resolved
                 reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
                 if not reserved:
                     db.rollback()
