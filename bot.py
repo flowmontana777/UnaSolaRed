@@ -360,63 +360,29 @@ def digital_music_menu():
 # =====================================
 
 def main_menu(user=None):
+    # Terminal UI nativa de Telegram. Se conservan todos los callback_data existentes.
     keyboard = [
         [
-            InlineKeyboardButton(
-                "🏦 Bancos",
-                callback_data="menu_banks",
-            ),
+            InlineKeyboardButton("▣  BANCOS", callback_data="menu_banks", style="success"),
+            InlineKeyboardButton("⇄  REMESAS", callback_data="remesas", style="success"),
         ],
         [
-            InlineKeyboardButton(
-                "💸 Remesas",
-                callback_data="remesas",
-            ),
-            InlineKeyboardButton(
-                "💡 Pago Bill",
-                callback_data="pagos",
-            ),
+            InlineKeyboardButton("▤  PAGO BILL", callback_data="pagos", style="success"),
+            InlineKeyboardButton("▧  AMAZON", callback_data="amazon", style="success"),
         ],
         [
-            InlineKeyboardButton(
-                "🛒 Amazon",
-                callback_data="amazon",
-            ),
-            InlineKeyboardButton(
-                "🍏 Apple",
-                callback_data="apple",
-            ),
+            InlineKeyboardButton("◈  APPLE", callback_data="apple", style="success"),
+            InlineKeyboardButton("✈  VUELOS", callback_data="vuelos", style="success"),
         ],
         [
-            InlineKeyboardButton(
-                "✈️ Vuelos",
-                callback_data="vuelos",
-            ),
-            InlineKeyboardButton(
-                "📟 Modo Digital",
-                callback_data="digital",
-            ),
+            InlineKeyboardButton("♫  MODO DIGITAL", callback_data="digital", style="success"),
+            InlineKeyboardButton("⌘  HERRAMIENTAS", callback_data="menu_tools", style="success"),
         ],
         [
-            InlineKeyboardButton(
-                "💻ＨＥＲＲＡＭＩＥＮＴＡＳ💸",
-                callback_data="menu_tools",
-                style="success",
-            ),
+            InlineKeyboardButton("▣  MI PERFIL", callback_data="my_profile", style="primary"),
         ],
         [
-            InlineKeyboardButton(
-                "🥷🏻𝐌𝐈 𝐏𝐄𝐑𝐅𝐈𝐋",
-                callback_data="my_profile",
-                style="primary",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                "💚 Ser Parte de UnaRed",
-                url=GROUP_LINK,
-                style="success",
-            )
+            InlineKeyboardButton("✚  SER PARTE DE UNARED", url=GROUP_LINK, style="success"),
         ],
     ]
 
@@ -424,8 +390,9 @@ def main_menu(user=None):
     if is_admin(user):
         keyboard.append([
             InlineKeyboardButton(
-                "⚙️ Panel de administración",
+                "⚙  PANEL DE ADMINISTRACIÓN",
                 url="https://t.me/Unaredadminbot?start=admin_panel",
+                style="primary",
             )
         ])
 
@@ -1140,16 +1107,19 @@ async def publish_channel_menu(update: Update, context: ContextTypes.DEFAULT_TYP
         )
 
 def admin_dashboard_keyboard():
+    # Consola administrativa nativa; callback_data preservados para no romper handlers.
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("📊 Estadísticas", callback_data="admin_stats"),
-            InlineKeyboardButton("👥 Clientes", callback_data="admin_customers"),
+            InlineKeyboardButton("▥  ESTADÍSTICAS", callback_data="admin_stats", style="success"),
+            InlineKeyboardButton("♙  CLIENTES", callback_data="admin_customers", style="success"),
         ],
         [
-            InlineKeyboardButton("💳 Facturación", callback_data="admin_billing"),
-            InlineKeyboardButton("🕘 Actividad", callback_data="admin_activity"),
+            InlineKeyboardButton("▤  FACTURACIÓN", callback_data="admin_billing", style="success"),
+            InlineKeyboardButton("◷  ACTIVIDAD", callback_data="admin_activity", style="success"),
         ],
-        [InlineKeyboardButton("🔎 Buscar cliente", callback_data="admin_search_help")],
+        [
+            InlineKeyboardButton("⌕  BUSCAR CLIENTE", callback_data="admin_search_help", style="primary"),
+        ],
     ])
 
 
@@ -1158,11 +1128,13 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text("⛔ Panel privado.")
         return
     caption = (
-        "💚 UNARED | ADMIN\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "CENTRO DE CONTROL PRIVADO\n\n"
-        "Administra clientes, revisa la actividad y consulta la facturación "
-        "desde un solo lugar."
+        "🟩 UNARED // ADMIN CORE\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "CONSOLA DE CONTROL PRIVADA\n"
+        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        "ESTADO: OPERATIVO  •  ACCESO: PROPIETARIO\n\n"
+        "Selecciona un módulo para administrar clientes, "
+        "supervisar actividad y revisar facturación."
     )
     try:
         await update.effective_message.reply_photo(
@@ -3007,10 +2979,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
     welcome = (
-        "💚 UNARED | LA RED QUE MUEVE TU DINERO\n\n"
-        "Todos tus servicios en un solo lugar.\n"
-        "Selecciona la opción que necesitas y nuestro equipo "
-        "recibirá tu solicitud.\n\n"
+        "🟩 UNARED // TERMINAL 01\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "LA RED QUE MUEVE TU DINERO\n"
+        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        "SISTEMA: EN LÍNEA  •  ACCESO: AUTORIZADO\n\n"
+        "Selecciona un módulo para continuar. "
+        "Cada opción abre su flujo directamente dentro de Telegram.\n"
     )
 
     await update.effective_message.reply_photo(
