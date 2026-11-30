@@ -1,7 +1,11 @@
 import os
 import unittest
 
-from database_config import DEFAULT_DATABASE_FILENAME, resolve_database_path
+from database_config import (
+    DEFAULT_DATABASE_FILENAME,
+    database_storage_status,
+    resolve_database_path,
+)
 
 
 class DatabasePathTests(unittest.TestCase):
@@ -28,6 +32,38 @@ class DatabasePathTests(unittest.TestCase):
 
     def test_local_default_is_preserved_without_railway_volume(self):
         self.assertEqual(resolve_database_path({}), DEFAULT_DATABASE_FILENAME)
+
+    def test_railway_without_volume_warns_that_persistence_is_unverified(self):
+        state, detail = database_storage_status(
+            {"RAILWAY_ENVIRONMENT": "production"},
+            "/app/unared_payments.sqlite3",
+        )
+        self.assertEqual(state, "WARN")
+        self.assertIn("persistencia no verificada", detail)
+
+    def test_railway_database_inside_volume_is_accepted(self):
+        state, detail = database_storage_status(
+            {"RAILWAY_ENVIRONMENT": "production", "RAILWAY_VOLUME_MOUNT_PATH": "/data"},
+            "/data/unared_payments.sqlite3",
+        )
+        self.assertEqual(state, "OK")
+        self.assertIn("dentro", detail)
+
+    def test_explicit_database_path_outside_volume_warns(self):
+        state, detail = database_storage_status(
+            {
+                "RAILWAY_ENVIRONMENT": "production",
+                "RAILWAY_VOLUME_MOUNT_PATH": "/data",
+                "DATABASE_PATH": "/app/unared_payments.sqlite3",
+            },
+        )
+        self.assertEqual(state, "WARN")
+        self.assertIn("fuera", detail)
+
+    def test_local_environment_is_reported_without_railway_warning(self):
+        state, detail = database_storage_status({}, "/tmp/unared.sqlite3")
+        self.assertEqual(state, "OK")
+        self.assertIn("local", detail)
 
 
 if __name__ == "__main__":
