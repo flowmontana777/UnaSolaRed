@@ -1280,7 +1280,7 @@ def admin_dashboard_keyboard():
 
 async def _download_admin_panel_photo():
     """Descarga la portada desde el hosting y la entrega como archivo al bot."""
-    timeout = aiohttp.ClientTimeout(total=25)
+    timeout = aiohttp.ClientTimeout(total=10, connect=5)
     headers = {"User-Agent": "UnaRedBot/1.0"}
     async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
         async with session.get(ADMIN_PANEL_PHOTO_URL, allow_redirects=True) as response:
@@ -1305,6 +1305,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user):
         await update.effective_message.reply_text("⛔ Panel privado.")
         return
+
     caption = (
         "🟩 UNARED // ADMIN CORE\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
@@ -1315,20 +1316,31 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "supervisar actividad y revisar facturación."
     )
     keyboard = admin_dashboard_keyboard()
-    try:
-        # Se descarga en el servidor para no depender del acceso de Telegram a i.ibb.co.
-        photo = await _download_admin_panel_photo()
-        query = update.callback_query
-        message = query.message if query else None
-        if message and message.photo:
-            try:
-                await message.edit_media(
-                    media=InputMediaPhoto(media=photo, caption=caption),
-                    reply_markup=keyboard,
-                )
+    query = update.callback_query
+    message = query.message if query else None
+
+    # Al volver desde un módulo, reutilizar la portada que ya está en Telegram.
+    # Así evitamos descargar la misma imagen en cada navegación del panel.
+    if message and message.photo:
+        try:
+            await message.edit_caption(caption=caption, reply_markup=keyboard)
+            return
+        except Exception as exc:
+            if "message is not modified" in str(exc).lower():
                 return
-            except Exception:
-                logger.exception("No se pudo reemplazar la portada del panel existente; se enviará otra.")
+            logger.warning("No se pudo reutilizar la portada actual del panel: %s", exc)
+
+    try:
+        # La imagen se descarga una sola vez por ejecución y se conserva en memoria.
+        photo_bytes = context.application.bot_data.get("admin_panel_photo_bytes")
+        if not photo_bytes:
+            downloaded_photo = await _download_admin_panel_photo()
+            photo_bytes = downloaded_photo.getvalue()
+            context.application.bot_data["admin_panel_photo_bytes"] = photo_bytes
+
+        photo = BytesIO(photo_bytes)
+        photo.name = "unared-admin-panel.jpg"
+        photo.seek(0)
         await update.effective_message.reply_photo(
             photo=photo,
             caption=caption,
