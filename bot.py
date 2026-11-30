@@ -1582,9 +1582,9 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
             document=document,
             filename=document.name,
             caption=(
-                "╔ UNARED // EXPORTACIÓN ═════════╗\\n"
-                f"▸ REGISTROS: {len(ordered)}\\n"
-                f"▸ FILTRO: {customer_filter.upper()}\\n"
+                "╔ UNARED // EXPORTACIÓN ═════════╗\n"
+                f"▸ REGISTROS: {len(ordered)}\n"
+                f"▸ FILTRO: {customer_filter.upper()}\n"
                 "▸ FORMATO: CSV · UTF-8"
             ),
         )
