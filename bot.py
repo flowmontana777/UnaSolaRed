@@ -2100,7 +2100,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 image_state = str(state[0] or "PENDING").upper() if state else "PENDING"
                 stale_sending = bool(
                     state and image_state == "SENDING" and state[1]
-                    and db.execute("SELECT ? < datetime('now','-5 minutes')", (state[1],)).fetchone()[0]
+                    and db.execute("SELECT COALESCE(?, '1970-01-01') < datetime('now','-5 minutes')", (state[1],)).fetchone()[0]
                 )
                 if image_state == "SENT" or (image_state == "SENDING" and not stale_sending):
                     db.rollback()
@@ -2139,7 +2139,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                        SET approval_status='APPROVED', image_status='SENDING', image_claimed_at=CURRENT_TIMESTAMP,
                            admin_id=?, admin_username=?, confirmed_at=?, confirmation_method=?
                        WHERE invoice_id=? AND (image_status='PENDING' OR image_status='FAILED' OR
-                           (image_status='SENDING' AND image_claimed_at < datetime('now','-5 minutes')))
+                           (image_status='SENDING' AND COALESCE(image_claimed_at, '1970-01-01') < datetime('now','-5 minutes')))
                          AND customer_sent=0 AND admin_sent=0""",
                     (
                         int(admin_user.id), admin_label, confirmed_at,
@@ -2202,7 +2202,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             except sqlite3.Error:
                 logger.exception("No se pudo registrar el fallo del envío.")
             await query.message.reply_text(
-                f"⚠️ No se pudo completar la confirmación de {invoice_id}. Se bloqueó el reenvío automático para evitar duplicados."
+                f"⚠️ No se pudo completar la confirmación de {invoice_id}. Puedes volver a pulsar Verificar pago para reintentar; si el envío anterior sí llegó, podría repetirse."
             )
         return
     if query.data.startswith("admin_wolvpay_accept:") or query.data.startswith("admin_wolvpay_reject:"):
