@@ -5613,6 +5613,10 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             invoices = paid = pending = 0
             income = 0.0
             status_counts = {}
+            pending_states = {
+                "PENDING", "UNPAID", "PROCESSING", "AWAITING_SELECTION",
+                "AWAITING_PAYMENT", "CONFIRMING_PAYMENT", "CREATED", "NEW"
+            }
             for table in INVOICE_TABLES:
                 exists = db.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
@@ -5622,23 +5626,34 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 columns = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
                 if not {"amount", "status"}.issubset(columns):
                     continue
-                for amount, status in db.execute(f"SELECT amount, status FROM {table}").fetchall():
-                    invoices += 1
-                    status_value = str(status or "UNKNOWN").strip().upper()
-                    status_counts[status_value] = status_counts.get(status_value, 0) + 1
+
+                # Contar por estado en SQLite evita cargar todas las facturas en memoria.
+                grouped_states = db.execute(
+                    f"""SELECT UPPER(TRIM(COALESCE(status, 'UNKNOWN'))), COUNT(*)
+                        FROM {table} GROUP BY UPPER(TRIM(COALESCE(status, 'UNKNOWN')))"""
+                )
+                for raw_status, raw_count in grouped_states:
+                    status_value = str(raw_status or "UNKNOWN")
+                    count = int(raw_count or 0)
+                    invoices += count
+                    status_counts[status_value] = status_counts.get(status_value, 0) + count
                     if status_value == "PAID":
-                        paid += 1
-                        try:
-                            parsed_amount = float(amount)
-                            if parsed_amount >= 0:
-                                income += parsed_amount
-                        except (ValueError, TypeError, OverflowError):
-                            logger.warning("Importe no válido en estadísticas, tabla %s.", table)
-                    elif status_value in {
-                        "PENDING", "UNPAID", "PROCESSING", "AWAITING_SELECTION",
-                        "AWAITING_PAYMENT", "CONFIRMING_PAYMENT", "CREATED", "NEW"
-                    }:
-                        pending += 1
+                        paid += count
+                    elif status_value in pending_states:
+                        pending += count
+
+                # Solo se recorren importes pagados; el cursor evita fetchall() masivo.
+                paid_amounts = db.execute(
+                    f"""SELECT amount FROM {table}
+                        WHERE UPPER(TRIM(COALESCE(status, '')))='PAID'"""
+                )
+                for (amount,) in paid_amounts:
+                    try:
+                        parsed_amount = float(amount)
+                        if parsed_amount >= 0:
+                            income += parsed_amount
+                    except (ValueError, TypeError, OverflowError):
+                        logger.warning("Importe no válido en estadísticas, tabla %s.", table)
 
             music_table = db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='digital_music_subscribers'"
