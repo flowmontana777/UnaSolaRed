@@ -3470,27 +3470,6 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
         customers = {}
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
-            db.execute("""CREATE TABLE IF NOT EXISTS unared_customers (
-                telegram_id INTEGER PRIMARY KEY,
-                username TEXT NOT NULL DEFAULT '',
-                full_name TEXT NOT NULL DEFAULT '',
-                first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )""")
-            columns = {column[1] for column in db.execute("PRAGMA table_info(unared_customers)")}
-            for column, definition in (
-                ("username", "TEXT NOT NULL DEFAULT ''"),
-                ("full_name", "TEXT NOT NULL DEFAULT ''"),
-                ("first_seen", "TEXT NOT NULL DEFAULT ''"),
-                ("last_seen", "TEXT NOT NULL DEFAULT ''"),
-            ):
-                if column not in columns:
-                    db.execute(f"ALTER TABLE unared_customers ADD COLUMN {column} {definition}")
-
-            db.execute("""UPDATE unared_customers
-                          SET first_seen=CASE WHEN first_seen IS NULL OR first_seen='' THEN CURRENT_TIMESTAMP ELSE first_seen END,
-                              last_seen=CASE WHEN last_seen IS NULL OR last_seen='' THEN CURRENT_TIMESTAMP ELSE last_seen END""")
-
             for tid, username, name, last_seen in db.execute(
                 "SELECT telegram_id, username, full_name, last_seen FROM unared_customers"
             ).fetchall():
@@ -3506,15 +3485,6 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 interaction_columns = {
                     column[1] for column in db.execute("PRAGMA table_info(unared_interactions)")
                 }
-                for column, definition in (
-                    ("username", "TEXT NOT NULL DEFAULT ''"),
-                    ("full_name", "TEXT NOT NULL DEFAULT ''"),
-                    ("created_at", "TEXT NOT NULL DEFAULT ''"),
-                ):
-                    if column not in interaction_columns:
-                        db.execute(
-                            f"ALTER TABLE unared_interactions ADD COLUMN {column} {definition}"
-                        )
                 if "telegram_id" in interaction_columns:
                     interaction_rows = db.execute(
                         """SELECT telegram_id, username, full_name, MAX(created_at)
@@ -5536,27 +5506,6 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
-            db.execute("""CREATE TABLE IF NOT EXISTS unared_customers (
-                telegram_id INTEGER PRIMARY KEY,
-                username TEXT NOT NULL DEFAULT '',
-                full_name TEXT NOT NULL DEFAULT '',
-                first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )""")
-            # Migra instalaciones antiguas que ya tenían la tabla con menos columnas.
-            customer_columns = {row[1] for row in db.execute("PRAGMA table_info(unared_customers)")}
-            for column, definition in (
-                ("username", "TEXT NOT NULL DEFAULT ''"),
-                ("full_name", "TEXT NOT NULL DEFAULT ''"),
-                ("first_seen", "TEXT NOT NULL DEFAULT ''"),
-                ("last_seen", "TEXT NOT NULL DEFAULT ''"),
-            ):
-                if column not in customer_columns:
-                    db.execute(f"ALTER TABLE unared_customers ADD COLUMN {column} {definition}")
-
-            db.execute("""UPDATE unared_customers
-                          SET first_seen=CASE WHEN first_seen IS NULL OR first_seen='' THEN CURRENT_TIMESTAMP ELSE first_seen END,
-                              last_seen=CASE WHEN last_seen IS NULL OR last_seen='' THEN CURRENT_TIMESTAMP ELSE last_seen END""")
             # first_seen usa CURRENT_TIMESTAMP (UTC); calculamos periodos en UTC.
             customers, today, week = get_customer_registration_counts(db, BOT_OWNER_ID)
 
@@ -5597,26 +5546,6 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 db.execute("SELECT COUNT(*) FROM digital_music_subscribers").fetchone()[0]
                 if music_table else 0
             )
-
-            db.execute("""CREATE TABLE IF NOT EXISTS unared_interactions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                telegram_id INTEGER NOT NULL,
-                username TEXT NOT NULL DEFAULT '',
-                full_name TEXT NOT NULL DEFAULT '',
-                button_key TEXT NOT NULL,
-                button_label TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )""")
-            interaction_columns = {row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")}
-            for column, definition in (
-                ("username", "TEXT NOT NULL DEFAULT ''"),
-                ("full_name", "TEXT NOT NULL DEFAULT ''"),
-                ("button_key", "TEXT NOT NULL DEFAULT ''"),
-                ("button_label", "TEXT NOT NULL DEFAULT ''"),
-                ("created_at", "TEXT NOT NULL DEFAULT ''"),
-            ):
-                if column not in interaction_columns:
-                    db.execute(f"ALTER TABLE unared_interactions ADD COLUMN {column} {definition}")
 
             total_clicks = db.execute(
                 "SELECT COUNT(*) FROM unared_interactions WHERE telegram_id != ?",
