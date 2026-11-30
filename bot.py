@@ -3050,96 +3050,203 @@ async def admin_stats_more(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Busca clientes por ID, username o nombre desde el bot administrativo."""
     message = update.effective_message
     if not is_admin(update.effective_user):
         if message:
-            await message.reply_text("⛔ No autorizado.")
-        return
-    if not context.args or not context.args[0].isdigit():
-        await message.reply_text("Uso: /buscarcliente TELEGRAM_ID")
+            await message.reply_text("⛔ Acceso denegado.")
         return
 
-    tid = int(context.args[0])
+    raw_query = " ".join(context.args or []).strip()
+    if not raw_query:
+        await message.reply_text(
+            admin_terminal_report(
+                "⌕ BUSCAR CLIENTE\n\n"
+                "Usa cualquiera de estos formatos:\n"
+                "• /buscarcliente 123456789\n"
+                "• /buscarcliente @usuario\n"
+                "• /buscarcliente nombre"
+            ),
+            reply_markup=InlineKeyboardMarkup([[
+                InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
+            ]]),
+        )
+        return
+
     try:
-        with sqlite3.connect(DATABASE_PATH, timeout=15) as db:
-            row = None
-            customer_exists = db.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
-            ).fetchone()
-            if customer_exists:
-                columns = {column[1] for column in db.execute("PRAGMA table_info(unared_customers)")}
-                required = {"telegram_id", "username", "full_name"}
-                if required.issubset(columns):
-                    select_cols = ["telegram_id", "username", "full_name"]
-                    select_cols.append("first_seen" if "first_seen" in columns else "''")
-                    select_cols.append("last_seen" if "last_seen" in columns else "''")
-                    row = db.execute(
-                        f"SELECT {', '.join(select_cols)} FROM unared_customers WHERE telegram_id=?",
-                        (tid,),
-                    ).fetchone()
+        matches = {}
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute("PRAGMA busy_timeout=20000")
+            if raw_query.isdigit():
+                tid = int(raw_query)
+                customer_exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
+                ).fetchone()
+                if customer_exists:
+                    cols = {c[1] for c in db.execute("PRAGMA table_info(unared_customers)")}
+                    if "telegram_id" in cols:
+                        fields = [
+                            col if col in cols else "''"
+                            for col in ("username", "full_name", "first_seen", "last_seen")
+                        ]
+                        row = db.execute(
+                            "SELECT " + ", ".join(fields) +
+                            " FROM unared_customers WHERE telegram_id=?",
+                            (tid,),
+                        ).fetchone()
+                        if row:
+                            matches[tid] = {
+                                "username": row[0] or "", "name": row[1] or "",
+                                "first_seen": row[2] or "", "last_seen": row[3] or "",
+                            }
 
-            if not row:
                 interactions_exists = db.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_interactions'"
                 ).fetchone()
                 if interactions_exists:
-                    interaction_columns = {
-                        column[1] for column in db.execute("PRAGMA table_info(unared_interactions)")
-                    }
-                    if {"telegram_id", "username", "full_name", "created_at"}.issubset(interaction_columns):
-                        interaction = db.execute(
-                            """SELECT telegram_id, username, full_name, MIN(created_at), MAX(created_at)
-                               FROM unared_interactions
-                               WHERE telegram_id=? GROUP BY telegram_id""",
+                    cols = {c[1] for c in db.execute("PRAGMA table_info(unared_interactions)")}
+                    if "telegram_id" in cols:
+                        fields = [
+                            col if col in cols else "''"
+                            for col in ("username", "full_name", "created_at")
+                        ]
+                        row = db.execute(
+                            "SELECT " + ", ".join(fields) +
+                            " FROM unared_interactions WHERE telegram_id=? ORDER BY rowid DESC LIMIT 1",
                             (tid,),
                         ).fetchone()
-                        if interaction:
-                            row = interaction
-
-            total = 0
-            for table in INVOICE_TABLES:
-                exists = db.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                    (table,),
+                        if row:
+                            current = matches.get(tid, {})
+                            matches[tid] = {
+                                "username": row[0] or current.get("username", ""),
+                                "name": row[1] or current.get("name", ""),
+                                "first_seen": current.get("first_seen", ""),
+                                "last_seen": row[2] or current.get("last_seen", ""),
+                            }
+            else:
+                term = raw_query.lstrip("@").strip()
+                if len(term) < 2:
+                    await message.reply_text("Escribe al menos 2 caracteres para buscar por nombre o usuario.")
+                    return
+                customer_exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
                 ).fetchone()
-                if not exists:
-                    continue
-                columns = {column[1] for column in db.execute(f"PRAGMA table_info({table})")}
-                if "telegram_id" in columns:
-                    total += db.execute(
-                        f"SELECT COUNT(*) FROM {table} WHERE telegram_id=?",
-                        (tid,),
-                    ).fetchone()[0]
-                    if not row:
-                        invoice_row = db.execute(
-                            f"SELECT telegram_id FROM {table} WHERE telegram_id=? LIMIT 1",
-                            (tid,),
+                if customer_exists:
+                    cols = {c[1] for c in db.execute("PRAGMA table_info(unared_customers)")}
+                    if "telegram_id" in cols:
+                        username_col = "username" if "username" in cols else "''"
+                        name_col = "full_name" if "full_name" in cols else "''"
+                        first_col = "first_seen" if "first_seen" in cols else "''"
+                        last_col = "last_seen" if "last_seen" in cols else "''"
+                        rows = db.execute(
+                            f"""SELECT telegram_id, {username_col}, {name_col}, {first_col}, {last_col}
+                                FROM unared_customers
+                                WHERE lower(COALESCE({username_col}, '')) LIKE lower(?)
+                                   OR lower(COALESCE({name_col}, '')) LIKE lower(?)
+                                ORDER BY {last_col} DESC LIMIT 10""",
+                            (f"%{term}%", f"%{term}%"),
+                        ).fetchall()
+                        for tid, username, name, first_seen, last_seen in rows:
+                            matches[int(tid)] = {
+                                "username": username or "", "name": name or "",
+                                "first_seen": first_seen or "", "last_seen": last_seen or "",
+                            }
+
+                interactions_exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_interactions'"
+                ).fetchone()
+                if interactions_exists:
+                    cols = {c[1] for c in db.execute("PRAGMA table_info(unared_interactions)")}
+                    if "telegram_id" in cols:
+                        username_col = "username" if "username" in cols else "''"
+                        name_col = "full_name" if "full_name" in cols else "''"
+                        date_col = "created_at" if "created_at" in cols else "''"
+                        rows = db.execute(
+                            f"""SELECT telegram_id, {username_col}, {name_col}, MAX({date_col})
+                                FROM unared_interactions
+                                WHERE lower(COALESCE({username_col}, '')) LIKE lower(?)
+                                   OR lower(COALESCE({name_col}, '')) LIKE lower(?)
+                                GROUP BY telegram_id ORDER BY MAX({date_col}) DESC LIMIT 10""",
+                            (f"%{term}%", f"%{term}%"),
+                        ).fetchall()
+                        for tid, username, name, last_seen in rows:
+                            tid = int(tid)
+                            current = matches.get(tid, {})
+                            matches[tid] = {
+                                "username": username or current.get("username", ""),
+                                "name": name or current.get("name", ""),
+                                "first_seen": current.get("first_seen", ""),
+                                "last_seen": last_seen or current.get("last_seen", ""),
+                            }
+
+        # Completa el contador de facturas por cliente sin exponer datos innecesarios.
+        if matches:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("PRAGMA busy_timeout=20000")
+                for tid, data in matches.items():
+                    total = 0
+                    for table in INVOICE_TABLES:
+                        exists = db.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
                         ).fetchone()
-                        if invoice_row:
-                            row = (tid, "", "Cliente con factura", "", "")
+                        if not exists:
+                            continue
+                        cols = {c[1] for c in db.execute(f"PRAGMA table_info({table})")}
+                        if "telegram_id" in cols:
+                            total += db.execute(
+                                f"SELECT COUNT(*) FROM {table} WHERE telegram_id=?", (tid,)
+                            ).fetchone()[0]
+                    data["invoices"] = total
 
     except sqlite3.Error:
-        logger.exception("Error buscando al cliente %s.", tid)
-        await message.reply_text("⚠️ No se pudo consultar el cliente por un error en la base de datos. Revisa los registros de Railway.")
-        return
-
-    if not row:
+        logger.exception("Error buscando cliente con el término %r.", raw_query)
         await message.reply_text(
-            "No encontramos ese cliente en los registros de clientes, actividad ni facturación."
+            "⚠️ La búsqueda encontró un problema en la base de datos. Revisa los registros de Railway."
         )
         return
 
-    tid, username, name, first_seen, last_seen = row
-    await message.reply_text(
-        "👤 UNARED | FICHA DEL CLIENTE\n\n"
-        f"🆔 ID: {tid}\n👤 Nombre: {name or 'Sin nombre'}\n"
-        f"📛 Usuario: " + (("@" + username) if username else "Sin username") +
-        f"\n📅 Registro: {first_seen or 'No disponible'}\n🕒 Última actividad: {last_seen or 'No disponible'}\n🧾 Facturas: {total}",
-        reply_markup=InlineKeyboardMarkup(
-            customer_action_rows(tid, name or "Cliente", username)
-            + [[InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")]]
-        ),
+    if not matches:
+        await message.reply_text(
+            admin_terminal_report(
+                "⌕ RESULTADO DE BÚSQUEDA\n\n"
+                f"No encontramos coincidencias para: {raw_query}\n"
+                "Prueba con otro nombre, username o ID."
+            ),
+            reply_markup=InlineKeyboardMarkup([[
+                InlineKeyboardButton("⌕  NUEVA BÚSQUEDA", callback_data="admin_search_help", style="success"),
+                InlineKeyboardButton("⌂  PANEL", callback_data="admin_home", style="primary"),
+            ]]),
+        )
+        return
+
+    keyboard_rows = []
+    result_lines = []
+    for tid, data in list(matches.items())[:10]:
+        name = data.get("name") or "Cliente"
+        username = data.get("username") or ""
+        result_lines.append(
+            f"👤 {name}\n"
+            f"   @{username.lstrip('@') if username else 'sin_usuario'}  ·  ID {tid}\n"
+            f"   🧾 Facturas: {data.get('invoices', 0)}\n"
+            f"   🕒 Última actividad: {data.get('last_seen') or 'No disponible'}"
+        )
+        keyboard_rows.extend(customer_action_rows(tid, name, username))
+
+    keyboard_rows.extend([
+        [InlineKeyboardButton("⌕  NUEVA BÚSQUEDA", callback_data="admin_search_help", style="success")],
+        [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+    ])
+    report = (
+        "⌕ RESULTADOS DE BÚSQUEDA\n"
+        f"Coincidencias: {len(matches)}  ·  Consulta: {raw_query}\n\n"
+        + "\n\n".join(result_lines)
     )
+    await message.reply_text(
+        admin_terminal_report(report),
+        reply_markup=InlineKeyboardMarkup(keyboard_rows),
+        disable_web_page_preview=True,
+    )
+
 
 # =====================================
 # INICIO DEL BOT CON PORTADA
