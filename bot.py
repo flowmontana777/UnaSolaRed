@@ -2000,82 +2000,19 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                         ]),
                     )
                     return
-                is_Forest_demo = demo_product in demo_product_labels
-                demo_product_label = demo_product_labels.get(demo_product, "PRODUCTO")
-                db.execute("""CREATE TABLE IF NOT EXISTS invoice_delivery_status (
-                    invoice_id TEXT PRIMARY KEY,
-                    telegram_id INTEGER NOT NULL,
-                    delivered_by INTEGER NOT NULL,
-                    delivered_at TEXT NOT NULL
-                )""")
-                cursor = db.execute(
-                    "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
-                    (invoice_id, telegram_id, int(update.effective_user.id),
-                     datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")),
+                context.user_data["invoice_delivery_request"] = {
+                    "invoice_id": invoice_id,
+                    "telegram_id": telegram_id,
+                }
+                await query.message.reply_text(
+                    "📝 UNARED | FORMULARIO DE ENTREGA\n\n"
+                    f"🧾 Factura: {invoice_id}\n"
+                    f"🆔 Cliente: {telegram_id}\n\n"
+                    "Escribe ahora el mensaje, instrucciones o enlace que debe recibir el cliente. "
+                    "El contenido se enviará directamente al cliente y la factura solo quedará "
+                    "marcada como entregada después de que Telegram acepte el envío."
                 )
-                already_delivered = cursor.rowcount != 1
-
-            if already_delivered:
-                await query.message.reply_text("ℹ️ Esta factura ya estaba marcada como ENTREGADA.")
                 return
-
-            main_bot = context.application.bot_data.get("main_bot")
-            if not main_bot:
-                raise RuntimeError("El bot principal no está disponible para entregar el pedido.")
-            try:
-                if is_Forest_demo:
-                    await main_bot.send_message(
-                        chat_id=telegram_id,
-                        text=(
-                            f"🎉💚 ¡{demo_product_label} ENTREGADO! 💚🎉\n\n"
-                            "✅ Tu pago fue procesado y tu compra está lista.\n"
-                            f"🧾 Factura: {invoice_id}\n\n"
-                            "🌐 Pulsa el botón de abajo para abrir.\n"
-                            "🚀 ¡Gracias por confiar en UnaRed!"
-                        ),
-                        reply_markup=InlineKeyboardMarkup([[
-                            InlineKeyboardButton("🌐 Abri", url="https://t.me/Ghostcallotp_bot")
-                        ]]),
-                        disable_web_page_preview=True,
-                    )
-                else:
-                    await main_bot.send_message(
-                        chat_id=telegram_id,
-                        text=(
-                            "🎉💚 ¡SERVICIO ENTREGADO! 💚🎉\n\n"
-                            f"🧾 Factura: {invoice_id}\n"
-                            "✅ Tu servicio ha sido marcado como entregado.\n\n"
-                            "🤝 Gracias por elegir UnaRed. ¡Estamos para servirte!"
-                        ),
-                    )
-            except Exception:
-                try:
-                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                        db.execute(
-                            "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
-                            (invoice_id, int(update.effective_user.id)),
-                        )
-                except sqlite3.Error:
-                    logger.exception("No se pudo liberar el estado de entrega %s tras un fallo.", invoice_id)
-                raise
-
-            current_markup = query.message.reply_markup
-            if current_markup:
-                remaining_rows = [
-                    [button for button in row if button.callback_data != f"delivered:{invoice_id}"]
-                    for row in current_markup.inline_keyboard
-                ]
-                remaining_rows = [row for row in remaining_rows if row]
-                await query.message.edit_reply_markup(
-                    reply_markup=InlineKeyboardMarkup(remaining_rows) if remaining_rows else None
-                )
-            await query.message.reply_text(
-                f"🎉📦 ¡FACTURA ENTREGADA!\n🧾 Factura: {invoice_id}\n💚 El estado se actualizó correctamente."
-            )
-        except Exception:
-            logger.exception("No se pudo marcar como entregada la factura %s.", invoice_id)
-            await query.message.reply_text("⚠️ No se pudo marcar la factura como entregada. Puedes reintentar cuando se resuelva el problema.")
-        return
 
     if query.data.startswith("av:") or query.data.startswith("ap:"):
         action, invoice_id = query.data.split(":", 1)
@@ -6007,6 +5944,89 @@ async def channel_music_ingest(update: Update, context: ContextTypes.DEFAULT_TYP
 async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user):
         return
+
+    invoice_delivery_request = context.user_data.get("invoice_delivery_request")
+    if invoice_delivery_request:
+        delivery_text = (update.message.text or "").strip()
+        if not delivery_text or len(delivery_text) > 4000:
+            await update.message.reply_text("⚠️ Escribe el contenido de entrega (máximo 4,000 caracteres).")
+            return
+        invoice_id = str(invoice_delivery_request["invoice_id"])
+        telegram_id = int(invoice_delivery_request["telegram_id"])
+        try:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("BEGIN IMMEDIATE")
+                invoice_found = False
+                for candidate in INVOICE_TABLES:
+                    exists = db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                        (candidate,),
+                    ).fetchone()
+                    if not exists:
+                        continue
+                    row = db.execute(
+                        "SELECT telegram_id, status FROM " + candidate + " WHERE invoice_id=?",
+                        (invoice_id,),
+                    ).fetchone()
+                    if row:
+                        invoice_found = (
+                            int(row[0]) == telegram_id
+                            and str(row[1] or "").upper() == "PAID"
+                        )
+                        break
+                if not invoice_found:
+                    db.rollback()
+                    context.user_data.pop("invoice_delivery_request", None)
+                    await update.message.reply_text("⚠️ La factura ya no está disponible o el pago no figura como confirmado.")
+                    return
+                db.execute("""CREATE TABLE IF NOT EXISTS invoice_delivery_status (
+                    invoice_id TEXT PRIMARY KEY,
+                    telegram_id INTEGER NOT NULL,
+                    delivered_by INTEGER NOT NULL,
+                    delivered_at TEXT NOT NULL
+                )""")
+                cursor = db.execute(
+                    "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
+                    (
+                        invoice_id,
+                        telegram_id,
+                        int(update.effective_user.id),
+                        datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds"),
+                    ),
+                )
+                if cursor.rowcount != 1:
+                    db.rollback()
+                    context.user_data.pop("invoice_delivery_request", None)
+                    await update.message.reply_text("ℹ️ Esta factura ya figura como entregada.")
+                    return
+                db.commit()
+
+            main_bot = context.application.bot_data.get("main_bot") or context.application.bot
+            await main_bot.send_message(
+                chat_id=telegram_id,
+                text=(
+                    "📦 UNARED | ENTREGA DE TU PEDIDO\n\n"
+                    f"{delivery_text}\n\n"
+                    f"🧾 Factura: {invoice_id}\n"
+                    "💚 Gracias por confiar en UnaRed."
+                ),
+                disable_web_page_preview=True,
+            )
+            context.user_data.pop("invoice_delivery_request", None)
+            await update.message.reply_text(f"✅ Entrega enviada al cliente. Factura: {invoice_id}")
+        except Exception:
+            try:
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    db.execute(
+                        "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
+                        (invoice_id, int(update.effective_user.id)),
+                    )
+            except sqlite3.Error:
+                logger.exception("No se pudo liberar la entrega %s tras un fallo de envío.", invoice_id)
+            logger.exception("No se pudo enviar la entrega personalizada de la factura %s.", invoice_id)
+            await update.message.reply_text("⚠️ No se pudo enviar la entrega. El pedido sigue disponible para reintentar.")
+        return
+
     bot_check_request = context.user_data.get("bot_check_delivery_request")
     if bot_check_request:
         raw_link = (update.message.text or "").strip()
