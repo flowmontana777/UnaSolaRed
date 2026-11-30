@@ -15,7 +15,6 @@ from urllib.parse import urlparse
 
 import aiohttp
 from aiohttp import web
-from miniapp.server import register_miniapp_routes
 
 from telegram import (
     Update,
@@ -24,8 +23,6 @@ from telegram import (
     CopyTextButton,
     ReplyKeyboardMarkup,
     KeyboardButton,
-    MenuButtonWebApp,
-    WebAppInfo,
 )
 from telegram.constants import KeyboardButtonStyle
 from telegram.ext import (
@@ -43,7 +40,6 @@ from telegram.ext import (
 # =====================================
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-MINIAPP_URL = os.getenv("MINIAPP_URL", "https://telegram-bot-production-e2c78a29.up.railway.app/miniapp").strip()
 ADMIN_BOT_TOKEN = os.getenv("ADMIN_BOT_TOKEN")
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "5864523026")
 BOT_OWNER_ID = "5864523026"
@@ -7805,23 +7801,19 @@ async def wolvpay_webhook(request):
 
 
 async def start_webhook_server(application):
-    # Un solo servidor aiohttp comparte el puerto entre Mini App y WolvPay.
-    app = web.Application(client_max_size=1024 * 64)
+    if not WOLVPAY_API_KEY or not WOLVPAY_WEBHOOK_SECRET:
+        logger.warning("WolvPay credentials missing; webhook server was not started.")
+        return
+
+    app = web.Application()
     app["telegram_application"] = application
-    register_miniapp_routes(app, TOKEN, DATABASE_PATH)
-    if WOLVPAY_API_KEY and WOLVPAY_WEBHOOK_SECRET:
-        app.router.add_post("/webhooks/wolvpay", wolvpay_webhook)
-    else:
-        logger.warning("WolvPay credentials missing; only Mini App routes will be available.")
+    app.router.add_post("/webhooks/wolvpay", wolvpay_webhook)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", "8080")))
     await site.start()
     application.bot_data["wolvpay_webhook_runner"] = runner
-    logger.info("UnaRed HTTP server listening on port %s", os.getenv("PORT", "8080"))
-    if WOLVPAY_API_KEY and WOLVPAY_WEBHOOK_SECRET:
-        logger.info("WolvPay webhook listening on port %s", os.getenv("PORT", "8080"))
-
+    logger.info("WolvPay webhook listening on port %s", os.getenv("PORT", "8080"))
 
 async def stop_webhook_server(application):
     runner = application.bot_data.get("wolvpay_webhook_runner")
@@ -7884,25 +7876,6 @@ async def main():
         for current in applications:
             await current.initialize()
             initialized.append(current)
-
-        # El botón de Mini App solo se configura cuando se proporciona una URL HTTPS.
-        if MINIAPP_URL:
-            parsed_miniapp_url = urlparse(MINIAPP_URL)
-            if parsed_miniapp_url.scheme == "https" and parsed_miniapp_url.netloc and not parsed_miniapp_url.username:
-                try:
-                    await app.bot.set_chat_menu_button(
-                        menu_button=MenuButtonWebApp(
-                            text="Abrir UnaRed",
-                            web_app=WebAppInfo(url=MINIAPP_URL),
-                        )
-                    )
-                    logger.info("UnaRed Mini App menu button configured.")
-                except Exception:
-                    logger.exception("Could not configure the UnaRed Mini App menu button.")
-            else:
-                logger.error("MINIAPP_URL must be a valid HTTPS URL; Telegram menu button was not changed.")
-        else:
-            logger.info("MINIAPP_URL is not configured; Telegram menu button remains unchanged.")
 
         await start_webhook_server(app)
         for current in applications:
