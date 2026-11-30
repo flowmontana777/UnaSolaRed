@@ -3,6 +3,7 @@ import unittest
 
 from customer_tracking import (
     backfill_customer_timestamps,
+    backfill_interaction_timestamps,
     ensure_customer_schema,
     ensure_customer_indexes,
     ensure_interaction_indexes,
@@ -150,6 +151,39 @@ class CustomerTrackingTests(unittest.TestCase):
         with sqlite3.connect(":memory:") as db:
             db.execute("CREATE TABLE unared_customers (id INTEGER PRIMARY KEY)")
             self.assertFalse(ensure_customer_schema(db))
+
+    def test_interaction_timestamp_backfill_updates_only_incomplete_rows(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute(
+                "CREATE TABLE unared_interactions "
+                "(id INTEGER PRIMARY KEY, created_at TEXT)"
+            )
+            db.execute(
+                "INSERT INTO unared_interactions VALUES "
+                "(1, '2026-11-30 10:00:00'), (2, NULL), (3, '')"
+            )
+            self.assertEqual(backfill_interaction_timestamps(db), 2)
+            self.assertEqual(
+                db.execute("SELECT created_at FROM unared_interactions WHERE id=1").fetchone()[0],
+                "2026-11-30 10:00:00",
+            )
+            rows = db.execute(
+                "SELECT created_at FROM unared_interactions WHERE id IN (2,3)"
+            ).fetchall()
+            self.assertTrue(all(row[0] for row in rows))
+            self.assertEqual(backfill_interaction_timestamps(db), 0)
+
+    def test_interaction_schema_backfills_legacy_timestamps_at_startup(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute(
+                "CREATE TABLE unared_interactions "
+                "(id INTEGER PRIMARY KEY, telegram_id INTEGER NOT NULL, created_at TEXT)"
+            )
+            db.execute("INSERT INTO unared_interactions VALUES (1, 123, '')")
+            self.assertTrue(ensure_interaction_schema(db))
+            self.assertTrue(
+                db.execute("SELECT created_at FROM unared_interactions WHERE id=1").fetchone()[0]
+            )
 
 
 if __name__ == "__main__":
