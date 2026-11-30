@@ -2964,9 +2964,16 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
                 for state in ("FAILED", "REVIEW", "RETRY_READY")
             )
 
+        def export_priority(item):
+            data = item[1]
+            attention = int(data.get("delivery_attention_count", 0))
+            paid = int(data.get("paid_count", 0))
+            tier = 2 if attention > 0 else 1 if paid > 0 else 0
+            return tier, str(data.get("last_seen") or "")
+
         ordered = sorted(
             customers.items(),
-            key=lambda item: str(item[1].get("last_seen") or ""),
+            key=export_priority,
             reverse=True,
         )
         if customer_filter == "username":
@@ -2992,7 +2999,7 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
         writer.writerow([
             "Telegram ID", "Nombre", "Username", "Primer registro", "Última actividad",
             "Facturas pagadas", "Entregas fallidas", "Entregas en revisión",
-            "Reintentos autorizados", "Entregas que requieren atención",
+            "Reintentos autorizados", "Entregas que requieren atención", "Prioridad",
         ])
         for tid, data in ordered:
             writer.writerow([
@@ -3006,6 +3013,11 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
                 int(data.get("delivery_counts", {}).get("REVIEW", 0)),
                 int(data.get("delivery_counts", {}).get("RETRY_READY", 0)),
                 int(data.get("delivery_attention_count", 0)),
+                (
+                    "PRIORIDAD ALTA" if int(data.get("delivery_attention_count", 0)) > 0
+                    else "SEGUIMIENTO" if int(data.get("paid_count", 0)) > 0
+                    else "NORMAL"
+                ),
             ])
 
         filename_time = datetime.now(ZoneInfo("America/Santo_Domingo")).strftime("%Y%m%d_%H%M")
@@ -3254,6 +3266,12 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             1 for data in customers.values()
             if int(data.get("delivery_attention_count", 0)) > 0
         )
+        followup_total = sum(
+            1 for data in customers.values()
+            if int(data.get("delivery_attention_count", 0)) == 0
+            and int(data.get("paid_count", 0)) > 0
+        )
+        normal_total = max(0, all_total - attention_total - followup_total)
         buttons.append([InlineKeyboardButton(
             f"{'● ' if customer_filter == 'purchased' else ''}CON COMPRAS ({purchased_total})",
             callback_data="admin_customers_filter:purchased:1",
@@ -3303,6 +3321,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "👥 UNARED // DIRECTORIO DE CLIENTES\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
             f"▸ TOTAL REGISTRADOS: {all_total}\n"
+            f"▸ PRIORIDAD: ALTA {attention_total} · SEGUIMIENTO {followup_total} · NORMAL {normal_total}\n"
             f"▸ FILTRO: { {'all': 'TODOS', 'username': 'CON USERNAME', 'no_username': 'SIN USERNAME PÚBLICO', 'purchased': 'CON COMPRAS CONFIRMADAS', 'registered': 'SIN COMPRAS PAGADAS', 'attention': 'ENTREGAS CON ATENCIÓN MANUAL'}[customer_filter] }\n"
             f"▸ RESULTADOS: {total}  |  MOSTRANDO: {range_start}-{range_end}\n"
             f"▸ PÁGINA: {page}/{total_pages}\n"
