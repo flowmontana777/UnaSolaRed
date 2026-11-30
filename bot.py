@@ -1378,7 +1378,7 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
         [InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger")],
         [InlineKeyboardButton(health_label, callback_data="admin_system_health", style="danger" if health_alert_count else "primary")],
         [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="primary")],
-        [InlineKeyboardButton("🚨 COLA PRIORITARIA", callback_data="admin_alert_priority", style="danger")],
+        [InlineKeyboardButton("🚨 COLA PRIORITARIA", callback_data="admin_alert_priority", style="danger")],\n        [InlineKeyboardButton("▧ CONCILIACIÓN DE FACTURAS", callback_data="admin_invoice_reconciliation", style="primary")],
         [InlineKeyboardButton("▤ HISTORIAL DE NOTIFICACIONES", callback_data="admin_notification_history", style="primary")],
     ])
 
@@ -1770,6 +1770,137 @@ def get_admin_delivery_alert_counts():
         return None, None
     return paid_without_delivery, review_count
 
+
+
+def get_invoice_reconciliation_snapshot(limit=20):
+    """Conciliación informativa por tabla + factura + cliente; consulta SQLite en solo lectura."""
+    tables = (
+        "bill_invoices", "dayler_invoices", "pyp_invoices", "demo_bot_invoices",
+        "pages_invoices", "icloud_invoices", "loans_invoices",
+        "edit_upload_invoices", "ssn_assistance_invoices", "wallet_topup_invoices",
+        "bank_statement_invoices",
+    )
+    invoices = []
+    delivery_rows = []
+    with sqlite3.connect(
+        "file:" + os.path.abspath(DATABASE_PATH) + "?mode=ro", uri=True, timeout=8
+    ) as db:
+        db.execute("PRAGMA query_only=ON")
+        for table_name in tables:
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table_name,)
+            ).fetchone()
+            if not exists:
+                continue
+            columns = {row[1] for row in db.execute("PRAGMA table_info(" + table_name + ")")}
+            if not {"invoice_id", "telegram_id", "status"}.issubset(columns):
+                continue
+            selected = ["invoice_id", "telegram_id", "status"]
+            for optional in ("amount", "product", "created_at", "service"):
+                if optional in columns:
+                    selected.append(optional)
+            query = "SELECT " + ", ".join(selected) + " FROM " + table_name + " WHERE UPPER(TRIM(COALESCE(status,'')))='PAID'"
+            for row in db.execute(query).fetchall():
+                item = dict(zip(selected, row))
+                item["source_table"] = table_name
+                item["invoice_id"] = str(item.get("invoice_id") or "").strip()
+                try:
+                    item["telegram_id"] = int(item.get("telegram_id"))
+                except (TypeError, ValueError):
+                    item["telegram_id"] = None
+                invoices.append(item)
+        delivery_exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
+        ).fetchone()
+        if delivery_exists:
+            dcols = {row[1] for row in db.execute("PRAGMA table_info(invoice_delivery_status)")}
+            if {"invoice_id", "telegram_id", "status"}.issubset(dcols):
+                delivery_rows = db.execute(
+                    "SELECT invoice_id, telegram_id, status FROM invoice_delivery_status"
+                ).fetchall()
+
+    by_invoice = {}
+    for item in invoices:
+        by_invoice.setdefault(item["invoice_id"], []).append(item)
+    delivery_by_key = {}
+    for invoice_id, telegram_id, status in delivery_rows:
+        try:
+            key = (str(invoice_id or "").strip(), int(telegram_id))
+        except (TypeError, ValueError):
+            continue
+        delivery_by_key.setdefault(key, []).append(str(status or "").upper())
+
+    summary = {"paid": len(invoices), "delivered": 0, "without_delivery": 0, "ambiguous": 0}
+    cases = []
+    for item in invoices:
+        invoice_id = item["invoice_id"]
+        matches = by_invoice.get(invoice_id, [])
+        statuses = delivery_by_key.get((invoice_id, item["telegram_id"]), [])
+        if len(matches) > 1:
+            state = "AMBIGUOUS_ID"
+            summary["ambiguous"] += 1
+        elif len(statuses) == 1 and statuses[0] == "SENT":
+            state = "SENT_RECORD"
+            summary["delivered"] += 1
+        elif len(statuses) == 0:
+            state = "NO_DELIVERY_RECORD"
+            summary["without_delivery"] += 1
+        elif len(statuses) > 1:
+            state = "AMBIGUOUS_DELIVERY"
+            summary["ambiguous"] += 1
+        else:
+            state = "DELIVERY_" + (statuses[0] or "UNKNOWN")
+        cases.append({
+            "table": item["source_table"], "invoice_id": invoice_id,
+            "telegram_id": item["telegram_id"], "status": state,
+        })
+    priority = {"AMBIGUOUS_ID": 0, "AMBIGUOUS_DELIVERY": 1, "NO_DELIVERY_RECORD": 2}
+    cases.sort(key=lambda item: (priority.get(item["status"], 3), item["table"], item["invoice_id"]))
+    return summary, cases[:max(1, min(int(limit), 50))]
+
+
+async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Muestra conciliación por servicio sin modificar facturas, saldos ni entregas."""
+    if not is_admin(update.effective_user):
+        return
+    try:
+        summary, cases = get_invoice_reconciliation_snapshot(limit=20)
+        lines = [
+            "▤ CONCILIACIÓN DE FACTURAS / SOLO LECTURA",
+            "",
+            f"Pagadas examinadas: {summary['paid']}",
+            f"Con registro SENT no ambiguo: {summary['delivered']}",
+            f"Sin registro de entrega: {summary['without_delivery']}",
+            f"IDs o registros ambiguos: {summary['ambiguous']}",
+            "",
+            "CASOS QUE REQUIEREN REVISIÓN",
+        ]
+        if not cases:
+            lines.append("No hay facturas pagadas en las tablas consultadas.")
+        for item in cases:
+            if item["status"] in ("SENT_RECORD",):
+                continue
+            lines.append(
+                f"• {item['table']} · Factura {item['invoice_id'] or 'SIN ID'}"
+                f" · Cliente {item['telegram_id'] or 'NO IDENTIFICADO'}"
+                f" · {item['status']}"
+            )
+        lines.append("")
+        lines.append("Los estados ambiguos no se consideran entregados ni autorizan reenvíos.")
+        lines.append("La consulta no modifica registros ni envía mensajes.")
+        await present_admin_text_report(
+            update, admin_terminal_report("\\n".join(lines)),
+            InlineKeyboardMarkup([[
+                InlineKeyboardButton("↻ ACTUALIZAR", callback_data="admin_invoice_reconciliation"),
+                InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home"),
+            ]]),
+        )
+    except (sqlite3.Error, OSError, TypeError, ValueError):
+        logger.exception("No se pudo generar la conciliación de facturas.")
+        if update.effective_message:
+            await update.effective_message.reply_text(
+                "⚠️ No se pudo consultar la conciliación. No se modificó ningún registro."
+            )
 
 
 def _admin_health_history_path():
@@ -3921,7 +4052,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
-        "admin_home", "admin_stats", "admin_stats_more", "admin_alert_priority", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
+        "admin_home", "admin_stats", "admin_stats_more", "admin_alert_priority", "admin_invoice_reconciliation", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:", "admin_notification_history:")):
@@ -3931,7 +4062,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         try:
             admin_routes = {
                 "admin_home": admin_panel,
-                "admin_alert_priority": admin_alert_priority,
+                "admin_alert_priority": admin_alert_priority,\n                "admin_invoice_reconciliation": admin_invoice_reconciliation,
                 "admin_system_health": admin_system_health,
                 "admin_system_health_history": admin_system_health_history,
                 "admin_system_health_alerts": admin_system_health_alerts,
