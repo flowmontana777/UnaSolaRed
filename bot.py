@@ -1745,6 +1745,20 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
                           SET created_at=CURRENT_TIMESTAMP
                           WHERE created_at IS NULL OR created_at=''""")
 
+            total_events = db.execute(
+                "SELECT COUNT(*) FROM unared_interactions WHERE telegram_id != ?",
+                (int(BOT_OWNER_ID),),
+            ).fetchone()[0]
+            active_customers = db.execute(
+                "SELECT COUNT(DISTINCT telegram_id) FROM unared_interactions WHERE telegram_id != ?",
+                (int(BOT_OWNER_ID),),
+            ).fetchone()[0]
+            top_actions = db.execute(
+                """SELECT COALESCE(NULLIF(button_label, ''), NULLIF(button_key, ''), 'Interacción'), COUNT(*)
+                   FROM unared_interactions WHERE telegram_id != ?
+                   GROUP BY button_key, button_label ORDER BY COUNT(*) DESC LIMIT 5""",
+                (int(BOT_OWNER_ID),),
+            ).fetchall()
             activity_rows = db.execute(
                 """SELECT telegram_id, full_name, username, button_label, created_at
                    FROM unared_interactions
@@ -1777,6 +1791,9 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
         lines = []
         buttons = []
         seen_customer_ids = set()
+        top_actions_text = "\\n".join(
+            f"• {label}: {count}" for label, count in top_actions
+        ) or "• Sin acciones registradas"
         for telegram_id, full_name, username, action_label, created_at in activity_rows:
             display_name = full_name or (f"@{username}" if username else "Cliente")
             action = action_label or "🔘 Interacción con el menú"
@@ -1797,11 +1814,15 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if lines:
             body = (
-                "📌 ÚLTIMOS MOVIMIENTOS\n"
-                "━━━━━━━━━━━━━━━━━━\n\n"
-                + "\n\n".join(lines)
-                + "\n\n━━━━━━━━━━━━━━━━━━\n"
-                f"📊 Registros mostrados: {len(lines)}"
+                "▸ RESUMEN DE ACTIVIDAD\n"
+                f"Eventos registrados: {total_events}\n"
+                f"Clientes con actividad: {active_customers}\n"
+                f"Movimientos mostrados: {len(lines)}\n\n"
+                "▸ ACCIONES MÁS UTILIZADAS\n"
+                + top_actions_text
+                + "\\n\\n▸ ÚLTIMOS MOVIMIENTOS\\n"
+                + "\\n\\n".join(lines)
+                + "\\n\\n━━━━━━━━━━━━━━━━━━"
             )
         else:
             body = (
