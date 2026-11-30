@@ -2088,23 +2088,32 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     ("admin_username", "TEXT"),
                     ("confirmed_at", "TEXT"),
                     ("confirmation_method", "TEXT"),
+                    ("image_claimed_at", "TEXT"),
                 ):
                     if col not in cols:
                         db.execute("ALTER TABLE wolvpay_notifications ADD COLUMN " + col + " " + definition)
                 db.execute("INSERT OR IGNORE INTO wolvpay_notifications (invoice_id) VALUES (?)", (invoice_id,))
                 state = db.execute(
-                    "SELECT image_status FROM wolvpay_notifications WHERE invoice_id=?",
+                    "SELECT image_status, image_claimed_at FROM wolvpay_notifications WHERE invoice_id=?",
                     (invoice_id,),
                 ).fetchone()
-                if state and str(state[0]).upper() in ("SENT", "SENDING", "FAILED"):
+                image_state = str(state[0] or "PENDING").upper() if state else "PENDING"
+                stale_sending = bool(
+                    state and image_state == "SENDING" and state[1]
+                    and db.execute("SELECT ? < datetime('now','-5 minutes')", (state[1],)).fetchone()[0]
+                )
+                if image_state == "SENT" or (image_state == "SENDING" and not stale_sending):
                     db.rollback()
-                    message = (
-                        "ℹ️ Esta factura ya fue confirmada y la imagen fue enviada."
-                        if str(state[0]).upper() == "SENT"
-                        else "⚠️ Esta factura ya tiene un envío en curso o un intento fallido. No la reenvío para evitar duplicados."
+                    await query.message.reply_text(
+                        "ℹ️ Esta factura ya fue confirmada y la notificación fue enviada."
+                        if image_state == "SENT"
+                        else "⌛ La confirmación sigue en curso. Espera unos minutos antes de reintentar."
                     )
-                    await query.message.reply_text(message)
                     return
+                if image_state == "FAILED" or stale_sending:
+                    await query.message.reply_text(
+                        "⚠️ Se reintentará el aviso al cliente. Si Telegram recibió el envío anterior pero falló el registro, podría llegar duplicado."
+                    )
                 if verified_by_wolvpay:
                     db.execute(
                         "UPDATE " + table_name + " SET status='PAID' WHERE invoice_id=? AND status IN ('PENDING','PAID')",
@@ -2127,9 +2136,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     credit_wallet_topup(db, invoice_id, telegram_id, expected_amount)
                 claimed = db.execute(
                     """UPDATE wolvpay_notifications
-                       SET approval_status='APPROVED', image_status='SENDING',
+                       SET approval_status='APPROVED', image_status='SENDING', image_claimed_at=CURRENT_TIMESTAMP,
                            admin_id=?, admin_username=?, confirmed_at=?, confirmation_method=?
-                       WHERE invoice_id=? AND image_status='PENDING'
+                       WHERE invoice_id=? AND (image_status='PENDING' OR image_status='FAILED' OR
+                           (image_status='SENDING' AND image_claimed_at < datetime('now','-5 minutes')))
                          AND customer_sent=0 AND admin_sent=0""",
                     (
                         int(admin_user.id), admin_label, confirmed_at,
@@ -2160,7 +2170,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute(
                     """UPDATE wolvpay_notifications
-                       SET image_status='SENT', customer_sent=1, admin_sent=1
+                       SET image_status='SENT', image_claimed_at=NULL, customer_sent=1, admin_sent=1
                        WHERE invoice_id=? AND image_status='SENDING'""",
                     (invoice_id,),
                 )
@@ -2186,7 +2196,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             try:
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     db.execute(
-                        "UPDATE wolvpay_notifications SET image_status='FAILED' WHERE invoice_id=? AND image_status='SENDING'",
+                        "UPDATE wolvpay_notifications SET image_status='FAILED', image_claimed_at=NULL WHERE invoice_id=? AND image_status='SENDING'",
                         (invoice_id,),
                     )
             except sqlite3.Error:
