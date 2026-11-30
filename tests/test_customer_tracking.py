@@ -3,6 +3,7 @@ import unittest
 
 from customer_tracking import (
     backfill_customer_timestamps,
+    ensure_customer_schema,
     ensure_customer_indexes,
     ensure_interaction_indexes,
     ensure_interaction_schema,
@@ -121,6 +122,34 @@ class CustomerTrackingTests(unittest.TestCase):
             db.execute("INSERT INTO unared_customers VALUES (3, datetime('now','-8 days'))")
             db.execute("INSERT INTO unared_customers VALUES (999, CURRENT_TIMESTAMP)")
             self.assertEqual(get_customer_registration_counts(db, "999"), (3, 1, 2))
+
+    def test_customer_schema_is_created_and_migrated_idempotently(self):
+        with sqlite3.connect(":memory:") as db:
+            self.assertTrue(ensure_customer_schema(db))
+            self.assertTrue(ensure_customer_schema(db))
+            columns = {row[1] for row in db.execute("PRAGMA table_info(unared_customers)")}
+            self.assertTrue({
+                "telegram_id", "username", "full_name", "first_seen", "last_seen"
+            }.issubset(columns))
+            indexes = {row[1] for row in db.execute("PRAGMA index_list(unared_customers)")}
+            self.assertIn("idx_unared_customers_last_seen", indexes)
+
+    def test_customer_schema_migrates_legacy_rows_without_losing_data(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE TABLE unared_customers (telegram_id INTEGER PRIMARY KEY)")
+            db.execute("INSERT INTO unared_customers (telegram_id) VALUES (321)")
+            self.assertTrue(ensure_customer_schema(db))
+            row = db.execute(
+                "SELECT telegram_id, username, full_name, first_seen, last_seen "
+                "FROM unared_customers WHERE telegram_id=321"
+            ).fetchone()
+            self.assertEqual(row[:3], (321, "", ""))
+            self.assertTrue(row[3] and row[4])
+
+    def test_customer_schema_fails_closed_without_telegram_id(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE TABLE unared_customers (id INTEGER PRIMARY KEY)")
+            self.assertFalse(ensure_customer_schema(db))
 
 
 if __name__ == "__main__":
