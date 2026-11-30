@@ -2512,7 +2512,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         "admin_home", "admin_stats", "admin_stats_more",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
-    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:")):
+    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:")):
         await query.answer()
         if query.data != "admin_search_prompt":
             context.user_data.pop("admin_customer_search_pending", None)
