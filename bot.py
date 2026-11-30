@@ -1372,6 +1372,7 @@ def admin_dashboard_keyboard():
         ],
         [
             InlineKeyboardButton("⚠  ENTREGAS EN REVISIÓN", callback_data="admin_delivery_reviews", style="danger"),
+            InlineKeyboardButton("◉  PAGADAS SIN ENTREGA", callback_data="admin_paid_undelivered", style="danger"),
         ],
     ])
 
@@ -1397,6 +1398,108 @@ async def _download_admin_panel_photo():
     photo.name = "unared-admin-panel.jpg"
     photo.seek(0)
     return photo
+
+
+async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Lista facturas PAID sin reserva de entrega; no modifica pagos ni registros."""
+    if not is_admin(update.effective_user):
+        return
+    query = update.callback_query
+    try:
+        raw_page = str(query.data).split(":", 1)[1] if query and ":" in str(query.data) else "1"
+        page = max(1, int(raw_page))
+    except (TypeError, ValueError):
+        page = 1
+
+    # Las recargas de saldo y las solicitudes SSN tienen flujos propios, no son
+    # entregas de catálogo y por eso no entran en esta cola.
+    deliverable_tables = (
+        "bill_invoices", "dayler_invoices", "pyp_invoices", "demo_bot_invoices",
+        "pages_invoices", "icloud_invoices", "loans_invoices",
+        "edit_upload_invoices", "bank_statement_invoices",
+    )
+    page_size = 10
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+            db.execute("PRAGMA busy_timeout=30000")
+            ensure_invoice_delivery_schema(db)
+            pending_rows = []
+            for table_name in deliverable_tables:
+                exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                    (table_name,),
+                ).fetchone()
+                if not exists:
+                    continue
+                columns = {row[1] for row in db.execute("PRAGMA table_info(" + table_name + ")")}
+                if not {"invoice_id", "telegram_id", "status"}.issubset(columns):
+                    continue
+                product_expr = "COALESCE(product, '')" if "product" in columns else "''"
+                rows = db.execute(
+                    "SELECT invoice_id, telegram_id, " + product_expr + " FROM " + table_name +
+                    " WHERE UPPER(TRIM(COALESCE(status, '')))='PAID' "
+                    "AND NOT EXISTS (SELECT 1 FROM invoice_delivery_status d "
+                    "WHERE d.invoice_id=" + table_name + ".invoice_id) "
+                    "ORDER BY rowid DESC LIMIT 1000"
+                ).fetchall()
+                for invoice_id, telegram_id, product in rows:
+                    pending_rows.append((str(invoice_id), int(telegram_id), str(product or ""), table_name))
+        pending_rows.sort(key=lambda item: item[0], reverse=True)
+        total = len(pending_rows)
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        page = min(page, total_pages)
+        visible = pending_rows[(page - 1) * page_size:page * page_size]
+        buttons = []
+        lines = []
+        for invoice_id, telegram_id, product, table_name in visible:
+            product_label = product.upper() if product else table_name.replace("_invoices", "").upper()
+            lines.append(
+                f"╭─ FACTURA: {invoice_id}\n"
+                f"│  CLIENTE: {telegram_id}\n"
+                f"│  PRODUCTO: {product_label[:50]}\n"
+                f"╰─ ESTADO: PAGADA · SIN ENTREGA REGISTRADA"
+            )
+            buttons.append([InlineKeyboardButton(
+                f"📦 PREPARAR ENTREGA · {invoice_id[:24]}",
+                callback_data=f"delivered:{invoice_id}",
+                style="success",
+            )])
+        navigation = []
+        if page > 1:
+            navigation.append(InlineKeyboardButton(
+                "‹ ANTERIOR", callback_data=f"admin_paid_undelivered:{page - 1}", style="primary"
+            ))
+        if page < total_pages:
+            navigation.append(InlineKeyboardButton(
+                "SIGUIENTE ›", callback_data=f"admin_paid_undelivered:{page + 1}", style="primary"
+            ))
+        if navigation:
+            buttons.append(navigation)
+        buttons.append([InlineKeyboardButton(
+            "↻ ACTUALIZAR", callback_data=f"admin_paid_undelivered:{page}", style="success"
+        )])
+        buttons.append([InlineKeyboardButton(
+            "⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary"
+        )])
+        start_num = (page - 1) * page_size + 1 if total else 0
+        end_num = min(page * page_size, total)
+        report = (
+            "╔ UNARED // PAYMENT CONTROL ═════╗\n"
+            "▸ SYSTEM: ONLINE  ·  ACCESS: ROOT\n"
+            "▸ MODULE: PAID / NOT DELIVERED\n"
+            "╚════════════════════════════════╝\n\n"
+            f"▸ PAGADAS SIN ENTREGA: {total}\n"
+            f"▸ MOSTRANDO: {start_num}-{end_num} DE {total}\n"
+            f"▸ PÁGINA: {page}/{total_pages}\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            + ("\n\n".join(lines) if lines else "✓ No hay facturas pagadas pendientes de entrega.")
+        )
+        await present_admin_text_report(update, report, InlineKeyboardMarkup(buttons))
+    except Exception:
+        logger.exception("No se pudo cargar la cola de facturas pagadas sin entrega.")
+        message = update.effective_message
+        if message:
+            await message.reply_text("⚠️ No se pudo cargar la cola de pagos sin entrega. Revisa los registros de Railway.")
 
 
 async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2518,9 +2621,9 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
         "admin_home", "admin_stats", "admin_stats_more",
-        "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews",
+        "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
-    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:")):
+    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:")):
         await query.answer()
         if query.data != "admin_search_prompt":
             context.user_data.pop("admin_customer_search_pending", None)
@@ -2533,6 +2636,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_billing": admin_billing,
                 "admin_activity": admin_activity,
                 "admin_delivery_reviews": admin_delivery_reviews,
+                "admin_paid_undelivered": admin_paid_undelivered,
             }
             if query.data == "admin_export_activity":
                 await export_admin_activity(update, context)
@@ -2573,6 +2677,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 route_key = (
                     "admin_customers" if str(query.data).startswith(("admin_customers:", "admin_customers_filter:"))
                     else "admin_delivery_reviews" if str(query.data).startswith("admin_delivery_reviews:")
+                    else "admin_paid_undelivered" if str(query.data).startswith("admin_paid_undelivered:")
                     else query.data
                 )
                 await admin_routes[route_key](update, context)
