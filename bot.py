@@ -1431,7 +1431,9 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
-            ensure_invoice_delivery_schema(db)
+            delivery_status_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
+            ).fetchone() is not None
             pending_rows = []
             for table_name in deliverable_tables:
                 exists = db.execute(
@@ -1444,12 +1446,15 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
                 if not {"invoice_id", "telegram_id", "status"}.issubset(columns):
                     continue
                 product_expr = "COALESCE(product, '')" if "product" in columns else "''"
+                delivery_filter = (
+                    "AND NOT EXISTS (SELECT 1 FROM invoice_delivery_status d "
+                    "WHERE d.invoice_id=" + table_name + ".invoice_id) "
+                    if delivery_status_exists else ""
+                )
                 rows = db.execute(
                     "SELECT invoice_id, telegram_id, " + product_expr + " FROM " + table_name +
                     " WHERE UPPER(TRIM(COALESCE(status, '')))='PAID' "
-                    "AND NOT EXISTS (SELECT 1 FROM invoice_delivery_status d "
-                    "WHERE d.invoice_id=" + table_name + ".invoice_id) "
-                    "ORDER BY rowid DESC LIMIT 1000"
+                    + delivery_filter + "ORDER BY rowid DESC LIMIT 1000"
                 ).fetchall()
                 for invoice_id, telegram_id, product in rows:
                     pending_rows.append((str(invoice_id), int(telegram_id), str(product or ""), table_name))
