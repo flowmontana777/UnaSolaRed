@@ -24,3 +24,5 @@ jobs:
           python-version: "3.13"
       - name: Compile bot.py
         run: python -m py_compile bot.py
+      - name: Run delivery identity regression tests
+        run: python -m unittest discover -s tests -v
