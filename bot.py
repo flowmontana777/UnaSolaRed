@@ -1721,7 +1721,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 try:
                     await notify_order_status_once(
                         main_bot, invoice_id, telegram_id, "PROCESSING",
-                        "⌛️ UNARED | SOLICITUD EN PROCESO\\n\\nTu solicitud de actualización de dirección está siendo revisada. Te avisaremos cuando esté completada.",
+                        "🪪 UNARED | SSN LOOKUP\\n\\nTu solicitud de búsqueda está siendo revisada. Te avisaremos cuando esté completada.",
                     )
                 except Exception:
                     logger.exception("No se pudo notificar el inicio de la solicitud %s.", request_id)
@@ -6735,9 +6735,8 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     pass
             await loading.edit_text(
                 "⌛️ UNARED | SOLICITUD CARGADA\n\n"
-                "Tu formulario fue recibido y está pendiente de revisión. "
-                "Cuando el equipo complete la actualización, recibirás aquí la respuesta.\n\n"
-                f"Referencia: {invoice_id}\nEstado: EN ESPERA"
+                "Tu formulario fue enviado y está pendiente de revisión, recibirás aquí la respuesta.\n"
+                "Estado: EN ESPERA"
             )
 
             admin_bot = context.application.bot_data.get("admin_bot") or context.application.bot
