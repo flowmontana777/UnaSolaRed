@@ -2001,7 +2001,7 @@ async def export_admin_invoice_reconciliation(update: Update, context: ContextTy
     try:
         _, cases = get_invoice_reconciliation_snapshot(limit=50000)
         selected = [x for x in cases if filters[filter_key] is None or x["status"] in filters[filter_key]]
-        output = io.StringIO()
+        output = StringIO()
         writer = csv.writer(output)
         writer.writerow(["tabla_origen", "invoice_id", "telegram_id", "estado", "estado_entrega"])
         for item in selected:
