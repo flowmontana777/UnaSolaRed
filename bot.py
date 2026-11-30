@@ -3965,28 +3965,15 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
     if query.data.startswith("view_customer:"):
         try:
             telegram_id = int(query.data.split(":", 1)[1])
-            customer_name = "este cliente"
-            username = ""
-            with sqlite3.connect(DATABASE_PATH, timeout=15) as db:
-                exists = db.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
-                ).fetchone()
-                if exists:
-                    cols = {c[1] for c in db.execute("PRAGMA table_info(unared_customers)")}
-                    if {"telegram_id", "full_name", "username"}.issubset(cols):
-                        row = db.execute(
-                            "SELECT full_name, username FROM unared_customers WHERE telegram_id=?",
-                            (telegram_id,),
-                        ).fetchone()
-                        if row:
-                            customer_name, username = row[0] or customer_name, row[1] or ""
-            profile_link = f'<a href="tg://user?id={telegram_id}">Abrir perfil de {customer_name}</a>'
-            if username:
-                profile_link = f'<a href="https://t.me/{username.lstrip("@")}">Abrir perfil de {customer_name}</a>'
-            await query.message.reply_text(profile_link, parse_mode="HTML", disable_web_page_preview=True)
+            # Este callback se usa desde las colas de facturación y entregas.
+            # Debe abrir la ficha administrativa consolidada, no un enlace tg://
+            # que puede ser rechazado por Telegram o no estar disponible.
+            await admin_customer_details(update, context, telegram_id)
+        except (ValueError, IndexError):
+            await query.message.reply_text("⚠️ ID de cliente no válido.")
         except Exception:
-            logger.exception("No se pudo abrir el perfil del cliente.")
-            await query.message.reply_text("No se pudo abrir el perfil de ese cliente.")
+            logger.exception("No se pudo abrir la ficha del cliente desde la cola administrativa.")
+            await query.message.reply_text("⚠️ No se pudo abrir la ficha del cliente.")
         return
     if query.data == "contact_admin":
         await query.message.reply_text(
