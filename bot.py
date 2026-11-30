@@ -7277,7 +7277,8 @@ async def wolvpay_webhook(request):
         with sqlite3.connect(DATABASE_PATH) as db:
             table_name = {"dayler": "dayler_invoices", "pyp": "pyp_invoices", "pages": "pages_invoices", "icloud": "icloud_invoices", "demo": "demo_bot_invoices", "bill": "bill_invoices", "bank_statement": "bank_statement_invoices", "edit_upload": "edit_upload_invoices", "ssn_assistance": "ssn_assistance_invoices", "wallet_topup": "wallet_topup_invoices", "loans": "loans_invoices"}[invoice_type]
             db.execute(
-                f"UPDATE {table_name} SET status = 'PAID' WHERE invoice_id = ? AND status = 'PENDING'",
+                f"UPDATE {table_name} SET status = 'PAID' "
+                "WHERE invoice_id = ? AND status IN ('PENDING', 'EXPIRED')",
                 (invoice_id,),
             )
             if invoice_type == "ssn_assistance":
