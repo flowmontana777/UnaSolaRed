@@ -1550,9 +1550,21 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
     if not is_admin(update.effective_user):
         return
     query = update.callback_query
+    status_filter = "ALL"
     try:
-        raw_page = str(query.data).split(":", 1)[1] if query and ":" in str(query.data) else "1"
-        page = max(1, int(raw_page))
+        parts = str(query.data).split(":") if query else []
+        if len(parts) >= 3:
+            candidate = parts[1].upper()
+            if candidate in {"ALL", "REVIEW", "FAILED", "RETRY_READY"}:
+                status_filter = candidate
+                page = max(1, int(parts[2]))
+            else:
+                page = 1
+        elif len(parts) >= 2:
+            # Compatibilidad con botones antiguos admin_delivery_reviews:2.
+            page = max(1, int(parts[1]))
+        else:
+            page = 1
     except (TypeError, ValueError):
         page = 1
     page_size = 10
@@ -1560,19 +1572,36 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
             ensure_invoice_delivery_schema(db)
+            status_counts = {
+                str(state or "").upper(): int(count or 0)
+                for state, count in db.execute(
+                    """SELECT UPPER(TRIM(status)), COUNT(*) FROM invoice_delivery_status
+                       WHERE UPPER(TRIM(status)) IN ('REVIEW', 'FAILED', 'RETRY_READY')
+                       GROUP BY UPPER(TRIM(status))"""
+                ).fetchall()
+            }
+            if status_filter == "ALL":
+                where_sql = "UPPER(TRIM(status)) IN ('REVIEW', 'FAILED', 'RETRY_READY')"
+                where_params = ()
+            else:
+                where_sql = "UPPER(TRIM(status)) = ?"
+                where_params = (status_filter,)
             total = db.execute(
-                "SELECT COUNT(*) FROM invoice_delivery_status WHERE status IN ('REVIEW', 'FAILED', 'RETRY_READY')"
+                "SELECT COUNT(*) FROM invoice_delivery_status WHERE " + where_sql,
+                where_params,
             ).fetchone()[0]
             total_pages = max(1, (int(total) + page_size - 1) // page_size)
             page = min(page, total_pages)
             rows = db.execute(
                 """SELECT invoice_id, telegram_id, status, attempted_at, last_error
                    FROM invoice_delivery_status
-                   WHERE status IN ('REVIEW', 'FAILED', 'RETRY_READY')
-                   ORDER BY CASE WHEN status='RETRY_READY' THEN 0 ELSE 1 END,
+                   WHERE """ + where_sql +
+                """ ORDER BY CASE UPPER(TRIM(status))
+                               WHEN 'FAILED' THEN 0 WHEN 'REVIEW' THEN 1
+                               WHEN 'RETRY_READY' THEN 2 ELSE 3 END,
                             COALESCE(attempted_at, '') DESC, invoice_id DESC
                    LIMIT ? OFFSET ?""",
-                (page_size, (page - 1) * page_size),
+                where_params + (page_size, (page - 1) * page_size),
             ).fetchall()
             customer_info = {}
             customer_table = db.execute(
@@ -1628,19 +1657,45 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
                     callback_data=f"delivery_review:{invoice_id}",
                     style="danger",
                 )])
+        filter_labels = {
+            "ALL": "TODAS",
+            "REVIEW": "EN REVISIÓN",
+            "FAILED": "FALLIDAS",
+            "RETRY_READY": "LISTAS PARA REINTENTO",
+        }
+        filter_buttons = []
+        for key, label in (
+            ("ALL", "TODAS"),
+            ("REVIEW", "EN REVISIÓN"),
+            ("FAILED", "FALLIDAS"),
+            ("RETRY_READY", "LISTAS PARA REINTENTO"),
+        ):
+            count = sum(status_counts.values()) if key == "ALL" else status_counts.get(key, 0)
+            filter_buttons.append(InlineKeyboardButton(
+                f"{'● ' if status_filter == key else ''}{label} ({count})",
+                callback_data=f"admin_delivery_reviews:{key}:1",
+                style="success" if status_filter == key else "primary",
+            ))
+        buttons.append(filter_buttons[:2])
+        buttons.append(filter_buttons[2:])
+
         navigation = []
         if page > 1:
             navigation.append(InlineKeyboardButton(
-                "‹ ANTERIOR", callback_data=f"admin_delivery_reviews:{page - 1}", style="primary"
+                "‹ ANTERIOR",
+                callback_data=f"admin_delivery_reviews:{status_filter}:{page - 1}",
+                style="primary",
             ))
         if page < total_pages:
             navigation.append(InlineKeyboardButton(
-                "SIGUIENTE ›", callback_data=f"admin_delivery_reviews:{page + 1}", style="primary"
+                "SIGUIENTE ›",
+                callback_data=f"admin_delivery_reviews:{status_filter}:{page + 1}",
+                style="primary",
             ))
         if navigation:
             buttons.append(navigation)
         buttons.append([InlineKeyboardButton(
-            "↻ ACTUALIZAR LISTA", callback_data=f"admin_delivery_reviews:{page}", style="success"
+            "↻ ACTUALIZAR LISTA", callback_data=f"admin_delivery_reviews:{status_filter}:{page}", style="success"
         )])
         buttons.append([InlineKeyboardButton(
             "⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary"
@@ -1652,7 +1707,9 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
             "▸ SYSTEM: ONLINE  ·  ACCESS: ROOT\n"
             "▸ MODULE: DELIVERY REVIEW / RETRY QUEUE\n"
             "╚════════════════════════════════╝\n\n"
-            f"▸ PENDIENTES DE REVISIÓN / REINTENTO: {total}\n"
+            f"▸ FILTRO: {filter_labels.get(status_filter, 'TODAS')}\n"
+            f"▸ EN REVISIÓN: {status_counts.get('REVIEW', 0)} · FALLIDAS: {status_counts.get('FAILED', 0)} · LISTAS: {status_counts.get('RETRY_READY', 0)}\n"
+            f"▸ RESULTADOS DEL FILTRO: {total}\n"
             f"▸ MOSTRANDO: {start_num}-{end_num} DE {total}\n"
             f"▸ PÁGINA: {page}/{total_pages}\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
