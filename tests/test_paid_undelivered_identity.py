@@ -44,3 +44,15 @@ class PaidUndeliveredIdentityTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CustomerLatestInteractionIdentityTests(unittest.TestCase):
+    def test_customer_directory_selects_profile_from_latest_interaction_row(self):
+        source = Path("bot.py").read_text(encoding="utf-8")
+        start = source.index("async def admin_customers(")
+        end = source.index("\n\nasync def ", start + 10)
+        handler = source[start:end]
+        self.assertIn("latest.rowid = (", handler)
+        self.assertIn("ORDER BY COALESCE(candidate.created_at, '') DESC", handler)
+        self.assertIn("candidate.rowid DESC", handler)
+        self.assertNotIn("MAX(created_at)", handler)

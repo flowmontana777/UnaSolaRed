@@ -3607,11 +3607,20 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     column[1] for column in db.execute("PRAGMA table_info(unared_interactions)")
                 }
                 if "telegram_id" in interaction_columns:
+                    # Recuperar nombre y username de la misma interacción más reciente.
+                    # El GROUP BY anterior podía mezclar la fecha máxima con un perfil antiguo.
                     interaction_rows = db.execute(
-                        """SELECT telegram_id, username, full_name, MAX(created_at)
-                           FROM unared_interactions
-                           WHERE telegram_id != ?
-                           GROUP BY telegram_id""",
+                        """SELECT latest.telegram_id, latest.username, latest.full_name, latest.created_at
+                           FROM unared_interactions AS latest
+                           WHERE latest.telegram_id != ?
+                             AND latest.rowid = (
+                                 SELECT candidate.rowid
+                                 FROM unared_interactions AS candidate
+                                 WHERE candidate.telegram_id = latest.telegram_id
+                                 ORDER BY COALESCE(candidate.created_at, '') DESC,
+                                          candidate.rowid DESC
+                                 LIMIT 1
+                             )""",
                         (int(BOT_OWNER_ID),),
                     ).fetchall()
                 else:
