@@ -1495,12 +1495,20 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
 async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     page = 1
+    customer_filter = "all"
     query = update.callback_query
-    if query and str(query.data).startswith("admin_customers:"):
+    if query:
+        callback_data = str(query.data)
         try:
-            page = max(1, int(str(query.data).split(":", 1)[1]))
+            if callback_data.startswith("admin_customers:"):
+                page = max(1, int(callback_data.split(":", 1)[1]))
+            elif callback_data.startswith("admin_customers_filter:"):
+                _, customer_filter, raw_page = callback_data.split(":", 2)
+                page = max(1, int(raw_page))
+                if customer_filter not in {"all", "username", "no_username"}:
+                    customer_filter = "all"
         except (ValueError, IndexError):
-            page = 1
+            page, customer_filter = 1, "all"
     if not is_admin(update.effective_user):
         if update.callback_query:
             await update.callback_query.answer("⛔ Acceso denegado.", show_alert=True)
@@ -1579,7 +1587,14 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             key=lambda item: item[1].get("last_seen", ""),
             reverse=True,
         )
+        all_total = len(ordered)
+        if customer_filter == "username":
+            ordered = [item for item in ordered if str(item[1].get("username") or "").strip()]
+        elif customer_filter == "no_username":
+            ordered = [item for item in ordered if not str(item[1].get("username") or "").strip()]
         total = len(ordered)
+        username_total = sum(1 for _, data in customers.items() if str(data.get("username") or "").strip())
+        no_username_total = all_total - username_total
         page_size = 12
         total_pages = max(1, (total + page_size - 1) // page_size)
         page = min(page, total_pages)
@@ -1589,11 +1604,11 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
         for index, (tid, data) in enumerate(page_customers, start=start_index + 1):
             display_name = (data["name"] or "Cliente").strip()
             username = data["username"].strip().lstrip("@")
-            profile_state = "● CON USERNAME" if username else "○ SIN USERNAME"
+            profile_state = "● PERFIL LOCALIZABLE" if username else "○ SIN USERNAME PÚBLICO"
             last_seen = data.get("last_seen") or "Sin actividad registrada"
             lines.append(
                 f"╭─ [{index:02d}] {display_name[:42]}\n"
-                f"│  {profile_state}\n"
+                f"│  ESTADO DE PERFIL: {profile_state}\n"
                 f"│  @{username if username else 'no_disponible'}\n"
                 f"╰─ ÚLTIMA ACTIVIDAD: {last_seen}"
             )
@@ -1615,14 +1630,47 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 InlineKeyboardButton("📋 COPIAR ID", callback_data=f"copy_id:{int(tid)}", style="primary"),
             ])
 
+        filter_buttons = [
+            InlineKeyboardButton(
+                f"{'● ' if customer_filter == 'all' else ''}TODOS ({all_total})",
+                callback_data="admin_customers_filter:all:1",
+                style="success" if customer_filter == "all" else "primary",
+            ),
+            InlineKeyboardButton(
+                f"{'● ' if customer_filter == 'username' else ''}CON USERNAME ({username_total})",
+                callback_data="admin_customers_filter:username:1",
+                style="success" if customer_filter == "username" else "primary",
+            ),
+        ]
+        buttons.append(filter_buttons)
+        buttons.append([
+            InlineKeyboardButton(
+                f"{'● ' if customer_filter == 'no_username' else ''}SIN USERNAME ({no_username_total})",
+                callback_data="admin_customers_filter:no_username:1",
+                style="success" if customer_filter == "no_username" else "primary",
+            )
+        ])
+
         navigation = []
         if page > 1:
-            navigation.append(InlineKeyboardButton("‹ ANTERIOR", callback_data=f"admin_customers:{page - 1}", style="primary"))
+            navigation.append(InlineKeyboardButton(
+                "‹ ANTERIOR",
+                callback_data=f"admin_customers_filter:{customer_filter}:{page - 1}",
+                style="primary",
+            ))
         if page < total_pages:
-            navigation.append(InlineKeyboardButton("SIGUIENTE ›", callback_data=f"admin_customers:{page + 1}", style="primary"))
+            navigation.append(InlineKeyboardButton(
+                "SIGUIENTE ›",
+                callback_data=f"admin_customers_filter:{customer_filter}:{page + 1}",
+                style="primary",
+            ))
         if navigation:
             buttons.append(navigation)
-        buttons.append([InlineKeyboardButton("↻  ACTUALIZAR", callback_data=f"admin_customers:{page}", style="success")])
+        buttons.append([InlineKeyboardButton(
+            "↻  ACTUALIZAR",
+            callback_data=f"admin_customers_filter:{customer_filter}:{page}",
+            style="success",
+        )])
         buttons.append([InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")])
 
         range_start = start_index + 1 if total else 0
@@ -1630,8 +1678,9 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
         report = (
             "👥 UNARED // DIRECTORIO DE CLIENTES\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"▸ TOTAL REGISTRADOS: {total}\n"
-            f"▸ MOSTRANDO: {range_start}-{range_end} DE {total}\n"
+            f"▸ TOTAL REGISTRADOS: {all_total}\n"
+            f"▸ FILTRO: { {'all': 'TODOS', 'username': 'CON USERNAME', 'no_username': 'SIN USERNAME PÚBLICO'}[customer_filter] }\n"
+            f"▸ RESULTADOS: {total}  |  MOSTRANDO: {range_start}-{range_end}\n"
             f"▸ PÁGINA: {page}/{total_pages}\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             + ("\n\n".join(lines) if lines else "Todavía no hay clientes registrados.")
@@ -2057,7 +2106,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         "admin_home", "admin_stats", "admin_stats_more",
         "admin_customers", "admin_billing", "admin_activity",
         "admin_search_help",
-    } or str(query.data).startswith("admin_customers:"):
+    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:")):
         await query.answer()
         try:
             admin_routes = {
@@ -2082,7 +2131,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     ]]),
                 )
             else:
-                route_key = "admin_customers" if str(query.data).startswith("admin_customers:") else query.data
+                route_key = "admin_customers" if str(query.data).startswith(("admin_customers:", "admin_customers_filter:")) else query.data
                 await admin_routes[route_key](update, context)
         except Exception:
             logger.exception("Falló la navegación del panel administrativo: %s", query.data)
