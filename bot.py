@@ -2051,6 +2051,35 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
+def record_admin_customer_notification(telegram_id, admin_id, status, delivery_mode="", error=None):
+    """Guarda el resultado final de una notificación administrativa al cliente."""
+    safe_status = str(status or "").upper()
+    if safe_status not in {"SENT", "FAILED"}:
+        raise ValueError("Estado de notificación no permitido.")
+    now = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
+    safe_error = str(error)[:500] if error else None
+    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+        db.execute("PRAGMA busy_timeout=20000")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS admin_customer_notifications (
+                notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id INTEGER NOT NULL,
+                admin_id INTEGER,
+                status TEXT NOT NULL,
+                delivery_mode TEXT NOT NULL DEFAULT '',
+                error TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+        db.execute(
+            """INSERT INTO admin_customer_notifications
+               (telegram_id, admin_id, status, delivery_mode, error, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (int(telegram_id), int(admin_id) if admin_id is not None else None,
+             safe_status, str(delivery_mode or "")[:80], safe_error, now),
+        )
+
+
 async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_TYPE, telegram_id: int):
     """Muestra una ficha administrativa consolidada sin modificar datos del cliente."""
     if not is_admin(update.effective_user):
@@ -4014,6 +4043,9 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         return
     if query.data.startswith("notify_customer:"):
+        telegram_id = None
+        delivery_mode = ""
+        photo_error_summary = None
         try:
             telegram_id = int(query.data.split(":", 1)[1])
             main_bot = context.application.bot_data.get("main_bot")
@@ -4024,7 +4056,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 InlineKeyboardButton("📩 Contactar a Flow Montana", url="https://t.me/flowmontana777")
             ]])
             caption = (
-                "💚 UNARED | NOTIFICACIÓN IMPORTANTE\n\n"
+                "💚 UNARED | NOTIFICACIÓN IMPORTANTE\\n\\n"
                 "Tenemos una notificación para ti. "
                 "Pulsa el botón de abajo para contactar con nuestro administrador."
             )
@@ -4041,12 +4073,11 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 )
                 delivery_mode = "con imagen"
             except Exception as photo_exc:
-                # Si falla la imagen (URL temporal, rechazo de Telegram o formato),
-                # se conserva la notificación mediante texto. Errores de acceso al chat
-                # se propagan para mostrar el motivo correcto al administrador.
+                # Si falla la imagen, intenta texto; los errores finales se registran abajo.
                 photo_error_name = type(photo_exc).__name__
                 if "Forbidden" in photo_error_name or "Chat not found" in str(photo_exc):
                     raise
+                photo_error_summary = f"Falló imagen: {type(photo_exc).__name__}: {photo_exc}"
                 logger.warning(
                     "Falló la imagen de alerta para %s; se intentará enviar texto: %s",
                     telegram_id, photo_exc
@@ -4057,7 +4088,15 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     reply_markup=customer_keyboard,
                     disable_web_page_preview=True,
                 )
-                delivery_mode = "solo texto (la imagen no pudo cargarse)"
+                delivery_mode = "solo texto (imagen no disponible)"
+
+            try:
+                record_admin_customer_notification(
+                    telegram_id, update.effective_user.id, "SENT",
+                    delivery_mode, photo_error_summary
+                )
+            except Exception:
+                logger.exception("La notificación se envió a %s, pero no se pudo guardar su auditoría.", telegram_id)
 
             await query.message.reply_text(
                 f"✅ Notificación enviada correctamente al cliente: {delivery_mode}."
@@ -4065,6 +4104,14 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         except (ValueError, IndexError):
             await query.message.reply_text("⚠️ ID de cliente no válido.")
         except Exception as exc:
+            if telegram_id is not None:
+                try:
+                    record_admin_customer_notification(
+                        telegram_id, update.effective_user.id, "FAILED",
+                        delivery_mode or "sin confirmar", str(exc)
+                    )
+                except Exception:
+                    logger.exception("No se pudo guardar el fallo de notificación para %s.", telegram_id)
             logger.exception("No se pudo enviar la notificación con imagen al cliente.")
             error_name = type(exc).__name__
             if "Forbidden" in error_name:
