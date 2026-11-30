@@ -1378,7 +1378,8 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
         [InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger")],
         [InlineKeyboardButton(health_label, callback_data="admin_system_health", style="danger" if health_alert_count else "primary")],
         [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="primary")],
-        [InlineKeyboardButton("🚨 COLA PRIORITARIA", callback_data="admin_alert_priority", style="danger")],\n        [InlineKeyboardButton("▧ CONCILIACIÓN DE FACTURAS", callback_data="admin_invoice_reconciliation", style="primary")],
+        [InlineKeyboardButton("🚨 COLA PRIORITARIA", callback_data="admin_alert_priority", style="danger")],
+        [InlineKeyboardButton("▧ CONCILIACIÓN DE FACTURAS", callback_data="admin_invoice_reconciliation", style="primary")],
         [InlineKeyboardButton("▤ HISTORIAL DE NOTIFICACIONES", callback_data="admin_notification_history", style="primary")],
     ])
 
@@ -4062,7 +4063,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         try:
             admin_routes = {
                 "admin_home": admin_panel,
-                "admin_alert_priority": admin_alert_priority,\n                "admin_invoice_reconciliation": admin_invoice_reconciliation,
+                "admin_alert_priority": admin_alert_priority,
+                "admin_invoice_reconciliation": admin_invoice_reconciliation,
                 "admin_system_health": admin_system_health,
                 "admin_system_health_history": admin_system_health_history,
                 "admin_system_health_alerts": admin_system_health_alerts,
