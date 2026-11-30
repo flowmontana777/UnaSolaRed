@@ -1686,6 +1686,68 @@ def _admin_health_history_path():
     return os.path.abspath(DATABASE_PATH) + ".health.sqlite3"
 
 
+def _save_admin_health_state_changes(component_states, checked_at):
+    """Guarda estados actuales y eventos solo cuando un componente cambia de estado."""
+    path = _admin_health_history_path()
+    with sqlite3.connect(path, timeout=5) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS admin_health_component_state (component TEXT PRIMARY KEY, state TEXT NOT NULL, changed_at TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS admin_health_alert_events (id INTEGER PRIMARY KEY AUTOINCREMENT, component TEXT NOT NULL, old_state TEXT, new_state TEXT NOT NULL, changed_at TEXT NOT NULL)")
+        for component, state in component_states.items():
+            current = db.execute("SELECT state FROM admin_health_component_state WHERE component=?", (component,)).fetchone()
+            old_state = current[0] if current else None
+            if old_state != state:
+                db.execute("INSERT INTO admin_health_alert_events (component, old_state, new_state, changed_at) VALUES (?, ?, ?, ?)", (component, old_state, state, checked_at))
+                db.execute("INSERT INTO admin_health_component_state (component, state, changed_at) VALUES (?, ?, ?) ON CONFLICT(component) DO UPDATE SET state=excluded.state, changed_at=excluded.changed_at", (component, state, checked_at))
+        db.execute("DELETE FROM admin_health_alert_events WHERE id NOT IN (SELECT id FROM admin_health_alert_events ORDER BY id DESC LIMIT 100)")
+        db.commit()
+
+
+def _get_admin_health_alert_snapshot():
+    """Devuelve el último estado conocido; None indica que aún no hay diagnóstico."""
+    path = _admin_health_history_path()
+    if not os.path.isfile(path):
+        return None, []
+    with sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=5) as db:
+        exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_health_component_state'").fetchone()
+        if not exists:
+            return None, []
+        rows = db.execute("SELECT component, state, changed_at FROM admin_health_component_state ORDER BY component").fetchall()
+    return sum(1 for row in rows if row[1] != "OK"), rows
+
+
+async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Muestra incidencias activas y transiciones recientes, sin enviar avisos automáticos."""
+    if not is_admin(update.effective_user):
+        return
+    try:
+        active_count, states = _get_admin_health_alert_snapshot()
+        path = _admin_health_history_path()
+        events = []
+        if os.path.isfile(path):
+            with sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=5) as db:
+                exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_health_alert_events'").fetchone()
+                if exists:
+                    events = db.execute("SELECT component, old_state, new_state, changed_at FROM admin_health_alert_events ORDER BY id DESC LIMIT 10").fetchall()
+        if active_count is None:
+            active_text = "Todavía no hay estados guardados. Ejecuta SYSTEM HEALTH primero."
+        elif active_count == 0:
+            active_text = "✓ TODOS LOS COMPONENTES ESTÁN EN ESTADO OK según el último diagnóstico."
+        else:
+            active_text = "\n".join(f"⚠ {name}: {state} · desde {when}" for name, state, when in states if state != "OK")
+        event_text = "\n".join(f"{when} · {name}: {old or 'INICIAL'} → {new}" for name, old, new, when in events) or "Sin cambios de estado registrados todavía."
+        report = "⌁ SYSTEM HEALTH // ALERT CENTER\n\n▸ INCIDENCIAS ACTIVAS\n" + active_text + "\n\n━━━━━━━━━━━━━━━━━━━━━━━━\n▸ ÚLTIMOS CAMBIOS DE ESTADO\n" + event_text + "\n\n▸ FUENTE: ÚLTIMO DIAGNÓSTICO EJECUTADO"
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("No se pudo leer el centro de alertas de System Health.")
+        report = "⚠ No se pudo leer el registro de alertas. Revisa los logs del servicio."
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("↻ EJECUTAR DIAGNÓSTICO", callback_data="admin_system_health", style="success")],
+        [InlineKeyboardButton("⚠ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="danger")],
+        [InlineKeyboardButton("▤ VER HISTORIAL", callback_data="admin_system_health_history", style="primary")],
+        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+    ])
+    await present_admin_text_report(update, report, keyboard)
+
+
 def _save_admin_health_history(overall, errors, warnings, details, checked_at):
     """Store a compact technical summary without credentials or customer data."""
     path = _admin_health_history_path()
@@ -1753,6 +1815,7 @@ async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
 
     checks = []
+    component_states = {}
     warnings = 0
     errors = 0
 
@@ -1762,6 +1825,7 @@ async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE
             errors += 1
         elif state == "WARN":
             warnings += 1
+        component_states[label] = state
         checks.append(f"{'✓' if state == 'OK' else '⚠' if state == 'WARN' else '✕'} {label}: {detail}")
 
     # SQLite se abre en modo read-only; quick_check y sqlite_master no escriben datos.
@@ -1859,6 +1923,7 @@ async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE
     checked_at = datetime.now(ZoneInfo("America/Santo_Domingo")).strftime("%Y-%m-%d %H:%M:%S")
     try:
         _save_admin_health_history(overall, errors, warnings, "\n".join(checks), checked_at)
+        _save_admin_health_state_changes(component_states, checked_at)
     except (sqlite3.Error, OSError, ValueError):
         logger.exception("Could not save System Health history.")
 
@@ -2908,7 +2973,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
-        "admin_home", "admin_stats", "admin_stats_more", "admin_system_health", "admin_system_health_history",
+        "admin_home", "admin_stats", "admin_stats_more", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:")):
@@ -2920,6 +2985,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_home": admin_panel,
                 "admin_system_health": admin_system_health,
                 "admin_system_health_history": admin_system_health_history,
+                "admin_system_health_alerts": admin_system_health_alerts,
                 "admin_stats": admin_stats,
                 "admin_stats_more": admin_stats_more,
                 "admin_customers": admin_customers,
