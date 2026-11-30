@@ -3915,31 +3915,8 @@ async def present_admin_text_report(update: Update, report: str, keyboard):
 
 
 async def present_admin_billing_report(update: Update, report: str, keyboard):
-    """Actualiza el mismo mensaje de facturación con cabecera Retro Terminal."""
-    report = admin_terminal_report(report)
-    if not update.callback_query:
-        await update.effective_message.reply_text(report, reply_markup=keyboard)
-        return
-
-    message = update.callback_query.message
-    try:
-        if message.photo:
-            await message.edit_caption(caption=report, reply_markup=keyboard)
-        else:
-            await message.edit_text(text=report, reply_markup=keyboard)
-    except Exception as exc:
-        # Telegram devuelve "Message is not modified" si WolvPay conserva
-        # exactamente las mismas cifras; el refresco sí se ejecutó.
-        if "message is not modified" in str(exc).lower():
-            logger.info("Facturación WolvPay actualizada; las cifras no cambiaron.")
-            return
-        logger.exception("No se pudo editar el mensaje de facturación WolvPay.")
-        try:
-            await message.reply_text(report, reply_markup=keyboard)
-        except Exception:
-            logger.exception("Tampoco se pudo enviar el reporte actualizado de WolvPay.")
-            raise
-
+    """Presenta facturación usando la misma navegación segura que los demás módulos."""
+    await present_admin_text_report(update, report, keyboard)
 
 async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user):
