@@ -1872,7 +1872,10 @@ def get_invoice_reconciliation_snapshot(limit=20):
             continue
         delivery_by_key.setdefault(key, []).append(str(status or "").upper())
 
-    summary = {"paid": len(invoices), "delivered": 0, "without_delivery": 0, "ambiguous": 0}
+    summary = {
+        "paid": len(invoices), "delivered": 0, "without_delivery": 0,
+        "ambiguous": 0, "customer_mismatch": 0, "unmatched_delivery_records": 0,
+    }
     cases = []
     for item in invoices:
         invoice_id = item["invoice_id"]
@@ -1896,8 +1899,42 @@ def get_invoice_reconciliation_snapshot(limit=20):
             "table": item["source_table"], "invoice_id": invoice_id,
             "telegram_id": item["telegram_id"], "status": state,
         })
-    priority = {"AMBIGUOUS_ID": 0, "AMBIGUOUS_DELIVERY": 1, "NO_DELIVERY_RECORD": 2}
-    cases.sort(key=lambda item: (priority.get(item["status"], 3), item["table"], item["invoice_id"]))
+
+    # Detecta filas de entrega que no coinciden con ninguna factura pagada
+    # del mismo ID y cliente. No se interpreta automáticamente como fraude:
+    # puede corresponder a facturas pendientes, antiguas o de otro flujo.
+    paid_customer_keys = {
+        (item["invoice_id"], item["telegram_id"]) for item in invoices
+        if item["telegram_id"] is not None
+    }
+    for invoice_id, telegram_id, delivery_status in delivery_rows:
+        invoice_id = str(invoice_id or "").strip()
+        try:
+            telegram_id = int(telegram_id)
+        except (TypeError, ValueError):
+            continue
+        if (invoice_id, telegram_id) in paid_customer_keys:
+            continue
+        same_id_invoices = by_invoice.get(invoice_id, [])
+        if same_id_invoices:
+            state = "CUSTOMER_MISMATCH"
+            summary["customer_mismatch"] += 1
+        else:
+            state = "UNMATCHED_DELIVERY_RECORD"
+            summary["unmatched_delivery_records"] += 1
+        cases.append({
+            "table": "invoice_delivery_status", "invoice_id": invoice_id,
+            "telegram_id": telegram_id, "status": state,
+            "delivery_status": str(delivery_status or "").upper(),
+        })
+
+    priority = {
+        "AMBIGUOUS_ID": 0, "AMBIGUOUS_DELIVERY": 1, "CUSTOMER_MISMATCH": 2,
+        "UNMATCHED_DELIVERY_RECORD": 3, "NO_DELIVERY_RECORD": 4,
+    }
+    cases.sort(key=lambda item: (
+        priority.get(item["status"], 5), item["table"], item["invoice_id"]
+    ))
     return summary, cases[:max(1, min(int(limit), 50))]
 
 
@@ -1914,6 +1951,8 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
             f"Con registro SENT no ambiguo: {summary['delivered']}",
             f"Sin registro de entrega: {summary['without_delivery']}",
             f"IDs o registros ambiguos: {summary['ambiguous']}",
+            f"Cliente no coincide con factura pagada: {summary['customer_mismatch']}",
+            f"Registros de entrega sin factura pagada coincidente: {summary['unmatched_delivery_records']}",
             "",
             "CASOS QUE REQUIEREN REVISIÓN",
         ]
