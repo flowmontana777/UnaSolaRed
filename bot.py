@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 from database_config import resolve_database_path
 from admin_routing import resolve_admin_route
+from customer_tracking import should_track_customer
 
 import aiohttp
 from aiohttp import web
@@ -6062,8 +6063,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
 
     user = update.effective_user
-    is_new_customer = save_customer(user)
-    if user and update.effective_chat and update.effective_chat.type == "private":
+    chat_type = update.effective_chat.type if update.effective_chat else None
+    is_customer_event = should_track_customer(chat_type, user.id if user else None, BOT_OWNER_ID)
+    is_new_customer = save_customer(user) if is_customer_event else False
+    if is_customer_event:
         log_customer_interaction(user, "start")
     if is_new_customer:
         await notify_new_customer(context.application, user)
@@ -6439,7 +6442,12 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         callback_answered = True
 
-    save_customer(update.effective_user)
+    if should_track_customer(
+        update.effective_chat.type if update.effective_chat else None,
+        update.effective_user.id if update.effective_user else None,
+        BOT_OWNER_ID,
+    ):
+        save_customer(update.effective_user)
 
     if choice.startswith("copy_id:"):
         if not is_admin(update.effective_user):
@@ -6478,7 +6486,11 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             logger.exception("No se pudo cancelar la factura desde el botón.")
             await query.answer("No se pudo cancelar el pago. Contacta a UnaRed.", show_alert=True)
         return
-    if update.effective_chat and update.effective_chat.type == "private":
+    if should_track_customer(
+        update.effective_chat.type if update.effective_chat else None,
+        update.effective_user.id if update.effective_user else None,
+        BOT_OWNER_ID,
+    ):
         log_customer_interaction(update.effective_user, choice)
 
     # Feedback visual para las acciones principales de UnaRed.
@@ -9691,15 +9703,22 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
 
 
 async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    save_customer(update.effective_user)
     # Los mensajes de grupos/canales no son solicitudes de clientes.
     # La música de @Una1Red se procesa únicamente en channel_music_ingest.
     if not update.effective_chat or update.effective_chat.type != "private":
         return
 
+    user = update.effective_user
+    if not should_track_customer(
+        update.effective_chat.type,
+        user.id if user else None,
+        BOT_OWNER_ID,
+    ):
+        return
+    save_customer(user)
+
     # Registrar la actividad sin guardar el contenido del mensaje del cliente.
-    if update.effective_user and not is_admin(update.effective_user):
-        log_customer_interaction(update.effective_user, "message_received")
+    log_customer_interaction(user, "message_received")
 
     if is_admin(update.effective_user) and context.user_data.get("license_request_reply_id"):
         await receive_admin_profile_reply(update, context)
