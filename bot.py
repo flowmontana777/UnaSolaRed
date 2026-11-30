@@ -1957,13 +1957,6 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     ).fetchone()
                     if product_row:
                         demo_product = str(product_row[0]).lower()
-                demo_product_labels = {
-                    "otp": "BOT OTP",
-                    "ssn": "BOT SSN",
-                    "check": "BOT BIN",
-                    "template": "LICENCIA",
-                    "coming1": "BOT CHECK",
-                }
                 if demo_product == "check":
                     await query.message.reply_text(
                         "💚 UNARED | BOT CHECK\n\nSelecciona la opción que deseas preparar. Después podrás pegar el enlace de Telegram correspondiente; no se enviará ningún enlace automáticamente.",
@@ -2171,7 +2164,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             await query.message.reply_text(
                 f"💚✅ ¡PAGO CONFIRMADO!\n🧾 Factura: {invoice_id}\n"
                 + ("🤖 Verificado por WolvPay." if verified_by_wolvpay else "👨‍💼 Confirmado manualmente.")
-                + "\n📩 Notificación enviada al cliente.\n📦 Ya puedes marcarla como entregada cuando corresponda."
+                + "\n📩 Notificación enviada al cliente.\n📝 El formulario de entrega está disponible en los botones de esta factura."
             )
             try:
                 delivery_keyboard = wolvpay_delivery_keyboard(invoice_id, table_name)
