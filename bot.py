@@ -1006,8 +1006,8 @@ def delivery_review_keyboard(invoice_id):
     ]])
 
 
-def update_invoice_delivery_status(invoice_id, status, error=None):
-    """Registra el resultado de Telegram sin borrar evidencia del intento."""
+def update_invoice_delivery_status(invoice_id, status, telegram_id, error=None):
+    """Actualiza el estado solo para la factura y el cliente de la reserva original."""
     status = str(status).upper()
     if status not in ("SENT", "FAILED", "REVIEW", "SENDING", "RETRY_READY"):
         raise ValueError("Estado de entrega no permitido.")
@@ -1021,17 +1021,17 @@ def update_invoice_delivery_status(invoice_id, status, error=None):
                SET status=?,
                    delivered_at=CASE WHEN ?='SENT' THEN ? ELSE delivered_at END,
                    last_error=?
-               WHERE invoice_id=?""",
-            (status, status, now, safe_error, str(invoice_id)),
+               WHERE invoice_id=? AND telegram_id=?""",
+            (status, status, now, safe_error, str(invoice_id), int(telegram_id)),
         )
         db.execute(
             """UPDATE invoice_delivery_attempts
                SET status=?, finished_at=?, last_error=?
                WHERE attempt_id=(
                    SELECT attempt_id FROM invoice_delivery_attempts
-                   WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
-               ) AND status='SENDING'""",
-            (status, now, safe_error, str(invoice_id)),
+                   WHERE invoice_id=? AND telegram_id=? ORDER BY attempt_id DESC LIMIT 1
+               ) AND status='SENDING' AND telegram_id=?""",
+            (status, now, safe_error, str(invoice_id), int(telegram_id), int(telegram_id)),
         )
 
 
@@ -4463,7 +4463,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 ]]),
                 disable_web_page_preview=True,
             )
-            update_invoice_delivery_status(invoice_id, "SENT")
+            update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
             customer_delivery_sent = True
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ Orientación SSN entregada: {label}.")
@@ -4472,8 +4472,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 try:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
-                            (invoice_id,),
+                            "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=? AND telegram_id=?",
+                            (invoice_id, telegram_id),
                         )
                         db.execute(
                             """UPDATE invoice_delivery_attempts
@@ -4482,9 +4482,9 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                                    last_error='Fallo durante el envío; revisar antes de reenviar.'
                                WHERE attempt_id=(
                                    SELECT attempt_id FROM invoice_delivery_attempts
-                                   WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
-                               ) AND status='SENDING'""",
-                            (invoice_id,),
+                                   WHERE invoice_id=? AND telegram_id=? ORDER BY attempt_id DESC LIMIT 1
+                               ) AND status='SENDING' AND telegram_id=?""",
+                            (invoice_id, telegram_id, telegram_id),
                         )
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar el estado de entrega SSN %s tras un fallo.", invoice_id)
@@ -4593,7 +4593,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 ]]),
                 disable_web_page_preview=True,
             )
-            update_invoice_delivery_status(invoice_id, "SENT")
+            update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
             customer_delivery_sent = True
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ BOT {product.upper()} entregado correctamente mediante {label}.")
@@ -4602,8 +4602,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 try:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
-                            (invoice_id,),
+                            "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=? AND telegram_id=?",
+                            (invoice_id, telegram_id),
                         )
                         db.execute(
                             """UPDATE invoice_delivery_attempts
@@ -4612,9 +4612,9 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                                    last_error='Fallo durante el envío; revisar antes de reenviar.'
                                WHERE attempt_id=(
                                    SELECT attempt_id FROM invoice_delivery_attempts
-                                   WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
-                               ) AND status='SENDING'""",
-                            (invoice_id,),
+                                   WHERE invoice_id=? AND telegram_id=? ORDER BY attempt_id DESC LIMIT 1
+                               ) AND status='SENDING' AND telegram_id=?""",
+                            (invoice_id, telegram_id, telegram_id),
                         )
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar el estado de entrega BOT %s tras un fallo.", invoice_id)
@@ -9285,7 +9285,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 ),
                 disable_web_page_preview=True,
             )
-            update_invoice_delivery_status(invoice_id, "SENT")
+            update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
             customer_delivery_sent = True
             context.user_data.pop("invoice_delivery_request", None)
             await update.message.reply_text(f"✅ Entrega enviada al cliente. Factura: {invoice_id}")
@@ -9294,8 +9294,8 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 try:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
-                            (invoice_id,),
+                            "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=? AND telegram_id=?",
+                            (invoice_id, telegram_id),
                         )
                         db.execute(
                             """UPDATE invoice_delivery_attempts
@@ -9304,9 +9304,9 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                                    last_error='Fallo durante el envío; revisar antes de reenviar.'
                                WHERE attempt_id=(
                                    SELECT attempt_id FROM invoice_delivery_attempts
-                                   WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
-                               ) AND status='SENDING'""",
-                            (invoice_id,),
+                                   WHERE invoice_id=? AND telegram_id=? ORDER BY attempt_id DESC LIMIT 1
+                               ) AND status='SENDING' AND telegram_id=?""",
+                            (invoice_id, telegram_id, telegram_id),
                         )
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar la entrega %s tras un fallo de envío.", invoice_id)
@@ -9367,8 +9367,8 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             except Exception:
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     db.execute(
-                        "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
-                        (invoice_id,),
+                        "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=? AND telegram_id=?",
+                            (invoice_id, telegram_id),
                     )
                     db.execute(
                         """UPDATE invoice_delivery_attempts
@@ -9377,12 +9377,12 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                                last_error='Fallo durante el envío; revisar antes de reenviar.'
                            WHERE attempt_id=(
                                SELECT attempt_id FROM invoice_delivery_attempts
-                               WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
-                           ) AND status='SENDING'""",
-                        (invoice_id,),
+                               WHERE invoice_id=? AND telegram_id=? ORDER BY attempt_id DESC LIMIT 1
+                               ) AND status='SENDING' AND telegram_id=?""",
+                            (invoice_id, telegram_id, telegram_id),
                     )
                 raise
-            update_invoice_delivery_status(invoice_id, "SENT")
+            update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
             context.user_data.pop("bot_check_delivery_request", None)
             await update.message.reply_text(
                 f"✅ BOT BIN · Opción {choice} enviada al cliente. Factura: {invoice_id}"
@@ -9445,8 +9445,8 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             except Exception:
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     db.execute(
-                        "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
-                        (invoice_id,),
+                        "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=? AND telegram_id=?",
+                            (invoice_id, telegram_id),
                     )
                     db.execute(
                         """UPDATE invoice_delivery_attempts
@@ -9455,12 +9455,12 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                                last_error='Fallo durante el envío; revisar antes de reenviar.'
                            WHERE attempt_id=(
                                SELECT attempt_id FROM invoice_delivery_attempts
-                               WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
-                           ) AND status='SENDING'""",
-                        (invoice_id,),
+                               WHERE invoice_id=? AND telegram_id=? ORDER BY attempt_id DESC LIMIT 1
+                               ) AND status='SENDING' AND telegram_id=?""",
+                            (invoice_id, telegram_id, telegram_id),
                     )
                 raise
-            update_invoice_delivery_status(invoice_id, "SENT")
+            update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
             context.user_data.pop("bot_license_delivery_request", None)
             await update.message.reply_text(
                 f"✅ BOT LICENCIA · Opción {choice} enviada al cliente. Factura: {invoice_id}"
