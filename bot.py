@@ -2821,6 +2821,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "╚══════════════════════╝\n"
         "▸ SYSTEM: ONLINE   ▸ ACCESS: ROOT\n"
         "▸ MODE: RETRO TERMINAL / CYBERPUNK\n"
+        "▸ WOLVPAY: /reenviarconfirmacion ID_FACTURA (solo FAILED)\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "CONSOLA PRIVADA DE CONTROL\n"
         + delivery_alert_line + "\n"
