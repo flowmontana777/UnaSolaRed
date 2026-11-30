@@ -125,7 +125,7 @@ def customer_action_rows(telegram_id, display_name=None, username=None):
             InlineKeyboardButton(
                 "👤 IR AL PERFIL",
                 url=f"https://t.me/{clean_username}",
-                style="primary",
+                
             ),
             InlineKeyboardButton(
                 "🔔 MANDAR ALERTA",
@@ -146,14 +146,14 @@ def customer_action_rows(telegram_id, display_name=None, username=None):
         InlineKeyboardButton(
             "▣ Ver ficha",
             callback_data=f"customer_details:{customer_id}",
-            style="primary",
+            
         ),
     ])
     actions.append([
         InlineKeyboardButton(
             "📋 Copiar ID",
             callback_data=f"copy_id:{customer_id}",
-            style="primary",
+            
         ),
     ])
     return actions
@@ -476,7 +476,7 @@ def main_menu(user=None):
             InlineKeyboardButton(
                 "🥷🏻𝐌𝐈 𝐏𝐄𝐑𝐅𝐈𝐋",
                 callback_data="my_profile",
-                style="primary",
+                
             ),
         ],
         [
@@ -1043,7 +1043,7 @@ def delivery_review_keyboard(invoice_id):
         InlineKeyboardButton(
             "🔎 REVISAR / AUTORIZAR REINTENTO",
             callback_data=f"delivery_review:{invoice_id}",
-            style="primary",
+            
         )
     ]])
 
@@ -1590,7 +1590,6 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
             buttons.append([InlineKeyboardButton(
                 "🔔 MANDAR ALERTA AL CLIENTE",
                 callback_data=f"notify_customer:{telegram_id}",
-                style="success",
             )])
             buttons.append([InlineKeyboardButton(
                 "📦 PREPARAR ENTREGA",
@@ -1600,19 +1599,19 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
         navigation = []
         if page > 1:
             navigation.append(InlineKeyboardButton(
-                "‹ ANTERIOR", callback_data=f"admin_paid_undelivered:{page - 1}", style="primary"
+                "‹ ANTERIOR", callback_data=f"admin_paid_undelivered:{page - 1}"
             ))
         if page < total_pages:
             navigation.append(InlineKeyboardButton(
-                "SIGUIENTE ›", callback_data=f"admin_paid_undelivered:{page + 1}", style="primary"
+                "SIGUIENTE ›", callback_data=f"admin_paid_undelivered:{page + 1}"
             ))
         if navigation:
             buttons.append(navigation)
         buttons.append([InlineKeyboardButton(
-            "↻ ACTUALIZAR", callback_data=f"admin_paid_undelivered:{page}", style="success"
+            "↻ ACTUALIZAR", callback_data=f"admin_paid_undelivered:{page}"
         )])
         buttons.append([InlineKeyboardButton(
-            "⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary"
+            "⌂ VOLVER AL PANEL", callback_data="admin_home"
         )])
         start_num = (page - 1) * page_size + 1 if total else 0
         end_num = min(page * page_size, total)
@@ -1765,7 +1764,7 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
             filter_buttons.append(InlineKeyboardButton(
                 f"{'● ' if status_filter == key else ''}{label} ({count})",
                 callback_data=f"admin_delivery_reviews:{key}:1",
-                style="success" if status_filter == key else "primary",
+                style=("success" if status_filter == key == "ALL" else "danger" if status_filter == key else None),
             ))
         buttons.append(filter_buttons[:2])
         buttons.append(filter_buttons[2:])
@@ -1775,21 +1774,21 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
             navigation.append(InlineKeyboardButton(
                 "‹ ANTERIOR",
                 callback_data=f"admin_delivery_reviews:{status_filter}:{page - 1}",
-                style="primary",
+                
             ))
         if page < total_pages:
             navigation.append(InlineKeyboardButton(
                 "SIGUIENTE ›",
                 callback_data=f"admin_delivery_reviews:{status_filter}:{page + 1}",
-                style="primary",
+                
             ))
         if navigation:
             buttons.append(navigation)
         buttons.append([InlineKeyboardButton(
-            "↻ ACTUALIZAR LISTA", callback_data=f"admin_delivery_reviews:{status_filter}:{page}", style="success"
+            "↻ ACTUALIZAR LISTA", callback_data=f"admin_delivery_reviews:{status_filter}:{page}"
         )])
         buttons.append([InlineKeyboardButton(
-            "⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary"
+            "⌂ VOLVER AL PANEL", callback_data="admin_home"
         )])
         start_num = (page - 1) * page_size + 1 if total else 0
         end_num = min(page * page_size, total)
@@ -2417,12 +2416,12 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
         [InlineKeyboardButton(
             "⌁ ABRIR SYSTEM HEALTH",
             callback_data="admin_system_health",
-            style="primary",
+            
         )],
         [InlineKeyboardButton(
             "▤ HISTORIAL TÉCNICO",
             callback_data="admin_system_health_history",
-            style="primary",
+            
         )],
         [InlineKeyboardButton(
             "🚨 ABRIR COLA PRIORITARIA",
@@ -2432,12 +2431,11 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
         [InlineKeyboardButton(
             "↻ ACTUALIZAR CENTRO",
             callback_data="admin_system_health_alerts",
-            style="success",
         )],
         [InlineKeyboardButton(
             "⌂ VOLVER AL PANEL",
             callback_data="admin_home",
-            style="primary",
+            
         )],
     ]
     await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
@@ -2583,9 +2581,9 @@ async def admin_alert_priority(update: Update, context: ContextTypes.DEFAULT_TYP
     )
 
     keyboard_rows.extend([
-        [InlineKeyboardButton("↻ ACTUALIZAR COLA", callback_data="admin_alert_priority", style="success")],
+        [InlineKeyboardButton("↻ ACTUALIZAR COLA", callback_data="admin_alert_priority")],
         [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts")],
-        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
     ])
     await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
 
@@ -2706,12 +2704,12 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
             InlineKeyboardButton(
                 "✓ TODAS" if notification_filter == "ALL" else "VER TODAS",
                 callback_data="admin_notification_history:ALL:1",
-                style="success" if notification_filter == "ALL" else "primary",
+                style="success" if notification_filter == "ALL" else None,
             ),
             InlineKeyboardButton(
                 "✕ SOLO FALLIDAS" if notification_filter == "FAILED" else "VER FALLIDAS",
                 callback_data="admin_notification_history:FAILED:1",
-                style="danger" if notification_filter == "FAILED" else "primary",
+                style="danger" if notification_filter == "FAILED" else None,
             ),
         ]
     ]
@@ -2721,7 +2719,7 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
                 InlineKeyboardButton(
                     f"👤 CLIENTE · {telegram_id}",
                     callback_data=f"view_customer:{telegram_id}",
-                    style="primary",
+                    
                 )
             ])
             if str(status).upper() == "FAILED":
@@ -2737,22 +2735,21 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
         nav.append(InlineKeyboardButton(
             "‹ ANTERIOR",
             callback_data=f"admin_notification_history:{notification_filter}:{page - 1}",
-            style="primary",
+            
         ))
     if page < page_count:
         nav.append(InlineKeyboardButton(
             "SIGUIENTE ›",
             callback_data=f"admin_notification_history:{notification_filter}:{page + 1}",
-            style="primary",
+            
         ))
     if nav:
         keyboard_rows.append(nav)
     keyboard_rows.append([InlineKeyboardButton(
         "↻ ACTUALIZAR",
         callback_data=f"admin_notification_history:{notification_filter}:{page}",
-        style="success",
     )])
-    keyboard_rows.append([InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")])
+    keyboard_rows.append([InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")])
     await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
 
 
@@ -2789,8 +2786,8 @@ async def admin_system_health_history(update: Update, context: ContextTypes.DEFA
     )
     keyboard = InlineKeyboardMarkup([
         [InlineKeyboardButton("↻ NUEVO DIAGNÓSTICO", callback_data="admin_system_health", style="success")],
-        [InlineKeyboardButton("⌂ VOLVER AL DIAGNÓSTICO", callback_data="admin_system_health", style="primary")],
-        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+        [InlineKeyboardButton("⌂ VOLVER AL DIAGNÓSTICO", callback_data="admin_system_health")],
+        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
     ])
     await present_admin_text_report(update, report, keyboard)
 
@@ -2919,8 +2916,8 @@ async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     keyboard = InlineKeyboardMarkup([
         [InlineKeyboardButton("↻ EJECUTAR DIAGNÓSTICO", callback_data="admin_system_health", style="success")],
-        [InlineKeyboardButton("▤ VER HISTORIAL", callback_data="admin_system_health_history", style="primary")],
-        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+        [InlineKeyboardButton("▤ VER HISTORIAL", callback_data="admin_system_health_history")],
+        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
     ])
     await present_admin_text_report(update, report, keyboard)
 
@@ -3398,7 +3395,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     keyboard = InlineKeyboardMarkup(
         customer_action_rows(telegram_id, customer["name"] or "Cliente", customer["username"])
         + [[InlineKeyboardButton("‹ VOLVER A CLIENTES", callback_data="admin_customers", style="primary")],
-           [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")]]
+           [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")]]
     )
     await present_admin_text_report(update, report, keyboard)
 
@@ -3993,7 +3990,7 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
             report,
             InlineKeyboardMarkup([
                 [InlineKeyboardButton("↻ REINTENTAR FACTURACIÓN", callback_data="admin_billing", style="success")],
-                [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+                [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
             ]),
         )
         return
@@ -4066,7 +4063,7 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
         report,
         InlineKeyboardMarkup([
             [InlineKeyboardButton("↻ ACTUALIZAR FACTURACIÓN", callback_data="admin_billing", style="success")],
-            [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+            [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
         ]),
     )
 
@@ -4169,7 +4166,7 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
         buttons.append([
-            InlineKeyboardButton("⇩  EXPORTAR ACTIVIDAD (CSV)", callback_data="admin_export_activity", style="primary")
+            InlineKeyboardButton("⇩  EXPORTAR ACTIVIDAD (CSV)", callback_data="admin_export_activity")
         ])
         buttons.append([
             InlineKeyboardButton("↻  ACTUALIZAR ACTIVIDAD", callback_data="admin_activity", style="success")
@@ -4326,8 +4323,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                         "La búsqueda se ejecuta solo en este chat administrativo."
                     ),
                     reply_markup=InlineKeyboardMarkup([[
-                        InlineKeyboardButton("✕ CANCELAR", callback_data="admin_search_cancel", style="primary"),
-                        InlineKeyboardButton("⌂ PANEL", callback_data="admin_home", style="primary"),
+                        InlineKeyboardButton("✕ CANCELAR", callback_data="admin_search_cancel"),
+                        InlineKeyboardButton("⌂ PANEL", callback_data="admin_home"),
                     ]]),
                 )
             elif query.data == "admin_search_cancel":
@@ -4809,7 +4806,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "No se envió nada todavía. Abre el formulario y prepara el contenido; "
                 "el sistema reservará un único nuevo intento.",
                 reply_markup=InlineKeyboardMarkup([[
-                    InlineKeyboardButton("📦 ABRIR ENTREGA", callback_data=f"delivered:{invoice_id}", style="primary")
+                    InlineKeyboardButton("📦 ABRIR ENTREGA", callback_data=f"delivered:{invoice_id}")
                 ]]),
             )
         except Exception:
@@ -5340,7 +5337,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 [InlineKeyboardButton(
                     "✕ CANCELAR",
                     callback_data="admin_notification_history:FAILED:1",
-                    style="primary",
+                    
                 )],
             ])
             await query.message.reply_text(
@@ -5771,7 +5768,7 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("↻  ACTUALIZAR ESTADÍSTICAS", callback_data="admin_stats", style="success")
         ])
         keyboard_rows.append([
-            InlineKeyboardButton("▤  MÁS ESTADÍSTICAS", callback_data="admin_stats_more", style="primary")
+            InlineKeyboardButton("▤  MÁS ESTADÍSTICAS", callback_data="admin_stats_more")
         ])
         keyboard_rows.append([
             InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")
@@ -6057,8 +6054,8 @@ async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Prueba con otro nombre, username o ID."
             ),
             reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("⌕  NUEVA BÚSQUEDA", callback_data="admin_search_help", style="success"),
-                InlineKeyboardButton("⌂  PANEL", callback_data="admin_home", style="primary"),
+                InlineKeyboardButton("⌕  NUEVA BÚSQUEDA", callback_data="admin_search_help"),
+                InlineKeyboardButton("⌂  PANEL", callback_data="admin_home"),
             ]]),
         )
         return
@@ -6077,7 +6074,7 @@ async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard_rows.extend(customer_action_rows(tid, name, username))
 
     keyboard_rows.extend([
-        [InlineKeyboardButton("⌕  NUEVA BÚSQUEDA", callback_data="admin_search_help", style="success")],
+        [InlineKeyboardButton("⌕  NUEVA BÚSQUEDA", callback_data="admin_search_help")],
         [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")],
     ])
     report = (
