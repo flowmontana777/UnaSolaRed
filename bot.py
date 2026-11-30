@@ -2977,7 +2977,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id, "45.00", "BOT EXTRATO BANCARIO", user.username or ""),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, "45", "BOT EXTRATO BANCARIO", "bank_statement_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-                        await query.message.reply_text(
+            await query.message.reply_text(
                 f"💚 UNARED | FACTURA\nProducto: BOT EXTRATO BANCARIO\nImporte: US$45\nFactura: {invoice_id}\n\nEl servicio se procesa tras verificar el pago y revisar la autorización.",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
