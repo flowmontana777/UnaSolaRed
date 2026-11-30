@@ -22,3 +22,27 @@ def ensure_interaction_indexes(db):
         "CREATE INDEX IF NOT EXISTS idx_unared_interactions_customer_created "
         "ON unared_interactions(telegram_id, created_at DESC)"
     )
+
+
+def get_customer_registration_counts(db, owner_id):
+    """Return registered, registered-today and registered-last-7-days counts.
+
+    Customer timestamps are written with SQLite CURRENT_TIMESTAMP (UTC), so
+    comparisons deliberately use SQLite UTC date/time rather than local time.
+    """
+    owner_id = int(owner_id)
+    total = db.execute(
+        "SELECT COUNT(*) FROM unared_customers WHERE telegram_id != ?",
+        (owner_id,),
+    ).fetchone()[0]
+    today = db.execute(
+        "SELECT COUNT(*) FROM unared_customers "
+        "WHERE telegram_id != ? AND date(first_seen)=date('now')",
+        (owner_id,),
+    ).fetchone()[0]
+    week = db.execute(
+        "SELECT COUNT(*) FROM unared_customers "
+        "WHERE telegram_id != ? AND first_seen >= datetime('now','-7 days')",
+        (owner_id,),
+    ).fetchone()[0]
+    return int(total), int(today), int(week)

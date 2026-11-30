@@ -17,6 +17,7 @@ from database_config import resolve_database_path
 from admin_routing import resolve_admin_route
 from customer_tracking import should_track_customer
 from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes
+from customer_tracking import get_customer_registration_counts
 
 import aiohttp
 from aiohttp import web
@@ -3355,6 +3356,8 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
                             continue
                         delivery_counts.setdefault(tid, {})[str(state)] = int(count or 0)
 
+        # Excluye registros históricos del propietario del directorio.
+        customers.pop(int(BOT_OWNER_ID), None)
         for tid, data in customers.items():
             data["paid_count"] = paid_counts.get(int(tid), 0)
             data["delivery_counts"] = delivery_counts.get(int(tid), {})
@@ -5438,13 +5441,8 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             db.execute("""UPDATE unared_customers
                           SET first_seen=CASE WHEN first_seen IS NULL OR first_seen='' THEN CURRENT_TIMESTAMP ELSE first_seen END,
                               last_seen=CASE WHEN last_seen IS NULL OR last_seen='' THEN CURRENT_TIMESTAMP ELSE last_seen END""")
-            customers = db.execute("SELECT COUNT(*) FROM unared_customers").fetchone()[0]
-            today = db.execute(
-                "SELECT COUNT(*) FROM unared_customers WHERE date(first_seen)=date('now','localtime')"
-            ).fetchone()[0]
-            week = db.execute(
-                "SELECT COUNT(*) FROM unared_customers WHERE first_seen >= datetime('now','-7 days')"
-            ).fetchone()[0]
+            # first_seen usa CURRENT_TIMESTAMP (UTC); calculamos periodos en UTC.
+            customers, today, week = get_customer_registration_counts(db, BOT_OWNER_ID)
 
             invoices = paid = pending = 0
             income = 0.0
