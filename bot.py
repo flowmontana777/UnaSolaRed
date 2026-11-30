@@ -925,6 +925,19 @@ def ensure_invoice_delivery_schema(db):
     if "last_error" not in columns:
         db.execute("ALTER TABLE invoice_delivery_status ADD COLUMN last_error TEXT")
     db.execute("""
+        CREATE TABLE IF NOT EXISTS invoice_delivery_attempts (
+            attempt_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            invoice_id TEXT NOT NULL,
+            telegram_id INTEGER NOT NULL,
+            delivered_by INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'SENDING',
+            attempted_at TEXT NOT NULL,
+            finished_at TEXT,
+            last_error TEXT
+        )
+    """)
+    db.execute("CREATE INDEX IF NOT EXISTS idx_invoice_delivery_attempts_invoice ON invoice_delivery_attempts(invoice_id, attempt_id)")
+    db.execute("""
         CREATE TRIGGER IF NOT EXISTS trg_invoice_delivery_reserve
         AFTER INSERT ON invoice_delivery_status
         WHEN NEW.status='SENT' AND NEW.delivered_at <> ''
@@ -954,14 +967,24 @@ def reserve_invoice_delivery(db, invoice_id, telegram_id, delivered_by):
                WHERE invoice_id=? AND status='RETRY_READY'""",
             (int(telegram_id), int(delivered_by), now, str(invoice_id)),
         )
-        return cursor.rowcount == 1
-    cursor = db.execute(
-        """INSERT OR IGNORE INTO invoice_delivery_status
-           (invoice_id, telegram_id, delivered_by, delivered_at)
-           VALUES (?, ?, ?, ?)""",
+        if cursor.rowcount != 1:
+            return False
+    else:
+        cursor = db.execute(
+            """INSERT OR IGNORE INTO invoice_delivery_status
+               (invoice_id, telegram_id, delivered_by, delivered_at)
+               VALUES (?, ?, ?, ?)""",
+            (str(invoice_id), int(telegram_id), int(delivered_by), now),
+        )
+        if cursor.rowcount != 1:
+            return False
+    db.execute(
+        """INSERT INTO invoice_delivery_attempts
+           (invoice_id, telegram_id, delivered_by, status, attempted_at)
+           VALUES (?, ?, ?, 'SENDING', ?)""",
         (str(invoice_id), int(telegram_id), int(delivered_by), now),
     )
-    return cursor.rowcount == 1
+    return True
 
 
 def delivery_review_keyboard(invoice_id):
@@ -991,6 +1014,15 @@ def update_invoice_delivery_status(invoice_id, status, error=None):
                    last_error=?
                WHERE invoice_id=?""",
             (status, status, now, safe_error, str(invoice_id)),
+        )
+        db.execute(
+            """UPDATE invoice_delivery_attempts
+               SET status=?, finished_at=?, last_error=?
+               WHERE attempt_id=(
+                   SELECT attempt_id FROM invoice_delivery_attempts
+                   WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
+               ) AND status='SENDING'""",
+            (status, now, safe_error, str(invoice_id)),
         )
 
 
@@ -1040,7 +1072,7 @@ async def notify_order_status_once(bot, invoice_id, telegram_id, status, message
             "INSERT OR IGNORE INTO order_status_notifications (invoice_id, status, telegram_id) VALUES (?, ?, ?)",
             (invoice_id, status, int(telegram_id)),
         )
-        if not reserved:
+        if cursor.rowcount != 1:
             return False
     try:
         await bot.send_message(chat_id=int(telegram_id), text=message_text, disable_web_page_preview=True)
@@ -2800,6 +2832,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "SELECT status, telegram_id, last_error FROM invoice_delivery_status WHERE invoice_id=?",
                 (invoice_id,),
             ).fetchone()
+            attempt_count = db.execute(
+                "SELECT COUNT(*) FROM invoice_delivery_attempts WHERE invoice_id=?",
+                (invoice_id,),
+            ).fetchone()[0]
         if not row or str(row[0] or "").upper() not in ("REVIEW", "FAILED"):
             await query.message.reply_text("ℹ️ Esta entrega no está pendiente de revisión o ya cambió de estado.")
             return
@@ -2807,7 +2843,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             "⚠️ UNARED | REVISIÓN DE ENTREGA\n\n"
             f"Factura: {invoice_id}\n"
             f"Cliente: {row[1]}\n"
-            f"Estado actual: {str(row[0]).upper()}\n\n"
+            f"Estado actual: {str(row[0]).upper()}\n"
+            f"Intentos registrados: {attempt_count}\n\n"
             "Antes de autorizar otro envío, abre el chat del cliente y comprueba si recibió el contenido. "
             "Un error de conexión no garantiza que el mensaje haya fallado.\n\n"
             "Confirma únicamente si verificaste que NO fue entregado.",
@@ -3231,7 +3268,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                            WHERE invoice_id=? AND approval_status='PENDING' AND image_status='PENDING'""",
                         (invoice_id,),
                     )
-                    if not reserved:
+                    if cursor.rowcount != 1:
                         current = db.execute(
                             "SELECT approval_status, image_status FROM wolvpay_notifications WHERE invoice_id=?",
                             (invoice_id,),
@@ -3247,7 +3284,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                            WHERE invoice_id=? AND approval_status='PENDING' AND image_status='PENDING'""",
                         (invoice_id,),
                     )
-                    if not reserved:
+                    if cursor.rowcount != 1:
                         current = db.execute(
                             "SELECT approval_status, image_status FROM wolvpay_notifications WHERE invoice_id=?",
                             (invoice_id,),
