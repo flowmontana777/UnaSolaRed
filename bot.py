@@ -991,23 +991,48 @@ def ensure_wallet_tables(db):
     )""")
 
 def credit_wallet_topup(db, invoice_id, telegram_id, amount):
-    """Acredita una sola vez por factura, dentro de la transacción SQLite activa."""
-    ensure_wallet_tables(db)
+    """Acredita una recarga pagada y verificada una sola vez, en la transacción activa."""
+    if not db.in_transaction:
+        raise RuntimeError("La recarga debe acreditarse dentro de una transacción SQLite.")
+    invoice_id = str(invoice_id or "").strip()
+    telegram_id = int(telegram_id)
     amount_decimal = Decimal(str(amount)).quantize(Decimal("0.01"))
+    if not invoice_id or not amount_decimal.is_finite() or amount_decimal <= 0:
+        raise ValueError("Factura o importe de recarga no válido.")
+
+    ensure_wallet_tables(db)
+    invoice = db.execute(
+        "SELECT telegram_id, amount, status FROM wallet_topup_invoices WHERE invoice_id=?",
+        (invoice_id,),
+    ).fetchone()
+    if not invoice:
+        raise ValueError("No existe la factura de recarga.")
+    stored_amount = Decimal(str(invoice[1])).quantize(Decimal("0.01"))
+    if (
+        int(invoice[0]) != telegram_id
+        or str(invoice[2] or "").upper() != "PAID"
+        or not stored_amount.is_finite()
+        or stored_amount != amount_decimal
+    ):
+        raise ValueError("La factura no coincide con el cliente, el importe o el estado pagado.")
+
     inserted = db.execute(
         """INSERT OR IGNORE INTO unared_wallet_ledger
            (telegram_id, invoice_id, entry_type, amount)
            VALUES (?, ?, 'TOPUP', ?)""",
-        (int(telegram_id), str(invoice_id), format(amount_decimal, ".2f")),
+        (telegram_id, invoice_id, format(amount_decimal, ".2f")),
     )
     if inserted.rowcount != 1:
         return False
-    current = db.execute("SELECT balance FROM unared_wallets WHERE telegram_id=?", (int(telegram_id),)).fetchone()
-    new_balance = (Decimal(current[0]) if current else Decimal("0.00")) + amount_decimal
+    current = db.execute("SELECT balance FROM unared_wallets WHERE telegram_id=?", (telegram_id,)).fetchone()
+    current_balance = Decimal(str(current[0])) if current else Decimal("0.00")
+    if not current_balance.is_finite():
+        raise ValueError("El saldo actual de la billetera no es válido.")
+    new_balance = current_balance + amount_decimal
     db.execute(
         """INSERT INTO unared_wallets (telegram_id, balance) VALUES (?, ?)
            ON CONFLICT(telegram_id) DO UPDATE SET balance=excluded.balance, updated_at=CURRENT_TIMESTAMP""",
-        (int(telegram_id), format(new_balance, ".2f")),
+        (telegram_id, format(new_balance, ".2f")),
     )
     return True
 
