@@ -10,7 +10,7 @@ class PaidUndeliveredAlertButtonTests(unittest.TestCase):
         end = BOT_SOURCE.index("\n\nasync def admin_delivery_reviews(", start)
         handler = BOT_SOURCE[start:end]
 
-        self.assertIn('"🔔 MANDAR ALERTA AL CLIENTE"', handler)
+        self.assertIn('"🔔 ALERTA"', handler)
         self.assertIn('callback_data=f"notify_customer:{telegram_id}"', handler)
 
     def test_alert_callback_is_registered_in_admin_bot(self):
