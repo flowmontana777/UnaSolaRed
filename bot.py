@@ -4730,26 +4730,26 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
     if query.data.startswith("delivered:"):
         invoice_id = query.data.split(":", 1)[1]
         try:
-            found = None
-            table_name = None
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                for candidate in INVOICE_TABLES:
-                    exists = db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (candidate,)
-                    ).fetchone()
-                    if not exists:
-                        continue
-                    row = db.execute(
-                        "SELECT telegram_id, status FROM " + candidate + " WHERE invoice_id=?",
-                        (invoice_id,),
-                    ).fetchone()
-                    if row:
-                        table_name, found = candidate, row
-                        break
-                if not found:
-                    await query.message.reply_text("⚠️ No encontramos esa factura.")
+                resolved, resolve_error = resolve_invoice_source(db, invoice_id)
+                if not resolved:
+                    message = (
+                        "⚠️ El ID de factura aparece más de una vez en el sistema. "
+                        "No se abrirá la entrega para evitar seleccionar a otro cliente."
+                        if resolve_error == "AMBIGUOUS"
+                        else "⚠️ No encontramos esa factura."
+                    )
+                    await query.message.reply_text(message)
                     return
-                telegram_id, payment_status = int(found[0]), str(found[1] or "").upper()
+                table_name, invoice_identity = resolved
+                invoice_row = db.execute(
+                    "SELECT telegram_id, status FROM " + table_name + " WHERE invoice_id=?",
+                    (invoice_id,),
+                ).fetchone()
+                if not invoice_row:
+                    await query.message.reply_text("⚠️ La factura cambió mientras se abría. Actualiza el panel.")
+                    return
+                telegram_id, payment_status = int(invoice_row[0]), str(invoice_row[1] or "").upper()
                 if payment_status != "PAID":
                     await query.message.reply_text("⌛ Primero confirma el pago con «Ya pagó» o «Verificar pago». La entrega aún no se ha marcado.")
                     return
@@ -4845,21 +4845,23 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             table_name = None
             row = None
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                for candidate in INVOICE_TABLES:
-                    exists = db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (candidate,)
-                    ).fetchone()
-                    if not exists:
-                        continue
-                    found = db.execute(
-                        "SELECT telegram_id, amount, status FROM " + candidate + " WHERE invoice_id=?",
-                        (invoice_id,),
-                    ).fetchone()
-                    if found:
-                        table_name, row = candidate, found
-                        break
+                resolved, resolve_error = resolve_invoice_source(db, invoice_id)
+                if not resolved:
+                    message = (
+                        "⛔ El ID de factura está duplicado entre clientes o servicios. "
+                        "No se modificará ningún pago hasta resolver la identidad."
+                        if resolve_error == "AMBIGUOUS"
+                        else "⚠️ No encontramos esa factura en el registro de UnaRed."
+                    )
+                    await query.message.reply_text(message)
+                    return
+                table_name, invoice_identity = resolved
+                row = db.execute(
+                    "SELECT telegram_id, amount, status FROM " + table_name + " WHERE invoice_id=?",
+                    (invoice_id,),
+                ).fetchone()
             if not row:
-                await query.message.reply_text("⚠️ No encontramos esa factura en el registro de UnaRed.")
+                await query.message.reply_text("⚠️ La factura cambió mientras se consultaba. Actualiza el panel.")
                 return
             telegram_id, expected_amount, current_status = row
             if str(current_status).upper() in ("CANCELLED", "CANCELED", "REJECTED"):
@@ -4907,6 +4909,28 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             confirmed_at = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
+                current_resolved, current_error = resolve_invoice_source(db, invoice_id)
+                if (
+                    not current_resolved
+                    or current_resolved[0] != table_name
+                    or int(current_resolved[1].get("telegram_id")) != int(telegram_id)
+                ):
+                    db.rollback()
+                    await query.message.reply_text(
+                        "⛔ La identidad de la factura cambió o ahora es ambigua. No se modificó el pago."
+                    )
+                    return
+                current_row = db.execute(
+                    "SELECT amount, status FROM " + table_name + " WHERE invoice_id=?",
+                    (invoice_id,),
+                ).fetchone()
+                if not current_row or Decimal(str(current_row[0])) != Decimal(str(expected_amount)):
+                    db.rollback()
+                    await query.message.reply_text(
+                        "⛔ Los datos de la factura cambiaron. No se modificó el pago."
+                    )
+                    return
+                current_status = current_row[1]
                 db.execute("""CREATE TABLE IF NOT EXISTS wolvpay_notifications (
                     invoice_id TEXT PRIMARY KEY,
                     customer_sent INTEGER NOT NULL DEFAULT 0,
