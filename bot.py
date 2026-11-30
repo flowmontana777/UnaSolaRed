@@ -2129,7 +2129,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     """UPDATE wolvpay_notifications
                        SET approval_status='APPROVED', image_status='SENDING',
                            admin_id=?, admin_username=?, confirmed_at=?, confirmation_method=?
-                       WHERE invoice_id=? AND image_status='PENDING'""",
+                       WHERE invoice_id=? AND image_status='PENDING'
+                         AND customer_sent=0 AND admin_sent=0""",
                     (
                         int(admin_user.id), admin_label, confirmed_at,
                         "WOLVPAY_VERIFIED" if verified_by_wolvpay else "MANUAL_ADMIN",
@@ -7365,7 +7366,8 @@ async def wolvpay_webhook(request):
                 db.execute("BEGIN IMMEDIATE")
                 claimed = db.execute(
                     "UPDATE wolvpay_notifications SET customer_sent=2 "
-                    "WHERE invoice_id=? AND customer_sent=0",
+                    "WHERE invoice_id=? AND customer_sent=0 "
+                    "AND image_status NOT IN ('SENDING','SENT')",
                     (invoice_id,),
                 )
                 db.commit()
@@ -7400,7 +7402,8 @@ async def wolvpay_webhook(request):
                 db.execute("BEGIN IMMEDIATE")
                 claimed = db.execute(
                     "UPDATE wolvpay_notifications SET admin_sent=2 "
-                    "WHERE invoice_id=? AND admin_sent=0",
+                    "WHERE invoice_id=? AND admin_sent=0 "
+                    "AND image_status NOT IN ('SENDING','SENT')",
                     (invoice_id,),
                 )
                 db.commit()
