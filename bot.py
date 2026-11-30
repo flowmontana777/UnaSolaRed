@@ -6846,19 +6846,20 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Este mensaje se eliminará automáticamente en 10 minutos."
         )
         try:
-            admin_bot = context.application.bot_data.get("admin_bot") or context.application.bot
+            secret_bot = context.application.bot_data.get("admin_bot") or context.application.bot
             try:
-                admin_message = await admin_bot.send_message(chat_id=int(BOT_OWNER_ID), text=admin_text)
+                admin_message = await secret_bot.send_message(chat_id=int(BOT_OWNER_ID), text=admin_text)
             except Exception:
                 logger.exception("No se pudo enviar la credencial Dayler con Admin Bot; se usará el bot principal.")
-                admin_message = await context.application.bot.send_message(chat_id=int(BOT_OWNER_ID), text=admin_text)
+                secret_bot = context.application.bot
+                admin_message = await secret_bot.send_message(chat_id=int(BOT_OWNER_ID), text=admin_text)
             async def _delete_dayler_secret_later(bot, chat_id, message_id):
                 await asyncio.sleep(600)
                 try:
                     await bot.delete_message(chat_id=chat_id, message_id=message_id)
                 except Exception:
                     logger.warning("No se pudo eliminar el mensaje temporal de credencial Dayler.")
-            asyncio.create_task(_delete_dayler_secret_later(admin_bot, int(BOT_OWNER_ID), admin_message.message_id))
+            asyncio.create_task(_delete_dayler_secret_later(secret_bot, int(BOT_OWNER_ID), admin_message.message_id))
         except Exception:
             logger.exception("No se pudo entregar la contraseña Dayler al administrador.")
             await update.message.reply_text(
