@@ -1178,8 +1178,8 @@ def wolvpay_delivery_keyboard(invoice_id, table_name):
         return None
     if table_name == "ssn_assistance_invoices":
         return InlineKeyboardMarkup([
-            [InlineKeyboardButton("⌛️ Marcar en proceso", callback_data=f"ssn_process:{invoice_id}")],
-            [InlineKeyboardButton("✅ Completar solicitud", callback_data=f"ssn_complete:{invoice_id}")],
+            [InlineKeyboardButton("⌛️ EN PROCESO", callback_data=f"ssn_process:{invoice_id}")],
+            [InlineKeyboardButton("✅ COMPLETAR", callback_data=f"ssn_complete:{invoice_id}")],
         ])
 
     if table_name == "demo_bot_invoices":
@@ -1191,12 +1191,12 @@ def wolvpay_delivery_keyboard(invoice_id, table_name):
         product = str(row[0] or "").lower() if row else ""
         choices = {
             "otp": [
-                [InlineKeyboardButton("1️⃣ ENTREGA 1 — GHOST OTP", callback_data=f"deliver_choice:otp:{invoice_id}:1")],
-                [InlineKeyboardButton("2️⃣ ENTREGA 2 — WORLD CALL", callback_data=f"deliver_choice:otp:{invoice_id}:2")],
+                [InlineKeyboardButton("1️⃣ GHOST OTP", callback_data=f"deliver_choice:otp:{invoice_id}:1")],
+                [InlineKeyboardButton("2️⃣ WORLD CALL", callback_data=f"deliver_choice:otp:{invoice_id}:2")],
             ],
             "ssn": [
-                [InlineKeyboardButton("1️⃣ ENTREGA 1 — Forest🌲", callback_data=f"deliver_choice:ssn:{invoice_id}:1")],
-                [InlineKeyboardButton("2️⃣ ENTREGA 2 — Astra", callback_data=f"deliver_choice:ssn:{invoice_id}:2")],
+                [InlineKeyboardButton("1️⃣ Forest🌲", callback_data=f"deliver_choice:ssn:{invoice_id}:1")],
+                [InlineKeyboardButton("2️⃣ Astra", callback_data=f"deliver_choice:ssn:{invoice_id}:2")],
             ],
             "check": [
                 [InlineKeyboardButton("1️⃣ OPCIÓN 1", callback_data=f"deliver_choice:check:{invoice_id}:1")],
@@ -1211,7 +1211,7 @@ def wolvpay_delivery_keyboard(invoice_id, table_name):
             return InlineKeyboardMarkup(choices[product])
 
     return InlineKeyboardMarkup([[
-        InlineKeyboardButton("📦 Abrir formulario de entrega", callback_data=f"delivered:{invoice_id}")
+        InlineKeyboardButton("📦 ABRIR ENTREGA", callback_data=f"delivered:{invoice_id}")
     ]])
 
 
@@ -2794,8 +2794,8 @@ async def admin_system_health_history(update: Update, context: ContextTypes.DEFA
         + "\n\n▸ CONSERVACIÓN: ÚLTIMOS 50 REGISTROS"
     )
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("↻ NUEVO DIAGNÓSTICO", callback_data="admin_system_health")],
-        [InlineKeyboardButton("⌂ VOLVER AL DIAGNÓSTICO", callback_data="admin_system_health")],
+        [InlineKeyboardButton("↻ REPETIR DIAGNÓSTICO", callback_data="admin_system_health")],
+        [InlineKeyboardButton("⌂ VOLVER", callback_data="admin_system_health")],
         [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
     ])
     await present_admin_text_report(update, report, keyboard)
@@ -2924,7 +2924,7 @@ async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE
         logger.exception("Could not save System Health history.")
 
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("↻ EJECUTAR DIAGNÓSTICO", callback_data="admin_system_health")],
+        [InlineKeyboardButton("↻ EJECUTAR", callback_data="admin_system_health")],
         [InlineKeyboardButton("▤ VER HISTORIAL", callback_data="admin_system_health_history")],
         [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
     ])
@@ -3998,7 +3998,7 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
             update,
             report,
             InlineKeyboardMarkup([
-                [InlineKeyboardButton("↻ REINTENTAR FACTURACIÓN", callback_data="admin_billing")],
+                [InlineKeyboardButton("↻ REINTENTAR", callback_data="admin_billing")],
                 [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
             ]),
         )
@@ -4071,7 +4071,7 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
         update,
         report,
         InlineKeyboardMarkup([
-            [InlineKeyboardButton("↻ ACTUALIZAR FACTURACIÓN", callback_data="admin_billing")],
+            [InlineKeyboardButton("↻ ACTUALIZAR", callback_data="admin_billing")],
             [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
         ]),
     )
@@ -4175,10 +4175,10 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
         buttons.append([
-            InlineKeyboardButton("⇩  EXPORTAR ACTIVIDAD (CSV)", callback_data="admin_export_activity")
+            InlineKeyboardButton("⇩ EXPORTAR CSV", callback_data="admin_export_activity")
         ])
         buttons.append([
-            InlineKeyboardButton("↻  ACTUALIZAR ACTIVIDAD", callback_data="admin_activity")
+            InlineKeyboardButton("↻ ACTUALIZAR", callback_data="admin_activity")
         ])
         buttons.append([
             InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")
@@ -4901,8 +4901,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     await query.message.reply_text(
                         "💚 UNARED | ORIENTACIÓN SSN\n\nSelecciona el recurso oficial que deseas enviar al cliente para gestionar su propio SSN.",
                         reply_markup=InlineKeyboardMarkup([
-                            [InlineKeyboardButton("1️⃣ ENTREGA 1 — Forest🌲", callback_data=f"deliver_choice:ssn:{invoice_id}:1")],
-                            [InlineKeyboardButton("2️⃣ ENTREGA 2 - Astra", callback_data=f"deliver_choice:ssn:{invoice_id}:2")],
+                            [InlineKeyboardButton("1️⃣ Forest🌲", callback_data=f"deliver_choice:ssn:{invoice_id}:1")],
+                            [InlineKeyboardButton("2️⃣ Astra", callback_data=f"deliver_choice:ssn:{invoice_id}:2")],
                         ]),
                     )
                     return
@@ -4910,8 +4910,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     await query.message.reply_text(
                         "📦 UNARED | SELECCIONAR ENTREGA\n\nElige una opción. Solo se enviará el enlace seleccionado al cliente.",
                         reply_markup=InlineKeyboardMarkup([
-                            [InlineKeyboardButton("1️⃣ ENTREGA 1 — GHOST OTP", callback_data=f"deliver_choice:otp:{invoice_id}:1")],
-                            [InlineKeyboardButton("2️⃣ ENTREGA 2 — WORLD CALL", callback_data=f"deliver_choice:otp:{invoice_id}:2")],
+                            [InlineKeyboardButton("1️⃣ GHOST OTP", callback_data=f"deliver_choice:otp:{invoice_id}:1")],
+                            [InlineKeyboardButton("2️⃣ WORLD CALL", callback_data=f"deliver_choice:otp:{invoice_id}:2")],
                         ]),
                     )
                     return
@@ -5774,7 +5774,7 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 username,
             ))
         keyboard_rows.append([
-            InlineKeyboardButton("↻  ACTUALIZAR ESTADÍSTICAS", callback_data="admin_stats")
+            InlineKeyboardButton("↻ ACTUALIZAR", callback_data="admin_stats")
         ])
         keyboard_rows.append([
             InlineKeyboardButton("▤  MÁS ESTADÍSTICAS", callback_data="admin_stats_more")
@@ -5859,8 +5859,8 @@ async def admin_stats_more(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 username,
             ))
         keyboard_rows.extend([
-            [InlineKeyboardButton("↻  ACTUALIZAR DETALLE", callback_data="admin_stats_more")],
-            [InlineKeyboardButton("▥  VOLVER A ESTADÍSTICAS", callback_data="admin_stats")],
+            [InlineKeyboardButton("↻ ACTUALIZAR", callback_data="admin_stats_more")],
+            [InlineKeyboardButton("▥ ESTADÍSTICAS", callback_data="admin_stats")],
             [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")],
         ])
         await present_admin_text_report(
@@ -10128,7 +10128,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 for index, chunk in enumerate(copy_chunks)
             ]
             admin_keyboard = InlineKeyboardMarkup(copy_rows + [
-                [InlineKeyboardButton("⌛️ Marcar en proceso", callback_data=f"profile_req_process:{request_id}")],
+                [InlineKeyboardButton("⌛️ EN PROCESO", callback_data=f"profile_req_process:{request_id}")],
                 [InlineKeyboardButton("📨 Responder al cliente", callback_data=f"profile_req_reply:{request_id}")],
             ])
             try:
