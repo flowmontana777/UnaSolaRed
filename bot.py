@@ -1356,7 +1356,7 @@ async def publish_channel_menu(update: Update, context: ContextTypes.DEFAULT_TYP
             "⚠️ No se pudo publicar. Comprueba que el bot sea administrador de @Una1Red y tenga permiso para publicar mensajes."
         )
 
-def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=None):
+def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=None, health_alert_count=None):
     # Los accesos muestran el conteo actualizado y conservan sus callback_data.
     paid_label = "◉  PAGADAS SIN ENTREGA" if paid_without_delivery is None else f"◉  PAGADAS SIN ENTREGA · {paid_without_delivery}"
     review_label = "⚠  ENTREGAS EN REVISIÓN" if delivery_review_count is None else f"⚠  REVISIÓN / REINTENTO · {delivery_review_count}"
@@ -1377,7 +1377,12 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
             InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger"),
         ],
         [
-            InlineKeyboardButton("⌁  SYSTEM HEALTH / DIAGNÓSTICO", callback_data="admin_system_health", style="primary"),
+            InlineKeyboardButton(
+                "⚠ SYSTEM HEALTH · ALERTAS " + str(health_alert_count) if health_alert_count else
+                ("⌁ SYSTEM HEALTH / DIAGNÓSTICO" if health_alert_count is None else "✓ SYSTEM HEALTH · SIN ALERTAS"),
+                callback_data="admin_system_health", style="danger" if health_alert_count else "primary"
+            ),
+            InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="primary"),
         ],
     ])
 
@@ -1714,6 +1719,15 @@ def _get_admin_health_alert_snapshot():
         rows = db.execute("SELECT component, state, changed_at FROM admin_health_component_state ORDER BY component").fetchall()
     return sum(1 for row in rows if row[1] != "OK"), rows
 
+def get_admin_health_alert_count():
+    """Cuenta incidencias del último diagnóstico; None significa sin datos o error."""
+    try:
+        count, _ = _get_admin_health_alert_snapshot()
+        return count
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("No se pudo calcular el conteo de alertas del panel.")
+        return None
+
 
 async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Muestra incidencias activas y transiciones recientes, sin enviar avisos automáticos."""
@@ -1941,6 +1955,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     paid_without_delivery, delivery_review_count = get_admin_delivery_alert_counts()
+    health_alert_count = get_admin_health_alert_count()
     if paid_without_delivery is None or delivery_review_count is None:
         delivery_alert_line = "▸ DELIVERY ALERTS: NO DISPONIBLES · REVISAR LOGS"
     else:
@@ -1957,12 +1972,13 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "▸ MODE: RETRO TERMINAL / CYBERPUNK\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "CONSOLA PRIVADA DE CONTROL\n"
-        + delivery_alert_line + "\n"
+        + delivery_alert_line + "\n"        + ("▸ SYSTEM HEALTH: SIN DIAGNÓSTICO\\n" if health_alert_count is None else f"▸ SYSTEM HEALTH: {health_alert_count} ALERTAS ACTIVAS\\n")
+
         "━━━━━━━━━━━━━━━━━━━━\n"
         "Selecciona un módulo para gestionar clientes, "
         "supervisar actividad y controlar facturación."
     )
-    keyboard = admin_dashboard_keyboard(paid_without_delivery, delivery_review_count)
+    keyboard = admin_dashboard_keyboard(paid_without_delivery, delivery_review_count, health_alert_count)
     query = update.callback_query
     message = query.message if query else None
 
