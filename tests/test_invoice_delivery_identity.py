@@ -24,6 +24,11 @@ RESERVE_NODE = next(
     if isinstance(node, ast.FunctionDef)
     and node.name == "reserve_invoice_delivery"
 )
+ENSURE_NODE = next(
+    node for node in TREE.body
+    if isinstance(node, ast.FunctionDef)
+    and node.name == "ensure_invoice_delivery_schema"
+)
 class TestLogger:
     @staticmethod
     def warning(*args, **kwargs):
@@ -36,7 +41,7 @@ NAMESPACE = {
     "ensure_invoice_delivery_schema": lambda db: None,
     "logger": TestLogger(),
 }
-exec(compile(ast.Module(body=[NODE, RESOLVER_NODE, RESERVE_NODE], type_ignores=[]), str(BOT_PATH), "exec"), NAMESPACE)
+exec(compile(ast.Module(body=[NODE, RESOLVER_NODE, RESERVE_NODE, ENSURE_NODE], type_ignores=[]), str(BOT_PATH), "exec"), NAMESPACE)
 update_status = NAMESPACE["update_invoice_delivery_status"]
 resolve_source = NAMESPACE["resolve_invoice_source"]
 reserve_delivery = NAMESPACE["reserve_invoice_delivery"]
@@ -44,6 +49,30 @@ NAMESPACE["INVOICE_TABLES"] = ("bill_invoices", "demo_bot_invoices")
 
 
 class DeliveryStatusIdentityTests(unittest.TestCase):
+    def test_customer_status_index_is_idempotent_and_preserves_legacy_rows(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute("""
+                CREATE TABLE invoice_delivery_status (
+                    invoice_id TEXT PRIMARY KEY,
+                    telegram_id INTEGER NOT NULL,
+                    delivered_by INTEGER NOT NULL DEFAULT 0,
+                    delivered_at TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'SENT'
+                )
+            """)
+            db.execute(
+                "INSERT INTO invoice_delivery_status "
+                "(invoice_id, telegram_id, status) VALUES ('INV-INDEX', 321, 'REVIEW')"
+            )
+            NAMESPACE["ensure_invoice_delivery_schema"](db)
+            NAMESPACE["ensure_invoice_delivery_schema"](db)
+            indexes = {row[1] for row in db.execute("PRAGMA index_list(invoice_delivery_status)")}
+            self.assertIn("idx_invoice_delivery_customer_status", indexes)
+            self.assertEqual(
+                db.execute("SELECT telegram_id, status FROM invoice_delivery_status WHERE invoice_id='INV-INDEX'").fetchone(),
+                (321, "REVIEW"),
+            )
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         NAMESPACE["DATABASE_PATH"] = str(Path(self.temp.name) / "test.sqlite3")
