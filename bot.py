@@ -2896,14 +2896,15 @@ def begin_admin_customer_notification(telegram_id, admin_id):
         """)
         latest = db.execute(
             """SELECT status, created_at FROM admin_customer_notifications
-               WHERE telegram_id=? AND status IN ('SENDING', 'SENT')
+               WHERE telegram_id=? AND status IN ('SENDING', 'SENT', 'FAILED')
                ORDER BY notification_id DESC LIMIT 1""",
             (int(telegram_id),),
         ).fetchone()
         if latest:
             try:
                 last_at = datetime.fromisoformat(str(latest[1]))
-                cooldown = timedelta(seconds=300 if latest[0] == "SENDING" else 60)
+                # A timeout may happen after Telegram accepted the message; delay retries.
+                cooldown = timedelta(seconds=300 if latest[0] in {"SENDING", "FAILED"} else 60)
                 if now - last_at < cooldown:
                     db.rollback()
                     return None
@@ -5259,31 +5260,15 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             # Usar el enlace directo proporcionado; no consultar la página HTML de ImgBB.
             alert_image_url = CUSTOMER_ALERT_IMAGE_URL
 
-            try:
-                await main_bot.send_photo(
-                    chat_id=telegram_id,
-                    photo=alert_image_url,
-                    caption=caption,
-                    reply_markup=customer_keyboard,
-                )
-                delivery_mode = "con imagen"
-            except Exception as photo_exc:
-                # Si falla la imagen, intenta texto; los errores finales se registran abajo.
-                photo_error_name = type(photo_exc).__name__
-                if "Forbidden" in photo_error_name or "Chat not found" in str(photo_exc):
-                    raise
-                photo_error_summary = f"Falló imagen: {type(photo_exc).__name__}: {photo_exc}"
-                logger.warning(
-                    "Falló la imagen de alerta para %s; se intentará enviar texto: %s",
-                    telegram_id, photo_exc
-                )
-                await main_bot.send_message(
-                    chat_id=telegram_id,
-                    text=caption,
-                    reply_markup=customer_keyboard,
-                    disable_web_page_preview=True,
-                )
-                delivery_mode = "solo texto (imagen no disponible)"
+            # No hacer fallback automático a texto: un timeout de send_photo no demuestra
+            # que Telegram haya rechazado la imagen y el segundo envío podría duplicar la alerta.
+            await main_bot.send_photo(
+                chat_id=telegram_id,
+                photo=alert_image_url,
+                caption=caption,
+                reply_markup=customer_keyboard,
+            )
+            delivery_mode = "con imagen"
 
             try:
                 finish_admin_customer_notification(
