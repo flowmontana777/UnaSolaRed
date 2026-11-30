@@ -2721,15 +2721,35 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             # Usar el enlace directo proporcionado; no consultar la página HTML de ImgBB.
             alert_image_url = CUSTOMER_ALERT_IMAGE_URL
 
-            await main_bot.send_photo(
-                chat_id=telegram_id,
-                photo=alert_image_url,
-                caption=caption,
-                reply_markup=customer_keyboard,
-            )
+            try:
+                await main_bot.send_photo(
+                    chat_id=telegram_id,
+                    photo=alert_image_url,
+                    caption=caption,
+                    reply_markup=customer_keyboard,
+                )
+                delivery_mode = "con imagen"
+            except Exception as photo_exc:
+                # Si falla la imagen (URL temporal, rechazo de Telegram o formato),
+                # se conserva la notificación mediante texto. Errores de acceso al chat
+                # se propagan para mostrar el motivo correcto al administrador.
+                photo_error_name = type(photo_exc).__name__
+                if "Forbidden" in photo_error_name or "Chat not found" in str(photo_exc):
+                    raise
+                logger.warning(
+                    "Falló la imagen de alerta para %s; se intentará enviar texto: %s",
+                    telegram_id, photo_exc
+                )
+                await main_bot.send_message(
+                    chat_id=telegram_id,
+                    text=caption,
+                    reply_markup=customer_keyboard,
+                    disable_web_page_preview=True,
+                )
+                delivery_mode = "solo texto (la imagen no pudo cargarse)"
 
             await query.message.reply_text(
-                "✅ Notificación con imagen enviada correctamente al cliente."
+                f"✅ Notificación enviada correctamente al cliente: {delivery_mode}."
             )
         except (ValueError, IndexError):
             await query.message.reply_text("⚠️ ID de cliente no válido.")
@@ -2741,9 +2761,9 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             elif "Chat not found" in str(exc):
                 reason = "El cliente todavía no ha iniciado el bot principal."
             elif "RuntimeError" in error_name:
-                reason = "No se pudo cargar ninguna imagen. No se envió un mensaje sin imagen."
+                reason = "No está disponible la conexión con el bot principal."
             else:
-                reason = "No se pudo enviar la imagen. Revisa el error registrado en Railway."
+                reason = "No se pudo entregar la alerta ni con imagen ni como texto. Revisa el error registrado en Railway."
             await query.message.reply_text(f"⚠️ No se pudo completar la alerta. {reason}")
         return
     if query.data.startswith("copy_id:"):
