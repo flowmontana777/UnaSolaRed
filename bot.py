@@ -129,7 +129,6 @@ def customer_action_rows(telegram_id, display_name=None, username=None):
             InlineKeyboardButton(
                 "🔔 MANDAR ALERTA",
                 callback_data=f"notify_customer:{customer_id}",
-                style="success",
             ),
         ])
     else:
@@ -138,7 +137,6 @@ def customer_action_rows(telegram_id, display_name=None, username=None):
             InlineKeyboardButton(
                 "🔔 MANDAR ALERTA",
                 callback_data=f"notify_customer:{customer_id}",
-                style="success",
             ),
         ])
     actions.append([
@@ -2796,7 +2794,7 @@ async def admin_system_health_history(update: Update, context: ContextTypes.DEFA
         + "\n\n▸ CONSERVACIÓN: ÚLTIMOS 50 REGISTROS"
     )
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("↻ NUEVO DIAGNÓSTICO", callback_data="admin_system_health", style="success")],
+        [InlineKeyboardButton("↻ NUEVO DIAGNÓSTICO", callback_data="admin_system_health")],
         [InlineKeyboardButton("⌂ VOLVER AL DIAGNÓSTICO", callback_data="admin_system_health")],
         [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
     ])
@@ -2926,7 +2924,7 @@ async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE
         logger.exception("Could not save System Health history.")
 
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("↻ EJECUTAR DIAGNÓSTICO", callback_data="admin_system_health", style="success")],
+        [InlineKeyboardButton("↻ EJECUTAR DIAGNÓSTICO", callback_data="admin_system_health")],
         [InlineKeyboardButton("▤ VER HISTORIAL", callback_data="admin_system_health_history")],
         [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
     ])
@@ -4000,7 +3998,7 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
             update,
             report,
             InlineKeyboardMarkup([
-                [InlineKeyboardButton("↻ REINTENTAR FACTURACIÓN", callback_data="admin_billing", style="success")],
+                [InlineKeyboardButton("↻ REINTENTAR FACTURACIÓN", callback_data="admin_billing")],
                 [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
             ]),
         )
@@ -4073,7 +4071,7 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
         update,
         report,
         InlineKeyboardMarkup([
-            [InlineKeyboardButton("↻ ACTUALIZAR FACTURACIÓN", callback_data="admin_billing", style="success")],
+            [InlineKeyboardButton("↻ ACTUALIZAR FACTURACIÓN", callback_data="admin_billing")],
             [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
         ]),
     )
@@ -4180,7 +4178,7 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("⇩  EXPORTAR ACTIVIDAD (CSV)", callback_data="admin_export_activity")
         ])
         buttons.append([
-            InlineKeyboardButton("↻  ACTUALIZAR ACTIVIDAD", callback_data="admin_activity", style="success")
+            InlineKeyboardButton("↻  ACTUALIZAR ACTIVIDAD", callback_data="admin_activity")
         ])
         buttons.append([
             InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")
@@ -5776,7 +5774,7 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 username,
             ))
         keyboard_rows.append([
-            InlineKeyboardButton("↻  ACTUALIZAR ESTADÍSTICAS", callback_data="admin_stats", style="success")
+            InlineKeyboardButton("↻  ACTUALIZAR ESTADÍSTICAS", callback_data="admin_stats")
         ])
         keyboard_rows.append([
             InlineKeyboardButton("▤  MÁS ESTADÍSTICAS", callback_data="admin_stats_more")
@@ -5861,7 +5859,7 @@ async def admin_stats_more(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 username,
             ))
         keyboard_rows.extend([
-            [InlineKeyboardButton("↻  ACTUALIZAR DETALLE", callback_data="admin_stats_more", style="success")],
+            [InlineKeyboardButton("↻  ACTUALIZAR DETALLE", callback_data="admin_stats_more")],
             [InlineKeyboardButton("▥  VOLVER A ESTADÍSTICAS", callback_data="admin_stats")],
             [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")],
         ])
