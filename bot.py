@@ -7151,6 +7151,7 @@ async def wolvpay_webhook(request):
         if (
             str(invoice.get("invoice_id", invoice_id)) != invoice_id
             or verified_amount != Decimal(expected_amount)
+            or str(invoice.get("currency") or "USD").upper() != "USD"
             or (event_amount is not None and Decimal(str(event_amount)) != Decimal(expected_amount))
         ):
             logger.warning("WolvPay invoice verification mismatch for %s", invoice_id)
