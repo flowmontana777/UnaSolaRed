@@ -49,3 +49,13 @@ class InvoiceReconciliationLayoutTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InvoiceReconciliationCustomerIdentityTests(unittest.TestCase):
+    def test_reconciliation_uses_saved_customer_identity(self):
+        source = Path("bot.py").read_text(encoding="utf-8")
+        self.assertIn("customer_identity = {}", source)
+        self.assertIn('"customer_name": identity.get("full_name", "")', source)
+        self.assertIn('"username": identity.get("username", "")', source)
+        self.assertIn('f"│ USUARIO: @{username}"', source)
+        self.assertIn('TELEGRAM ID:', source)

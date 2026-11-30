@@ -1906,6 +1906,30 @@ def get_invoice_reconciliation_snapshot(limit=20):
                     "SELECT invoice_id, telegram_id, status FROM invoice_delivery_status"
                 ).fetchall()
 
+        customer_identity = {}
+        customer_exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
+        ).fetchone()
+        if customer_exists:
+            customer_columns = {row[1] for row in db.execute("PRAGMA table_info(unared_customers)")}
+            if "telegram_id" in customer_columns:
+                identity_fields = ["telegram_id"]
+                if "username" in customer_columns:
+                    identity_fields.append("username")
+                if "full_name" in customer_columns:
+                    identity_fields.append("full_name")
+                for identity_row in db.execute(
+                    "SELECT " + ", ".join(identity_fields) + " FROM unared_customers"
+                ).fetchall():
+                    identity = dict(zip(identity_fields, identity_row))
+                    try:
+                        customer_identity[int(identity["telegram_id"])] = {
+                            "username": str(identity.get("username") or "").strip(),
+                            "full_name": str(identity.get("full_name") or "").strip(),
+                        }
+                    except (TypeError, ValueError):
+                        continue
+
     by_invoice = {}
     for item in invoices:
         by_invoice.setdefault(item["invoice_id"], []).append(item)
@@ -1940,9 +1964,12 @@ def get_invoice_reconciliation_snapshot(limit=20):
             summary["ambiguous"] += 1
         else:
             state = "DELIVERY_" + (statuses[0] or "UNKNOWN")
+        identity = customer_identity.get(item["telegram_id"], {})
         cases.append({
             "table": item["source_table"], "invoice_id": invoice_id,
             "telegram_id": item["telegram_id"], "status": state,
+            "customer_name": identity.get("full_name", ""),
+            "username": identity.get("username", ""),
         })
 
     # Detecta filas de entrega que no coinciden con ninguna factura pagada
@@ -1967,10 +1994,13 @@ def get_invoice_reconciliation_snapshot(limit=20):
         else:
             state = "UNMATCHED_DELIVERY_RECORD"
             summary["unmatched_delivery_records"] += 1
+        identity = customer_identity.get(telegram_id, {})
         cases.append({
             "table": "invoice_delivery_status", "invoice_id": invoice_id,
             "telegram_id": telegram_id, "status": state,
             "delivery_status": str(delivery_status or "").upper(),
+            "customer_name": identity.get("full_name", ""),
+            "username": identity.get("username", ""),
         })
 
     priority = {
@@ -2061,12 +2091,19 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
                 label = status_labels.get(status, status.replace("_", " "))
                 invoice_id = str(item.get("invoice_id") or "SIN ID")
                 telegram_id = item.get("telegram_id")
-                customer = str(telegram_id) if telegram_id else "NO IDENTIFICADO"
+                customer = str(item.get("customer_name") or "").strip()
+                username = str(item.get("username") or "").strip().lstrip("@")
+                customer_label = customer or "NOMBRE NO REGISTRADO"
                 source = str(item.get("table") or "ORIGEN DESCONOCIDO")
                 lines.extend([
                     f"┌─ CASO {index:03d} ─────────────────",
                     f"│ FACTURA: {invoice_id}",
-                    f"│ CLIENTE: {customer}",
+                    f"│ CLIENTE: {customer_label}",
+                ])
+                if username:
+                    lines.append(f"│ USUARIO: @{username}")
+                lines.extend([
+                    f"│ TELEGRAM ID: {telegram_id or 'NO IDENTIFICADO'}",
                     f"│ ESTADO:  {label}",
                     f"│ ORIGEN:  {source}",
                 ])
