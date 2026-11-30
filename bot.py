@@ -5168,6 +5168,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ).fetchall()
         labels = {"PENDING": "💳 Pendiente de pago", "WAITING_PAYMENT": "💳 Esperando pago",
                   "PAID": "✅ Pago confirmado", "PROCESSING": "🔄 En revisión",
+                  "EXPIRED": "⌛️ Factura vencida", "UNDERPAID": "⚠️ Pago incompleto",
                   "COMPLETED": "🏁 Completada", "CANCELLED": "Cancelada",
                   "CANCELED": "Cancelada", "REJECTED": "Rechazada"}
         request_lines = []
@@ -7226,6 +7227,12 @@ async def wolvpay_webhook(request):
                                 "WHERE invoice_id=? AND status='PENDING'",
                                 (invoice_id,),
                             )
+                            if invoice_type == "ssn_assistance":
+                                db.execute(
+                                    "UPDATE ssn_assistance_invoices SET request_status='EXPIRED' "
+                                    "WHERE invoice_id=? AND request_status='WAITING_PAYMENT'",
+                                    (invoice_id,),
+                                )
 
                 application = request.app["telegram_application"]
                 for target, flag_column, chat_id, message_text in (
