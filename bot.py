@@ -1923,19 +1923,21 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 await query.message.reply_text("⚠️ No encontramos esa solicitud de LICENCIA.")
                 return
             telegram_id, current_status = int(row[0]), str(row[1]).upper()
-            if current_status == "COMPLETED":
-                await query.message.reply_text("ℹ️ Esta solicitud ya fue respondida.")
+            if current_status in ("COMPLETED", "SENDING"):
+                await query.message.reply_text("ℹ️ Esta solicitud ya fue respondida o está enviándose.")
                 return
-            db.execute(
-                "UPDATE license_requests SET status='PROCESSING', updated_at=CURRENT_TIMESTAMP WHERE request_id=?",
-                (request_id,),
-            )
+            if action == "license_req_process" and current_status != "PROCESSING":
+                db.execute(
+                    "UPDATE license_requests SET status='PROCESSING', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status=?",
+                    (request_id, current_status),
+                )
         if action == "license_req_process":
-            main_bot = context.application.bot_data.get("main_bot") or context.application.bot
-            await main_bot.send_message(
-                chat_id=telegram_id,
-                text="🔄 UNARED | LICENCIA\n\nTu solicitud está en revisión. Te avisaremos cuando el administrador confirme la respuesta.",
-            )
+            if current_status != "PROCESSING":
+                main_bot = context.application.bot_data.get("main_bot") or context.application.bot
+                await main_bot.send_message(
+                    chat_id=telegram_id,
+                    text="🔄 UNARED | LICENCIA\n\nTu solicitud está en revisión. Te avisaremos cuando el administrador confirme la respuesta.",
+                )
             await query.message.reply_text(f"🔄 Solicitud LICENCIA #{request_id} marcada EN REVISIÓN.")
         else:
             context.user_data["license_request_reply_id"] = request_id
@@ -6876,12 +6878,13 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             return
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
             row = db.execute("SELECT telegram_id, status FROM license_requests WHERE request_id=?", (license_request_id,)).fetchone()
-            if not row or str(row[1]).upper() in ("COMPLETED", "PROCESSING"):
+            if not row or str(row[1]).upper() in ("COMPLETED", "SENDING"):
                 await update.message.reply_text("⚠️ La solicitud LICENCIA no existe, ya fue respondida o está en proceso de envío.")
                 return
             telegram_id = int(row[0])
+            previous_status = str(row[1]).upper()
             db.execute(
-                "UPDATE license_requests SET status='PROCESSING', admin_response=?, updated_at=CURRENT_TIMESTAMP WHERE request_id=?",
+                "UPDATE license_requests SET status='SENDING', admin_response=?, updated_at=CURRENT_TIMESTAMP WHERE request_id=?",
                 (response_text, license_request_id),
             )
         main_bot = context.application.bot_data.get("main_bot") or context.application.bot
@@ -6896,7 +6899,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             )
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute(
-                    "UPDATE license_requests SET status='COMPLETED', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='PROCESSING'",
+                    "UPDATE license_requests SET status='COMPLETED', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='SENDING'",
                     (license_request_id,),
                 )
             context.user_data.pop("license_request_reply_id", None)
@@ -6905,8 +6908,8 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             logger.exception("No se pudo enviar la respuesta LICENCIA %s.", license_request_id)
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute(
-                    "UPDATE license_requests SET status='PENDING', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='PROCESSING'",
-                    (license_request_id,),
+                    "UPDATE license_requests SET status=?, updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='SENDING'",
+                    (previous_status, license_request_id),
                 )
             await update.message.reply_text("⚠️ No se pudo entregar al cliente. La solicitud volvió a pendiente; puedes reenviar la respuesta.")
         return
@@ -6927,13 +6930,14 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             "SELECT telegram_id, status FROM ssn_profile_requests WHERE request_id=?",
             (request_id,),
         ).fetchone()
-        if not row or str(row[1]).upper() in ("COMPLETED", "PROCESSING"):
+        if not row or str(row[1]).upper() in ("COMPLETED", "SENDING"):
             await update.message.reply_text("⚠️ La solicitud no existe, ya fue completada o está en proceso de envío.")
             return
         telegram_id = int(row[0])
+        previous_status = str(row[1]).upper()
         db.execute(
             """UPDATE ssn_profile_requests
-               SET status='PROCESSING', admin_response=?, updated_at=CURRENT_TIMESTAMP
+               SET status='SENDING', admin_response=?, updated_at=CURRENT_TIMESTAMP
                WHERE request_id=?""",
             (response_text, request_id),
         )
@@ -6951,7 +6955,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
         )
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
             db.execute(
-                "UPDATE ssn_profile_requests SET status='COMPLETED', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='PROCESSING'",
+                "UPDATE ssn_profile_requests SET status='COMPLETED', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='SENDING'",
                 (request_id,),
             )
             db.execute(
@@ -6966,11 +6970,12 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
         logger.exception("No se pudo enviar la respuesta de la solicitud %s al cliente.", request_id)
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
             db.execute(
-                "UPDATE ssn_profile_requests SET status='PENDING', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='PROCESSING'",
-                (request_id,),
+                "UPDATE ssn_profile_requests SET status=?, updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='SENDING'",
+                (previous_status, request_id),
             )
             db.execute(
-                "UPDATE ssn_assistance_invoices SET request_status='PENDING' WHERE invoice_id=(SELECT invoice_id FROM ssn_profile_requests WHERE request_id=?)",
+                "UPDATE ssn_assistance_invoices SET request_status=? WHERE invoice_id=(SELECT invoice_id FROM ssn_profile_requests WHERE request_id=?)",
+                (previous_status, request_id),
                 (request_id,),
             )
         await update.message.reply_text(
