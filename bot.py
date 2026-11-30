@@ -3143,26 +3143,54 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     )
                 elif table_name == "wallet_topup_invoices":
                     credit_wallet_topup(db, invoice_id, telegram_id, expected_amount)
-            if admin_bot:
-                username = "@" + update.effective_user.username if update.effective_user.username else "Sin username público"
-                await admin_bot.send_message(
-                    chat_id=int(BOT_OWNER_ID),
-                    text=(
-                        "💚 PAGO VERIFICADO CON WOLVPAY | UNARED\n\n"
-                        f"👤 Cliente: {username}\n"
-                        f"🆔 Telegram ID: {update.effective_user.id}\n"
-                        f"🛠️ Servicio: {service_name}\n"
-                        f"💵 Importe: USD {expected_amount}\n"
-                        f"🧾 Factura: {invoice_id}\n"
-                        "✅ Estado: PAID, confirmado consultando WolvPay."
-                    ),
-                    reply_markup=wolvpay_delivery_keyboard(invoice_id, table_name),
-                )
+            username = "@" + update.effective_user.username if update.effective_user.username else "Sin username público"
+            notification_bot = admin_bot or context.application.bot
+            await notification_bot.send_message(
+                chat_id=int(BOT_OWNER_ID),
+                text=(
+                    "💚 PAGO VERIFICADO CON WOLVPAY | UNARED\n\n"
+                    f"👤 Cliente: {username}\n"
+                    f"🆔 Telegram ID: {update.effective_user.id}\n"
+                    f"🛠️ Servicio: {service_name}\n"
+                    f"💵 Importe: USD {expected_amount}\n"
+                    f"🧾 Factura: {invoice_id}\n"
+                    "✅ Estado: PAID, confirmado consultando WolvPay."
+                ),
+                reply_markup=wolvpay_delivery_keyboard(invoice_id, table_name),
+            )
             await query.message.reply_text(
                 "✅ WolvPay confirma el pago. Tu factura quedó marcada como PAGADA y el equipo de UnaRed fue notificado."
                 + ("\n\n⌛️ Estado de tu solicitud: Cargando... Puedes consultar el avance con «Ver estado»." if table_name == "ssn_assistance_invoices" else "")
                 + ("\n\n💰 Tu recarga fue acreditada una sola vez. Consulta tu saldo desde Mi perfil." if table_name == "wallet_topup_invoices" else "")
             )
+            # Registra los avisos directos de esta verificación para que el webhook
+            # posterior no vuelva a enviar la misma confirmación.
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS wolvpay_notifications (
+                    invoice_id TEXT PRIMARY KEY,
+                    customer_sent INTEGER NOT NULL DEFAULT 0,
+                    admin_sent INTEGER NOT NULL DEFAULT 0,
+                    approval_status TEXT NOT NULL DEFAULT 'PENDING',
+                    image_status TEXT NOT NULL DEFAULT 'PENDING'
+                )""")
+                notification_columns = {column[1] for column in db.execute("PRAGMA table_info(wolvpay_notifications)")}
+                for column, definition in (
+                    ("customer_claimed_at", "TEXT"),
+                    ("admin_claimed_at", "TEXT"),
+                    ("image_claimed_at", "TEXT"),
+                ):
+                    if column not in notification_columns:
+                        db.execute("ALTER TABLE wolvpay_notifications ADD COLUMN " + column + " " + definition)
+                db.execute(
+                    """INSERT INTO wolvpay_notifications
+                       (invoice_id, customer_sent, admin_sent, approval_status, image_status)
+                       VALUES (?, 1, 1, 'APPROVED', 'SENT')
+                       ON CONFLICT(invoice_id) DO UPDATE SET
+                           customer_sent=1, admin_sent=1, approval_status='APPROVED',
+                           image_status='SENT', customer_claimed_at=NULL,
+                           admin_claimed_at=NULL, image_claimed_at=NULL""",
+                    (invoice_id,),
+                )
         except (aiohttp.ClientError, asyncio.TimeoutError, sqlite3.Error, InvalidOperation, ValueError, TypeError):
             logger.exception("Error processing customer invoice action %s for %s", choice, update.effective_user.id)
             await query.message.reply_text("⚠️ No pudimos procesar la solicitud ahora mismo. Inténtalo más tarde o contacta a UnaRed.")
