@@ -1791,7 +1791,7 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
         lines = []
         buttons = []
         seen_customer_ids = set()
-        top_actions_text = "\\n".join(
+        top_actions_text = "\n".join(
             f"• {label}: {count}" for label, count in top_actions
         ) or "• Sin acciones registradas"
         for telegram_id, full_name, username, action_label, created_at in activity_rows:
@@ -1820,9 +1820,9 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"Movimientos mostrados: {len(lines)}\n\n"
                 "▸ ACCIONES MÁS UTILIZADAS\n"
                 + top_actions_text
-                + "\\n\\n▸ ÚLTIMOS MOVIMIENTOS\\n"
-                + "\\n\\n".join(lines)
-                + "\\n\\n━━━━━━━━━━━━━━━━━━"
+                + "\n\n▸ ÚLTIMOS MOVIMIENTOS\n"
+                + "\n\n".join(lines)
+                + "\n\n━━━━━━━━━━━━━━━━━━"
             )
         else:
             body = (
