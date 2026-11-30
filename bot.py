@@ -3864,7 +3864,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id, amount, category, username),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, amount, category, "bill_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-                        await query.message.reply_text(
+            await query.message.reply_text(
                 "💚 UNARED | FACTURA DE PAGO DE SERVICIOS\n\n"
                 f"🛠️ Servicio: {category}\n"
                 f"💵 Importe: USD {amount}\n"
@@ -4563,7 +4563,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id, "35.00", product, user.username or ""),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, "35", labels[product], "demo_bot_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-                        await query.message.reply_text(
+            await query.message.reply_text(
                 f"💚 UNARED | FACTURA\nProducto: {labels[product]}\nImporte: US$35\nFactura: {invoice_id}\n"
                 "Uso de demostración con datos ficticios únicamente.",
                 reply_markup=InlineKeyboardMarkup([
@@ -4802,7 +4802,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id, str(total), quantity),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "Páginas Web", "pages_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-                        await query.message.reply_text(
+            await query.message.reply_text(
                 "💚 UNARED | FACTURA DE PÁGINAS WEB\n\n"
                 f"📦 Cantidad: {quantity}\n"
                 f"💵 Total: US${total}\n"
@@ -5438,7 +5438,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     db.execute("ALTER TABLE loans_invoices ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1")
                 db.execute("INSERT INTO loans_invoices (invoice_id, telegram_id, amount, quantity, status) VALUES (?, ?, ?, ?, 'PENDING')", (invoice_id, user.id, str(total), quantity))
             await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "Préstamos", "loans_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-                        await query.message.reply_text(
+            await query.message.reply_text(
                 "💚 UNARED | FACTURA PRÉSTAMOS\n\n"
                 f"📦 Cantidad: {quantity}\n💵 Total: US${total}\n"
                 f"Factura: {invoice_id}\n\nCompleta el pago desde WolvPay.",
@@ -5495,7 +5495,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     db.execute("ALTER TABLE icloud_invoices ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1")
                 db.execute("INSERT INTO icloud_invoices (invoice_id, telegram_id, amount, quantity, status) VALUES (?, ?, ?, ?, 'PENDING')", (invoice_id, user.id, str(total), quantity))
             await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "iCloud", "icloud_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-                        await query.message.reply_text(
+            await query.message.reply_text(
                 "💚 UNARED | FACTURA ICLOUD\n\n"
                 f"📦 Cantidad: {quantity}\n💵 Total: US${total}\n"
                 f"Factura: {invoice_id}\n\nCompleta el pago desde WolvPay.",
@@ -5661,7 +5661,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, "250", "Editar y subir papel", "edit_upload_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-                        await query.message.reply_text(
+            await query.message.reply_text(
                 "💚 UNARED | FACTURA - QUIERO EDITAR Y SUBIR PAPEL\n\n"
                 "💵 Total: US$250\n"
                 f"🧾 Factura: {invoice_id}\n\n"
