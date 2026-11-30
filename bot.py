@@ -1743,6 +1743,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         if choice not in ssn_resources:
             await query.message.reply_text("⚠️ Opción de orientación SSN no válida.")
             return
+        customer_delivery_sent = False
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 row = db.execute(
@@ -1781,17 +1782,19 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 ]]),
                 disable_web_page_preview=True,
             )
+            customer_delivery_sent = True
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ Orientación SSN entregada: {label}.")
         except Exception:
-            try:
-                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                    db.execute(
-                        "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
-                        (invoice_id, int(update.effective_user.id)),
-                    )
-            except sqlite3.Error:
-                logger.exception("No se pudo liberar el estado de entrega SSN %s tras un fallo.", invoice_id)
+            if not customer_delivery_sent:
+                try:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
+                            (invoice_id, int(update.effective_user.id)),
+                        )
+                except sqlite3.Error:
+                    logger.exception("No se pudo liberar el estado de entrega SSN %s tras un fallo.", invoice_id)
             logger.exception("No se pudo completar la orientación SSN para %s.", invoice_id)
             await query.message.reply_text("⚠️ No se pudo completar la orientación SSN. Puedes intentarlo nuevamente.")
         return
@@ -1869,6 +1872,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         if choice not in links:
             await query.message.reply_text("⚠️ Opción de entrega no válida.")
             return
+        customer_delivery_sent = False
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 row = db.execute("SELECT telegram_id, status, product FROM demo_bot_invoices WHERE invoice_id=?", (invoice_id,)).fetchone()
@@ -1902,17 +1906,19 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 ]]),
                 disable_web_page_preview=True,
             )
+            customer_delivery_sent = True
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ BOT {product.upper()} entregado correctamente mediante {label}.")
         except Exception:
-            try:
-                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                    db.execute(
-                        "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
-                        (invoice_id, int(update.effective_user.id)),
-                    )
-            except sqlite3.Error:
-                logger.exception("No se pudo liberar el estado de entrega BOT %s tras un fallo.", invoice_id)
+            if not customer_delivery_sent:
+                try:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
+                            (invoice_id, int(update.effective_user.id)),
+                        )
+                except sqlite3.Error:
+                    logger.exception("No se pudo liberar el estado de entrega BOT %s tras un fallo.", invoice_id)
             logger.exception("No se pudo completar la entrega BOT %s para %s.", product.upper(), invoice_id)
             await query.message.reply_text("⚠️ No se pudo completar la entrega. Puedes intentarlo nuevamente.")
         return
