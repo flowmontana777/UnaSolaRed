@@ -936,10 +936,48 @@ def ensure_invoice_delivery_schema(db):
     """)
 
 
+def reserve_invoice_delivery(db, invoice_id, telegram_id, delivered_by):
+    """Reserva una entrega nueva o consume una autorización explícita de reintento."""
+    ensure_invoice_delivery_schema(db)
+    now = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
+    existing = db.execute(
+        "SELECT status FROM invoice_delivery_status WHERE invoice_id=?",
+        (str(invoice_id),),
+    ).fetchone()
+    if existing:
+        if str(existing[0] or "").upper() != "RETRY_READY":
+            return False
+        cursor = db.execute(
+            """UPDATE invoice_delivery_status
+               SET status='SENDING', telegram_id=?, delivered_by=?,
+                   attempted_at=?, delivered_at='', last_error=NULL
+               WHERE invoice_id=? AND status='RETRY_READY'""",
+            (int(telegram_id), int(delivered_by), now, str(invoice_id)),
+        )
+        return cursor.rowcount == 1
+    cursor = db.execute(
+        """INSERT OR IGNORE INTO invoice_delivery_status
+           (invoice_id, telegram_id, delivered_by, delivered_at)
+           VALUES (?, ?, ?, ?)""",
+        (str(invoice_id), int(telegram_id), int(delivered_by), now),
+    )
+    return cursor.rowcount == 1
+
+
+def delivery_review_keyboard(invoice_id):
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            "🔎 REVISAR / AUTORIZAR REINTENTO",
+            callback_data=f"delivery_review:{invoice_id}",
+            style="primary",
+        )
+    ]])
+
+
 def update_invoice_delivery_status(invoice_id, status, error=None):
     """Registra el resultado de Telegram sin borrar evidencia del intento."""
     status = str(status).upper()
-    if status not in ("SENT", "FAILED", "REVIEW", "SENDING"):
+    if status not in ("SENT", "FAILED", "REVIEW", "SENDING", "RETRY_READY"):
         raise ValueError("Estado de entrega no permitido.")
     now = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
     safe_error = str(error)[:500] if error else None
@@ -1002,7 +1040,7 @@ async def notify_order_status_once(bot, invoice_id, telegram_id, status, message
             "INSERT OR IGNORE INTO order_status_notifications (invoice_id, status, telegram_id) VALUES (?, ?, ?)",
             (invoice_id, status, int(telegram_id)),
         )
-        if cursor.rowcount != 1:
+        if not reserved:
             return False
     try:
         await bot.send_message(chat_id=int(telegram_id), text=message_text, disable_web_page_preview=True)
@@ -2598,12 +2636,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     await query.message.reply_text("⚠️ La factura BOT SSN no existe o no tiene el pago confirmado.")
                     return
                 telegram_id = int(row[0])
-                ensure_invoice_delivery_schema(db)
-                cursor = db.execute(
-                    "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
-                    (invoice_id, telegram_id, int(update.effective_user.id), datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")),
-                )
-                if cursor.rowcount != 1:
+                reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
+                if not reserved:
                     await query.message.reply_text("ℹ️ Esta factura SSN ya estaba marcada como ENTREGADA.")
                     return
             label, url = ssn_resources[choice]
@@ -2636,7 +2670,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar el estado de entrega SSN %s tras un fallo.", invoice_id)
             logger.exception("No se pudo completar la orientación SSN para %s.", invoice_id)
-            await query.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
+            await query.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.", reply_markup=delivery_review_keyboard(invoice_id))
         return
 
     if query.data.startswith("deliver_choice:license:"):
@@ -2656,10 +2690,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
             ).fetchone()
             already = db.execute(
-                "SELECT 1 FROM invoice_delivery_status WHERE invoice_id=?", (invoice_id,)
+                "SELECT status FROM invoice_delivery_status WHERE invoice_id=?", (invoice_id,)
             ).fetchone() if exists else None
-        if already:
-            await query.message.reply_text("ℹ️ Esta factura BOT LICENCIA ya fue entregada.")
+        if already and str(already[0] or "").upper() != "RETRY_READY":
+            await query.message.reply_text("ℹ️ Esta factura BOT LICENCIA ya tiene un registro de entrega. Revisa su estado antes de continuar.")
             return
         context.user_data["bot_license_delivery_request"] = {
             "invoice_id": invoice_id, "choice": choice, "telegram_id": int(row[0])
@@ -2688,10 +2722,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
             ).fetchone()
             already = db.execute(
-                "SELECT 1 FROM invoice_delivery_status WHERE invoice_id=?", (invoice_id,)
+                "SELECT status FROM invoice_delivery_status WHERE invoice_id=?", (invoice_id,)
             ).fetchone() if table_exists else None
-        if already:
-            await query.message.reply_text("ℹ️ Esta factura BOT CHECK ya fue entregada.")
+        if already and str(already[0] or "").upper() != "RETRY_READY":
+            await query.message.reply_text("ℹ️ Esta factura BOT CHECK ya tiene un registro de entrega. Revisa su estado antes de continuar.")
             return
         context.user_data["bot_check_delivery_request"] = {
             "invoice_id": invoice_id, "choice": choice, "telegram_id": int(row[0])
@@ -2720,9 +2754,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     await query.message.reply_text(f"⚠️ La factura BOT {product.upper()} no existe o no tiene el pago confirmado.")
                     return
                 telegram_id = int(row[0])
-                ensure_invoice_delivery_schema(db)
-                cursor = db.execute("INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)", (invoice_id, telegram_id, int(update.effective_user.id), datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")))
-                if cursor.rowcount != 1:
+                reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
+                if not reserved:
                     await query.message.reply_text("ℹ️ Esta factura ya estaba marcada como ENTREGADA.")
                     return
             label, url = links[choice]
@@ -2756,7 +2789,87 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar el estado de entrega BOT %s tras un fallo.", invoice_id)
             logger.exception("No se pudo completar la entrega BOT %s para %s.", product.upper(), invoice_id)
-            await query.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
+            await query.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.", reply_markup=delivery_review_keyboard(invoice_id))
+        return
+
+    if query.data.startswith("delivery_review:"):
+        invoice_id = query.data.split(":", 1)[1]
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            ensure_invoice_delivery_schema(db)
+            row = db.execute(
+                "SELECT status, telegram_id, last_error FROM invoice_delivery_status WHERE invoice_id=?",
+                (invoice_id,),
+            ).fetchone()
+        if not row or str(row[0] or "").upper() not in ("REVIEW", "FAILED"):
+            await query.message.reply_text("ℹ️ Esta entrega no está pendiente de revisión o ya cambió de estado.")
+            return
+        await query.message.reply_text(
+            "⚠️ UNARED | REVISIÓN DE ENTREGA\n\n"
+            f"Factura: {invoice_id}\n"
+            f"Cliente: {row[1]}\n"
+            f"Estado actual: {str(row[0]).upper()}\n\n"
+            "Antes de autorizar otro envío, abre el chat del cliente y comprueba si recibió el contenido. "
+            "Un error de conexión no garantiza que el mensaje haya fallado.\n\n"
+            "Confirma únicamente si verificaste que NO fue entregado.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(
+                    "⚠️ CONFIRMO: NO FUE ENTREGADO",
+                    callback_data=f"delivery_retry_confirm:{invoice_id}",
+                    style="danger",
+                )],
+                [InlineKeyboardButton("✕ CANCELAR", callback_data="admin_home", style="primary")],
+            ]),
+        )
+        return
+
+    if query.data.startswith("delivery_retry_confirm:"):
+        invoice_id = query.data.split(":", 1)[1]
+        try:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("BEGIN IMMEDIATE")
+                ensure_invoice_delivery_schema(db)
+                invoice_paid = False
+                for candidate in INVOICE_TABLES:
+                    exists = db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                        (candidate,),
+                    ).fetchone()
+                    if not exists:
+                        continue
+                    paid_row = db.execute(
+                        "SELECT status FROM " + candidate + " WHERE invoice_id=?",
+                        (invoice_id,),
+                    ).fetchone()
+                    if paid_row:
+                        invoice_paid = str(paid_row[0] or "").upper() == "PAID"
+                        break
+                if not invoice_paid:
+                    db.rollback()
+                    await query.message.reply_text("⚠️ No se autorizó el reintento: la factura no figura como pagada.")
+                    return
+                cursor = db.execute(
+                    """UPDATE invoice_delivery_status
+                       SET status='RETRY_READY'
+                       WHERE invoice_id=? AND status IN ('REVIEW','FAILED')""",
+                    (invoice_id,),
+                )
+                if cursor.rowcount != 1:
+                    db.rollback()
+                    await query.message.reply_text("ℹ️ La entrega ya cambió de estado. No se autorizó otro intento.")
+                    return
+                db.commit()
+            await query.message.reply_text(
+                "🟡 UNARED | REINTENTO AUTORIZADO\n\n"
+                f"Factura: {invoice_id}\n"
+                "No se envió nada todavía. Abre el formulario y prepara el contenido; "
+                "el sistema reservará un único nuevo intento.",
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("📦 ABRIR ENTREGA", callback_data=f"delivered:{invoice_id}", style="primary")
+                ]]),
+            )
+        except Exception:
+            logger.exception("No se pudo autorizar el reintento de entrega %s.", invoice_id)
+            await query.message.reply_text("⚠️ No se pudo autorizar el reintento. No se envió ningún mensaje.")
         return
 
     if query.data.startswith("delivered:"):
@@ -2784,6 +2897,28 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 telegram_id, payment_status = int(found[0]), str(found[1] or "").upper()
                 if payment_status != "PAID":
                     await query.message.reply_text("⌛ Primero confirma el pago con «Ya pagó» o «Verificar pago». La entrega aún no se ha marcado.")
+                    return
+                ensure_invoice_delivery_schema(db)
+                delivery_row = db.execute(
+                    "SELECT status FROM invoice_delivery_status WHERE invoice_id=?",
+                    (invoice_id,),
+                ).fetchone()
+                delivery_state = str(delivery_row[0] or "").upper() if delivery_row else ""
+                if delivery_state in ("REVIEW", "FAILED"):
+                    await query.message.reply_text(
+                        "⚠️ Esta entrega está en REVISIÓN. Comprueba primero el chat del cliente; "
+                        "no se permite reenviar sin autorización explícita.",
+                        reply_markup=delivery_review_keyboard(invoice_id),
+                    )
+                    return
+                if delivery_state == "SENDING":
+                    await query.message.reply_text("⌛ Ya existe un intento de entrega en proceso. No se abrirá otro.")
+                    return
+                if delivery_state == "SENT":
+                    await query.message.reply_text("✅ Esta factura ya figura como entregada.")
+                    return
+                if delivery_state not in ("", "RETRY_READY"):
+                    await query.message.reply_text("⚠️ Estado de entrega no reconocido. Revisa el registro antes de continuar.")
                     return
                 demo_product = None
                 if table_name == "demo_bot_invoices":
@@ -3096,7 +3231,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                            WHERE invoice_id=? AND approval_status='PENDING' AND image_status='PENDING'""",
                         (invoice_id,),
                     )
-                    if cursor.rowcount != 1:
+                    if not reserved:
                         current = db.execute(
                             "SELECT approval_status, image_status FROM wolvpay_notifications WHERE invoice_id=?",
                             (invoice_id,),
@@ -3112,7 +3247,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                            WHERE invoice_id=? AND approval_status='PENDING' AND image_status='PENDING'""",
                         (invoice_id,),
                     )
-                    if cursor.rowcount != 1:
+                    if not reserved:
                         current = db.execute(
                             "SELECT approval_status, image_status FROM wolvpay_notifications WHERE invoice_id=?",
                             (invoice_id,),
@@ -3285,7 +3420,7 @@ def build_admin_application():
     admin_app.add_handler(CommandHandler("buscarcliente", find_customer))
     admin_app.add_handler(CallbackQueryHandler(
         admin_bot_callbacks,
-        pattern=r"^(admin_|av:|ap:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|customer_details:|view_customer:|contact_admin$)",
+        pattern=r"^(admin_|av:|ap:|delivery_review:|delivery_retry_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|customer_details:|view_customer:|contact_admin$)",
     ))
     admin_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_admin_profile_reply))
     admin_app.add_error_handler(error_handler)
@@ -7231,17 +7366,8 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                     context.user_data.pop("invoice_delivery_request", None)
                     await update.message.reply_text("⚠️ La factura ya no está disponible o el pago no figura como confirmado.")
                     return
-                ensure_invoice_delivery_schema(db)
-                cursor = db.execute(
-                    "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
-                    (
-                        invoice_id,
-                        telegram_id,
-                        int(update.effective_user.id),
-                        datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds"),
-                    ),
-                )
-                if cursor.rowcount != 1:
+                reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
+                if not reserved:
                     db.rollback()
                     context.user_data.pop("invoice_delivery_request", None)
                     await update.message.reply_text("ℹ️ Esta factura ya figura como entregada.")
@@ -7274,7 +7400,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar la entrega %s tras un fallo de envío.", invoice_id)
             logger.exception("No se pudo enviar la entrega personalizada de la factura %s.", invoice_id)
-            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
+            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.", reply_markup=delivery_review_keyboard(invoice_id))
         return
 
     bot_check_request = context.user_data.get("bot_check_delivery_request")
@@ -7306,13 +7432,8 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                     context.user_data.pop("bot_check_delivery_request", None)
                     await update.message.reply_text("⚠️ La factura BOT CHECK ya no está disponible o no tiene el pago confirmado.")
                     return
-                ensure_invoice_delivery_schema(db)
-                cursor = db.execute(
-                    "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
-                    (invoice_id, telegram_id, int(update.effective_user.id),
-                     datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")),
-                )
-                if cursor.rowcount != 1:
+                reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
+                if not reserved:
                     context.user_data.pop("bot_check_delivery_request", None)
                     await update.message.reply_text("ℹ️ Esta factura BOT CHECK ya fue entregada.")
                     return
@@ -7346,7 +7467,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             )
         except Exception:
             logger.exception("No se pudo entregar BOT CHECK %s.", invoice_id)
-            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
+            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.", reply_markup=delivery_review_keyboard(invoice_id))
         return
 
     bot_license_request = context.user_data.get("bot_license_delivery_request")
@@ -7378,13 +7499,8 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                     context.user_data.pop("bot_license_delivery_request", None)
                     await update.message.reply_text("⚠️ La factura BOT LICENCIA ya no está disponible o no tiene el pago confirmado.")
                     return
-                ensure_invoice_delivery_schema(db)
-                cursor = db.execute(
-                    "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
-                    (invoice_id, telegram_id, int(update.effective_user.id),
-                     datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")),
-                )
-                if cursor.rowcount != 1:
+                reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
+                if not reserved:
                     context.user_data.pop("bot_license_delivery_request", None)
                     await update.message.reply_text("ℹ️ Esta factura BOT LICENCIA ya fue entregada.")
                     return
@@ -7418,7 +7534,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             )
         except Exception:
             logger.exception("No se pudo entregar BOT LICENCIA %s.", invoice_id)
-            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
+            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.", reply_markup=delivery_review_keyboard(invoice_id))
         return
 
     license_request_id = context.user_data.get("license_request_reply_id")
@@ -8818,7 +8934,7 @@ def build_main_application():
     # y entregas que requieren sus propios callbacks administrativos.
     app.add_handler(CallbackQueryHandler(
         admin_bot_callbacks,
-        pattern=r"^(av:|ap:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:)",
+        pattern=r"^(av:|ap:|delivery_review:|delivery_retry_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:)",
     ))
     app.add_handler(CallbackQueryHandler(select_option))
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome_new_members))
