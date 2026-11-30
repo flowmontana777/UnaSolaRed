@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from admin_routing import resolve_admin_route
 
@@ -56,7 +57,7 @@ class AdminStatsInvoiceAggregationTests(unittest.TestCase):
     def test_invoice_statistics_aggregate_status_counts_in_sql(self):
         source = Path("bot.py").read_text(encoding="utf-8")
         start = source.index("async def admin_stats(")
-        end = source.index("\\n\\nasync def admin_stats_more(", start)
+        end = source.index("\n\nasync def admin_stats_more(", start)
         handler = source[start:end]
         self.assertIn("GROUP BY UPPER(TRIM(COALESCE(status, 'UNKNOWN')))", handler)
         self.assertIn("for raw_status, raw_count in grouped_states:", handler)
