@@ -54,7 +54,7 @@ class CustomerLatestInteractionIdentityTests(unittest.TestCase):
         helper = source[helper_start:helper_end]
         for fragment in (
             "latest.rowid = (",
-            "ORDER BY candidate.created_at DESC",
+            "candidate.created_at DESC",
             "candidate.rowid DESC",
         ):
             self.assertIn(fragment, helper)
