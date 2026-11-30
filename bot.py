@@ -1129,11 +1129,11 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text("⛔ Panel privado.")
         return
     caption = (
-        "🟩 UNARED // ADMIN CORE\\n"
-        "━━━━━━━━━━━━━━━━━━━━\\n"
-        "CONSOLA DE CONTROL PRIVADA\\n"
-        "━━━━━━━━━━━━━━━━━━━━\\n\\n"
-        "ESTADO: OPERATIVO  •  ACCESO: PROPIETARIO\\n\\n"
+        "🟩 UNARED // ADMIN CORE\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "CONSOLA DE CONTROL PRIVADA\n"
+        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        "ESTADO: OPERATIVO  •  ACCESO: PROPIETARIO\n\n"
         "Selecciona un módulo para administrar clientes, "
         "supervisar actividad y revisar facturación."
     )
@@ -1162,7 +1162,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         logger.exception("No se pudo cargar la portada del panel administrativo.")
         await update.effective_message.reply_text(
-            caption + "\\n\\n⚠️ Portada no disponible; los controles siguen activos.",
+            caption + "\n\n⚠️ Portada no disponible; los controles siguen activos.",
             reply_markup=keyboard,
         )
 
