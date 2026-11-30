@@ -3498,6 +3498,46 @@ async def welcome_new_members(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
 
 
+PUBLIC_MAIN_IMAGE_URL = "https://i.ibb.co/gbvtNSKm/Green-digital-code-terminal-display-659366ea-2-K.jpg"
+
+
+async def send_public_main_menu(message, user):
+    """Envía portada + menú juntos y conserva un menú funcional si falla la imagen."""
+    welcome = (
+        "💚 UNARED | LA RED QUE MUEVE TU DINERO\n\n"
+        "Todos tus servicios en un solo lugar.\n"
+        "Selecciona la opción que necesitas y nuestro equipo "
+        "recibirá tu solicitud.\n\n"
+    )
+    keyboard = main_menu(user)
+    try:
+        timeout = aiohttp.ClientTimeout(total=8, connect=4, sock_read=5)
+        headers = {"User-Agent": "UnaRedBot/1.0"}
+        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+            async with session.get(PUBLIC_MAIN_IMAGE_URL, allow_redirects=True) as response:
+                response.raise_for_status()
+                content_type = response.headers.get("Content-Type", "").lower()
+                if not content_type.startswith("image/"):
+                    raise ValueError("ImgBB no devolvió un archivo de imagen.")
+                image_data = await response.read()
+                if not image_data or len(image_data) > 10 * 1024 * 1024:
+                    raise ValueError("La portada está vacía o supera 10 MB.")
+        photo = BytesIO(image_data)
+        photo.name = "unared-main-cover.jpg"
+        photo.seek(0)
+        await message.reply_photo(
+            photo=photo, caption=welcome, reply_markup=keyboard,
+            connect_timeout=3, read_timeout=5, write_timeout=5, pool_timeout=3,
+        )
+        return
+    except Exception:
+        logger.exception("Falló la portada principal; se enviará el menú de respaldo.")
+    await message.reply_text(
+        welcome + "🟢 Menú disponible. La portada se está recuperando.",
+        reply_markup=keyboard, disable_web_page_preview=True,
+    )
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
 
@@ -3533,18 +3573,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 (user.id, user.username or "", user.full_name or ""),
             )
 
-    welcome = (
-        "💚 UNARED | LA RED QUE MUEVE TU DINERO\n\n"
-        "Todos tus servicios en un solo lugar.\n"
-        "Selecciona la opción que necesitas y nuestro equipo "
-        "recibirá tu solicitud.\n\n"
-    )
-
-    await update.effective_message.reply_photo(
-        photo="https://i.ibb.co/gbvtNSKm/Green-digital-code-terminal-display-659366ea-2-K.jpg",
-        caption=welcome,
-        reply_markup=main_menu(update.effective_user),
-    )
+    await send_public_main_menu(update.effective_message, update.effective_user)
 
 
 
@@ -3958,19 +3987,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "menu_home":
         context.user_data.clear()
 
-        welcome = (
-            "💚 UNARED | LA RED QUE MUEVE TU DINERO\n\n"
-            "Todos tus servicios en un solo lugar.\n"
-            "Selecciona la opción que necesitas y nuestro equipo "
-            "recibirá tu solicitud.\n\n"
-        )
-
         await query.answer()
-        await query.message.reply_photo(
-            photo="https://i.ibb.co/gbvtNSKm/Green-digital-code-terminal-display-659366ea-2-K.jpg",
-            caption=welcome,
-            reply_markup=main_menu(update.effective_user),
-        )
+        await send_public_main_menu(query.message, update.effective_user)
         return
 
     # MI PERFIL DEL CLIENTE
