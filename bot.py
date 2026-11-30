@@ -1474,9 +1474,9 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
         report = (
             "╔ UNARED // DELIVERY CONTROL ═════╗\n"
             "▸ SYSTEM: ONLINE  ·  ACCESS: ROOT\n"
-            "▸ MODULE: PENDING DELIVERY REVIEW\n"
+            "▸ MODULE: DELIVERY REVIEW / RETRY QUEUE\n"
             "╚════════════════════════════════╝\n\n"
-            f"▸ PENDIENTES DE REVISIÓN: {total}\n"
+            f"▸ PENDIENTES DE REVISIÓN / REINTENTO: {total}\n"
             f"▸ MOSTRANDO: {start_num}-{end_num} DE {total}\n"
             f"▸ PÁGINA: {page}/{total_pages}\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
