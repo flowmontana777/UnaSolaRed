@@ -1721,7 +1721,11 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 try:
                     await notify_order_status_once(
                         main_bot, invoice_id, telegram_id, "PROCESSING",
-                        "🪪 UNARED | SSN LOOKUP\\n\\nTu solicitud de búsqueda está siendo revisada. Te avisaremos cuando esté completada.",
+                        "🪪 UNARED | SSN LOOKUP\n"
+                        "━━━━━━━━━━━━━━━━━━\n\n"
+                        "Tu solicitud de búsqueda está siendo revisada.\n\n"
+                        "Te avisaremos cuando esté completada.\n\n"
+                        "💚 UNARED",
                     )
                 except Exception:
                     logger.exception("No se pudo notificar el inicio de la solicitud %s.", request_id)
