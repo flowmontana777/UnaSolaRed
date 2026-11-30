@@ -5,6 +5,7 @@ from customer_tracking import (
     backfill_customer_timestamps,
     ensure_customer_indexes,
     ensure_interaction_indexes,
+    ensure_interaction_schema,
     get_customer_registration_counts,
     should_track_customer,
 )
@@ -77,6 +78,37 @@ class CustomerTrackingTests(unittest.TestCase):
             self.assertEqual(len(legacy_rows), 2)
             self.assertTrue(all(first_seen and last_seen for first_seen, last_seen in legacy_rows))
             self.assertEqual(backfill_customer_timestamps(db), 0)
+
+
+    def test_interaction_schema_is_created_and_migrated_idempotently(self):
+        with sqlite3.connect(":memory:") as db:
+            self.assertTrue(ensure_interaction_schema(db))
+            self.assertTrue(ensure_interaction_schema(db))
+            columns = {row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")}
+            self.assertTrue({
+                "telegram_id", "username", "full_name", "button_key",
+                "button_label", "created_at"
+            }.issubset(columns))
+            indexes = {row[1] for row in db.execute("PRAGMA index_list(unared_interactions)")}
+            self.assertIn("idx_unared_interactions_customer_created", indexes)
+
+    def test_interaction_schema_preserves_legacy_table_and_rows(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute(
+                "CREATE TABLE unared_interactions "
+                "(id INTEGER PRIMARY KEY, telegram_id INTEGER NOT NULL)"
+            )
+            db.execute("INSERT INTO unared_interactions (id, telegram_id) VALUES (7, 123)")
+            self.assertTrue(ensure_interaction_schema(db))
+            row = db.execute(
+                "SELECT telegram_id, button_key, button_label FROM unared_interactions WHERE id=7"
+            ).fetchone()
+            self.assertEqual(row, (123, "", ""))
+
+    def test_interaction_schema_fails_closed_without_telegram_id(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE TABLE unared_interactions (id INTEGER PRIMARY KEY)")
+            self.assertFalse(ensure_interaction_schema(db))
 
     def test_registration_counts_use_utc_and_exclude_owner(self):
         with sqlite3.connect(":memory:") as db:
