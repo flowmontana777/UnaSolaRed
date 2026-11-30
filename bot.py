@@ -1140,17 +1140,43 @@ async def publish_channel_menu(update: Update, context: ContextTypes.DEFAULT_TYP
         )
 
 def admin_dashboard_keyboard():
+    # Interfaz Retro Terminal + Cyberpunk. Se conservan todos los callback_data.
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("📊 Estadísticas", callback_data="admin_stats"),
-            InlineKeyboardButton("👥 Clientes", callback_data="admin_customers"),
+            InlineKeyboardButton("▥  ESTADÍSTICAS", callback_data="admin_stats", style="success"),
+            InlineKeyboardButton("♙  CLIENTES", callback_data="admin_customers", style="success"),
         ],
         [
-            InlineKeyboardButton("💳 Facturación", callback_data="admin_billing"),
-            InlineKeyboardButton("🕘 Actividad", callback_data="admin_activity"),
+            InlineKeyboardButton("▤  FACTURACIÓN", callback_data="admin_billing", style="success"),
+            InlineKeyboardButton("◷  ACTIVIDAD", callback_data="admin_activity", style="success"),
         ],
-        [InlineKeyboardButton("🔎 Buscar cliente", callback_data="admin_search_help")],
+        [
+            InlineKeyboardButton("⌕  BUSCAR CLIENTE", callback_data="admin_search_help", style="primary"),
+        ],
     ])
+
+
+async def _download_admin_panel_photo():
+    """Descarga la portada desde el hosting y la entrega como archivo al bot."""
+    timeout = aiohttp.ClientTimeout(total=25)
+    headers = {"User-Agent": "UnaRedBot/1.0"}
+    async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+        async with session.get(ADMIN_PANEL_PHOTO_URL, allow_redirects=True) as response:
+            response.raise_for_status()
+            content_type = response.headers.get("Content-Type", "").lower()
+            if not content_type.startswith("image/"):
+                raise ValueError(
+                    f"La portada no devolvió una imagen (Content-Type: {content_type or 'desconocido'})."
+                )
+            image_data = await response.read()
+            if not image_data:
+                raise ValueError("La portada descargada está vacía.")
+            if len(image_data) > 10 * 1024 * 1024:
+                raise ValueError("La portada supera el límite de 10 MB.")
+    photo = BytesIO(image_data)
+    photo.name = "unared-admin-panel.jpg"
+    photo.seek(0)
+    return photo
 
 
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1158,23 +1184,39 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text("⛔ Panel privado.")
         return
     caption = (
-        "💚 UNARED | ADMIN\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "CENTRO DE CONTROL PRIVADO\n\n"
-        "Administra clientes, revisa la actividad y consulta la facturación "
-        "desde un solo lugar."
+        "🟩 UNARED // ADMIN CORE\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "CONSOLA DE CONTROL PRIVADA\n"
+        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        "ESTADO: OPERATIVO  •  ACCESO: PROPIETARIO\n\n"
+        "Selecciona un módulo para administrar clientes, "
+        "supervisar actividad y revisar facturación."
     )
+    keyboard = admin_dashboard_keyboard()
     try:
+        # Se descarga en el servidor para no depender del acceso de Telegram a i.ibb.co.
+        photo = await _download_admin_panel_photo()
+        query = update.callback_query
+        message = query.message if query else None
+        if message and message.photo:
+            try:
+                await message.edit_media(
+                    media=InputMediaPhoto(media=photo, caption=caption),
+                    reply_markup=keyboard,
+                )
+                return
+            except Exception:
+                logger.exception("No se pudo reemplazar la portada del panel existente; se enviará otra.")
         await update.effective_message.reply_photo(
-            photo=ADMIN_PANEL_PHOTO_URL,
+            photo=photo,
             caption=caption,
-            reply_markup=admin_dashboard_keyboard(),
+            reply_markup=keyboard,
         )
     except Exception:
-        logger.exception("No se pudo cargar la portada del panel administrativo.")
+        logger.exception("No se pudo descargar o enviar la portada del panel administrativo.")
         await update.effective_message.reply_text(
-            caption + "\n\n⚠️ Portada no disponible; los controles siguen activos.",
-            reply_markup=admin_dashboard_keyboard(),
+            caption + "\n\n⚠️ No se pudo cargar la portada; los controles siguen activos.",
+            reply_markup=keyboard,
         )
 
 
