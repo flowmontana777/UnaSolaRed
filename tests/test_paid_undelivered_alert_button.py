@@ -18,5 +18,17 @@ class PaidUndeliveredAlertButtonTests(unittest.TestCase):
         self.assertIn('pattern=r"^(admin_|av:|ap:|delivery_review:', BOT_SOURCE)
 
 
+    def test_alert_callback_does_not_fallback_to_second_message_after_photo_error(self):
+        start = BOT_SOURCE.index('if query.data.startswith("notify_customer:"):')
+        end = BOT_SOURCE.index('if query.data.startswith("copy_id:")', start)
+        handler = BOT_SOURCE[start:end]
+
+        self.assertIn("await main_bot.send_photo(", handler)
+        self.assertNotIn("await main_bot.send_message(", handler)
+
+    def test_failed_alert_has_extended_retry_cooldown(self):
+        self.assertIn("status IN ('SENDING', 'SENT', 'FAILED')", BOT_SOURCE)
+        self.assertIn('cooldown = timedelta(seconds=300 if latest[0] in {"SENDING", "FAILED"} else 60)', BOT_SOURCE)
+
 if __name__ == "__main__":
     unittest.main()
