@@ -65,3 +65,37 @@ def backfill_customer_timestamps(db):
               OR last_seen IS NULL OR last_seen=''"""
     )
     return max(0, int(cursor.rowcount))
+
+
+
+def ensure_interaction_schema(db):
+    """Create and migrate the interaction log once during application startup."""
+    db.execute(
+        """CREATE TABLE IF NOT EXISTS unared_interactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            telegram_id INTEGER NOT NULL,
+            username TEXT NOT NULL DEFAULT '',
+            full_name TEXT NOT NULL DEFAULT '',
+            button_key TEXT NOT NULL DEFAULT '',
+            button_label TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )"""
+    )
+    columns = {
+        column[1] for column in db.execute("PRAGMA table_info(unared_interactions)")
+    }
+    if "telegram_id" not in columns:
+        return False
+    for column, definition in (
+        ("username", "TEXT NOT NULL DEFAULT ''"),
+        ("full_name", "TEXT NOT NULL DEFAULT ''"),
+        ("button_key", "TEXT NOT NULL DEFAULT ''"),
+        ("button_label", "TEXT NOT NULL DEFAULT ''"),
+        ("created_at", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if column not in columns:
+            db.execute(
+                f"ALTER TABLE unared_interactions ADD COLUMN {column} {definition}"
+            )
+    ensure_interaction_indexes(db)
+    return True
