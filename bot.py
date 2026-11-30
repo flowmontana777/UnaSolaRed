@@ -1497,6 +1497,23 @@ async def _download_admin_panel_photo():
     return photo
 
 
+async def fetch_telegram_customer_identity(main_bot, telegram_id):
+    """Recupera nombre y username desde el bot principal cuando falta el registro local."""
+    try:
+        chat = await main_bot.get_chat(chat_id=int(telegram_id))
+    except Exception:
+        logger.info("No se pudo recuperar el perfil de Telegram para el cliente %s.", telegram_id)
+        return {}
+    full_name = " ".join(
+        part for part in (
+            str(getattr(chat, "first_name", "") or "").strip(),
+            str(getattr(chat, "last_name", "") or "").strip(),
+        ) if part
+    )
+    username = str(getattr(chat, "username", "") or "").strip().lstrip("@")
+    return {"name": full_name, "username": username}
+
+
 async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Lista facturas PAID sin entrega y muestra la identidad del cliente; no modifica facturas."""
     if not is_admin(update.effective_user):
@@ -1573,6 +1590,29 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
         total_pages = max(1, (total + page_size - 1) // page_size)
         page = min(page, total_pages)
         visible = pending_rows[(page - 1) * page_size:page * page_size]
+
+        # Los clientes antiguos pueden no existir en unared_customers.
+        # En esos casos, consulta el perfil mediante el bot principal como respaldo.
+        main_bot = context.application.bot_data.get("main_bot")
+        if main_bot and visible:
+            missing_identity_ids = list(dict.fromkeys(
+                telegram_id for _invoice_id, telegram_id, _product, _table in visible
+                if not customer_info.get(telegram_id, {}).get("name")
+                or not customer_info.get(telegram_id, {}).get("username")
+            ))
+            if missing_identity_ids:
+                identity_results = await asyncio.gather(*(
+                    fetch_telegram_customer_identity(main_bot, customer_id)
+                    for customer_id in missing_identity_ids
+                ))
+                for customer_id, identity in zip(missing_identity_ids, identity_results):
+                    if identity:
+                        cached = customer_info.setdefault(customer_id, {})
+                        if identity.get("name"):
+                            cached["name"] = identity["name"]
+                        if identity.get("username"):
+                            cached["username"] = identity["username"]
+
         buttons = []
         lines = []
         for invoice_id, telegram_id, product, table_name in visible:
