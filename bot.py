@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from database_config import resolve_database_path, database_storage_status
 from admin_routing import resolve_admin_route
 from customer_tracking import should_track_customer
-from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes, backfill_customer_timestamps, ensure_interaction_schema
+from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes, backfill_customer_timestamps, ensure_interaction_schema, ensure_customer_schema
 from customer_tracking import get_customer_registration_counts
 
 import aiohttp
@@ -1284,21 +1284,6 @@ def save_customer(user):
         return False
     with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
         db.execute("PRAGMA busy_timeout=30000")
-        db.execute("""CREATE TABLE IF NOT EXISTS unared_customers (
-            telegram_id INTEGER PRIMARY KEY, username TEXT NOT NULL DEFAULT '',
-            full_name TEXT NOT NULL DEFAULT '', first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
-        customer_columns = {row[1] for row in db.execute("PRAGMA table_info(unared_customers)")}
-        for column, definition in (
-            ("username", "TEXT NOT NULL DEFAULT ''"),
-            ("full_name", "TEXT NOT NULL DEFAULT ''"),
-            ("first_seen", "TEXT NOT NULL DEFAULT ''"),
-            ("last_seen", "TEXT NOT NULL DEFAULT ''"),
-        ):
-            if column not in customer_columns:
-                db.execute(f"ALTER TABLE unared_customers ADD COLUMN {column} {definition}")
-        backfill_customer_timestamps(db)
-        ensure_customer_indexes(db)
         cursor = db.execute(
             """INSERT OR IGNORE INTO unared_customers (telegram_id, username, full_name)
                VALUES (?, ?, ?)""",
@@ -11205,6 +11190,8 @@ async def main():
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
+            if not ensure_customer_schema(db):
+                raise RuntimeError("La tabla unared_customers no tiene telegram_id; el registro de clientes no puede continuar.")
             if not ensure_interaction_schema(db):
                 logger.error(
                     "La tabla unared_interactions no tiene telegram_id; "
