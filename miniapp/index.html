@@ -17,7 +17,7 @@ button{font:inherit}.shell{max-width:1240px;margin:auto;padding:22px}.top{displa
 </head>
 <body>
 <div class="shell">
-<header class="top"><div class="brand"><div class="mark">UR</div><div><strong>UNARED</strong><div class="sub">LA RED QUE MUEVE TU DINERO</div></div></div><div class="topright"><span class="status">● INTERFAZ DEMO</span><span class="profile-chip">SESIÓN: VISTA PREVIA</span></div></header>
+<header class="top"><div class="brand"><div class="mark">UR</div><div><strong>UNARED</strong><div class="sub">LA RED QUE MUEVE TU DINERO</div></div></div><div class="topright"><span class="status" id="connection-status">● ESPERANDO TELEGRAM</span><span class="profile-chip" id="session-chip">SESIÓN: NO INICIADA</span></div></header>
 <div class="layout">
 <aside class="panel"><p class="eyebrow">// navegación</p><nav class="nav" id="nav">
 <button class="active" data-view="home">⌂ &nbsp; Inicio</button><button data-view="banks">▣ &nbsp; Bancos</button><button data-view="remesas">⇄ &nbsp; Envíos y remesas</button><button data-view="payments">▤ &nbsp; Pago de servicios</button><button data-view="amazon">▧ &nbsp; Amazon</button><button data-view="apple">◈ &nbsp; Apple / iCloud</button><button data-view="flights">✈ &nbsp; Vuelos</button><button data-view="tools">⌘ &nbsp; Herramientas</button><button data-view="digital">♫ &nbsp; Digital Money</button>
@@ -26,8 +26,8 @@ button{font:inherit}.shell{max-width:1240px;margin:auto;padding:22px}.top{displa
 <p class="welcome" id="description">Hola. Desde aquí podrás acceder a tus servicios, revisar tu cuenta y consultar avisos.</p>
 <div id="home-content">
 <div class="hero">
-<section class="balance"><div class="balance-label">// SALDO DISPONIBLE</div><div class="balance-value">US$ 0.00</div><div class="demo-note">VALOR DE EJEMPLO · NO ES UN SALDO REAL</div><div class="balance-actions"><button class="action primary" data-view="payments">＋ Añadir saldo</button><button class="action" data-view="tools">⇄ Movimientos</button></div></section>
-<section class="profile-card"><div><div class="eyebrow">// perfil de usuario</div><div class="profile-row"><div class="avatar">UR</div><div><div class="profile-name">Usuario UnaRed</div><div class="profile-meta">Cuenta de demostración</div></div></div></div><div class="profile-state">● Perfil visual · Telegram pendiente</div></section>
+<section class="balance"><div class="balance-label">// SALDO DISPONIBLE</div><div class="balance-value" id="wallet-balance">US$ --.--</div><div class="demo-note" id="wallet-note">INICIA DESDE TELEGRAM PARA CONSULTAR TU SALDO</div><div class="balance-actions"><button class="action primary" data-view="payments">＋ Añadir saldo</button><button class="action" data-view="tools">⇄ Movimientos</button></div></section>
+<section class="profile-card"><div><div class="eyebrow">// perfil de usuario</div><div class="profile-row"><div class="avatar" id="profile-avatar">UR</div><div><div class="profile-name" id="profile-name">Usuario UnaRed</div><div class="profile-meta" id="profile-meta">Esperando autenticación de Telegram</div></div></div></div><div class="profile-state" id="profile-state">● Sesión no verificada</div></section>
 </div>
 <div class="section-row"><p class="eyebrow">// accesos rápidos</p><button class="text-link" data-view="all">VER TODOS →</button></div>
 <section class="quick-grid">
@@ -42,12 +42,49 @@ button{font:inherit}.shell{max-width:1240px;margin:auto;padding:22px}.top{displa
 <button class="tile" data-view="amazon"><b>▧ &nbsp; Amazon</b><span>Servicios Amazon</span></button><button class="tile" data-view="apple"><b>◈ &nbsp; Apple / iCloud</b><span>Servicios Apple e iCloud</span></button><button class="tile" data-view="flights"><b>✈ &nbsp; Vuelos</b><span>Consultas y servicios de vuelos</span></button><button class="tile" data-view="tools"><b>⌘ &nbsp; Herramientas</b><span>Utilidades digitales</span></button>
 </section>
 </div>
-<div class="terminal"><div><b>UNARED://</b> panel visual cargado</div><div id="log">[OK] Inicio 0.2 · perfil, saldo demo, accesos, avisos y actividad</div><div>[SAFE] sin conexión a pagos, SQLite ni datos de clientes</div></div>
+<div class="terminal"><div><b>UNARED://</b> panel visual cargado</div><div id="log">[AUTH] esperando initData verificado de Telegram</div><div>[SAFE] perfil y saldo en modo solo lectura · sin operaciones de pago</div></div>
 <div class="footer"><span>UNARED // FINTECH INTERFACE</span><span>NEGRO · VERDE NEÓN · BLANCO</span></div></main>
 </div></div>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 const labels={home:["// panel de control","Tu UnaRed, en un solo panel","Hola. Desde aquí podrás acceder a tus servicios, revisar tu cuenta y consultar avisos."],banks:["// módulo 01","Bancos","Explora el módulo bancario. Las operaciones reales se conectarán después."],remesas:["// módulo 02","Envíos y remesas","Acceso visual al módulo de envíos y remesas."],payments:["// módulo 03","Pago de servicios","Interfaz preparada para conectar con los flujos de pago existentes."],amazon:["// módulo 04","Amazon","Acceso al catálogo y servicios Amazon."],apple:["// módulo 05","Apple / iCloud","Acceso a los servicios Apple e iCloud."],flights:["// módulo 06","Vuelos","Módulo de consultas y servicios de vuelos."],tools:["// módulo 07","Herramientas","Centro de utilidades digitales."],digital:["// módulo 08","Digital Money","Catálogo digital y servicios asociados."],all:["// directorio","Todos los módulos","Selecciona cualquiera de los módulos disponibles en UnaRed."]};
 function activate(key){const item=labels[key]||labels.home;document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===key));document.getElementById("section-kicker").textContent=item[0];document.getElementById("heading").textContent=item[1];document.getElementById("description").textContent=item[2];document.getElementById("home-content").style.display=key==="home"||key==="all"?"block":"none";document.getElementById("log").textContent="[NAV] módulo seleccionado: "+item[1]+" · modo demostración";if(key==="all")document.getElementById("home-content").style.display="block";}
 document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>activate(el.dataset.view)));
+
+async function connectTelegramAccount(){
+ const status=document.getElementById("connection-status");
+ const chip=document.getElementById("session-chip");
+ const log=document.getElementById("log");
+ const tg=window.Telegram&&window.Telegram.WebApp;
+ if(!tg||!tg.initData){
+  status.textContent="● ABRE DESDE TELEGRAM";
+  log.textContent="[AUTH] no se recibió initData; la vista previa permanece sin datos reales";
+  return;
+ }
+ tg.ready();tg.expand();
+ status.textContent="● VALIDANDO SESIÓN";
+ log.textContent="[AUTH] validando identidad con el servidor UnaRed...";
+ try{
+  const response=await fetch("/api/miniapp/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:tg.initData})});
+  const data=await response.json();
+  if(!response.ok||!data.ok) throw new Error(data.error||"No se pudo validar la sesión");
+  const user=data.user||{}, wallet=data.wallet||{};
+  const fullName=user.full_name||"Usuario UnaRed";
+  document.getElementById("profile-name").textContent=fullName;
+  document.getElementById("profile-meta").textContent=user.username?"@"+user.username:"Cuenta Telegram verificada";
+  document.getElementById("profile-avatar").textContent=(fullName.trim().split(/\s+/).map(x=>x[0]).join("").slice(0,2)||"UR").toUpperCase();
+  document.getElementById("profile-state").textContent="● Identidad Telegram verificada";
+  document.getElementById("wallet-balance").textContent="US$ "+String(wallet.balance??"0.00");
+  document.getElementById("wallet-note").textContent="SALDO REAL · CONSULTA DE SOLO LECTURA";
+  status.textContent="● TELEGRAM CONECTADO";
+  chip.textContent="SESIÓN: VERIFICADA";
+  log.textContent="[OK] identidad validada · perfil y saldo cargados en modo lectura";
+ }catch(error){
+  status.textContent="● ERROR DE AUTENTICACIÓN";
+  document.getElementById("profile-state").textContent="● No se pudo verificar la sesión";
+  log.textContent="[AUTH] "+error.message;
+ }
+}
+connectTelegramAccount();
 </script>
 </body></html>
