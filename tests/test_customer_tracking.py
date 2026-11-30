@@ -1,6 +1,11 @@
+import sqlite3
 import unittest
 
-from customer_tracking import should_track_customer
+from customer_tracking import (
+    ensure_customer_indexes,
+    ensure_interaction_indexes,
+    should_track_customer,
+)
 
 
 class CustomerTrackingTests(unittest.TestCase):
@@ -19,6 +24,29 @@ class CustomerTrackingTests(unittest.TestCase):
     def test_missing_identity_is_not_tracked(self):
         self.assertFalse(should_track_customer("private", None, "999"))
         self.assertFalse(should_track_customer("private", 12345, None))
+
+    def test_customer_index_creation_is_idempotent_and_preserves_rows(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE TABLE unared_customers (telegram_id INTEGER PRIMARY KEY, last_seen TEXT)")
+            db.execute("INSERT INTO unared_customers VALUES (123, '2026-11-30 10:00:00')")
+            ensure_customer_indexes(db)
+            ensure_customer_indexes(db)
+            indexes = {row[1] for row in db.execute("PRAGMA index_list(unared_customers)")}
+            self.assertIn("idx_unared_customers_last_seen", indexes)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM unared_customers").fetchone()[0], 1)
+
+    def test_interaction_index_creation_is_idempotent_and_preserves_rows(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute(
+                "CREATE TABLE unared_interactions "
+                "(id INTEGER PRIMARY KEY, telegram_id INTEGER, created_at TEXT)"
+            )
+            db.execute("INSERT INTO unared_interactions VALUES (1, 123, '2026-11-30 10:00:00')")
+            ensure_interaction_indexes(db)
+            ensure_interaction_indexes(db)
+            indexes = {row[1] for row in db.execute("PRAGMA index_list(unared_interactions)")}
+            self.assertIn("idx_unared_interactions_customer_created", indexes)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM unared_interactions").fetchone()[0], 1)
 
 
 if __name__ == "__main__":
