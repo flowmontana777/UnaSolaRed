@@ -1356,8 +1356,10 @@ async def publish_channel_menu(update: Update, context: ContextTypes.DEFAULT_TYP
             "⚠️ No se pudo publicar. Comprueba que el bot sea administrador de @Una1Red y tenga permiso para publicar mensajes."
         )
 
-def admin_dashboard_keyboard():
-    # Interfaz Retro Terminal + Cyberpunk. Se conservan todos los callback_data.
+def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=None):
+    # Los accesos muestran el conteo actualizado y conservan sus callback_data.
+    paid_label = "◉  PAGADAS SIN ENTREGA" if paid_without_delivery is None else f"◉  PAGADAS SIN ENTREGA · {paid_without_delivery}"
+    review_label = "⚠  ENTREGAS EN REVISIÓN" if delivery_review_count is None else f"⚠  REVISIÓN / REINTENTO · {delivery_review_count}"
     return InlineKeyboardMarkup([
         [
             InlineKeyboardButton("▥  ESTADÍSTICAS", callback_data="admin_stats", style="success"),
@@ -1371,8 +1373,8 @@ def admin_dashboard_keyboard():
             InlineKeyboardButton("⌕  BUSCAR CLIENTE", callback_data="admin_search_help", style="primary"),
         ],
         [
-            InlineKeyboardButton("⚠  ENTREGAS EN REVISIÓN", callback_data="admin_delivery_reviews", style="danger"),
-            InlineKeyboardButton("◉  PAGADAS SIN ENTREGA", callback_data="admin_paid_undelivered", style="danger"),
+            InlineKeyboardButton(review_label, callback_data="admin_delivery_reviews", style="danger"),
+            InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger"),
         ],
     ])
 
@@ -1610,7 +1612,7 @@ def get_admin_delivery_alert_counts():
             ).fetchone()
             if delivery_exists:
                 review_count = int(db.execute(
-                    "SELECT COUNT(*) FROM invoice_delivery_status WHERE status IN ('REVIEW','FAILED')"
+                    "SELECT COUNT(*) FROM invoice_delivery_status WHERE UPPER(TRIM(COALESCE(status, ''))) IN ('REVIEW','FAILED','RETRY_READY')"
                 ).fetchone()[0] or 0)
             for table_name in deliverable_tables:
                 exists = db.execute(
@@ -1668,7 +1670,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "Selecciona un módulo para gestionar clientes, "
         "supervisar actividad y controlar facturación."
     )
-    keyboard = admin_dashboard_keyboard()
+    keyboard = admin_dashboard_keyboard(paid_without_delivery, delivery_review_count)
     query = update.callback_query
     message = query.message if query else None
 
