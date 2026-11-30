@@ -10811,13 +10811,13 @@ async def wolvpay_webhook(request):
                                 (invoice_id, provider_status),
                             )
                     except Exception:
-                        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                            db.execute(
-                                f"UPDATE wolvpay_status_notifications SET {flag_column}=0, "
-                                f"{'customer_claimed_at' if target == 'customer' else 'admin_claimed_at'}=NULL "
-                                f"WHERE invoice_id=? AND provider_status=? AND {flag_column}=2",
-                                (invoice_id, provider_status),
-                            )
+                        # Resultado ambiguo: Telegram pudo aceptar el mensaje antes del timeout.
+                        # Conserva la reserva y permite recuperación solo al vencer los 5 minutos.
+                        logger.exception(
+                            "Intermediate WolvPay %s notification outcome is ambiguous for %s; "
+                            "keeping its claim for stale recovery.",
+                            target, invoice_id,
+                        )
                         raise
             except Exception:
                 logger.exception("Could not notify intermediate WolvPay status %s for %s.", provider_status, invoice_id)
@@ -10954,11 +10954,12 @@ async def wolvpay_webhook(request):
                             (invoice_id,),
                         )
                 except Exception:
-                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                        db.execute(
-                            "UPDATE wolvpay_notifications SET customer_sent=0, customer_claimed_at=NULL WHERE invoice_id=? AND customer_sent=2",
-                            (invoice_id,),
-                        )
+                    # No liberar la reserva: el mensaje pudo haber llegado a Telegram.
+                    # El claim 2 se recupera de forma segura tras cinco minutos.
+                    logger.exception(
+                        "WolvPay customer notification outcome is ambiguous for %s; keeping claim.",
+                        invoice_id,
+                    )
                     raise
 
         if not manual_confirmation_in_progress and int(notification_state[1] or 0) != 1:
@@ -10988,11 +10989,12 @@ async def wolvpay_webhook(request):
                             (invoice_id,),
                         )
                 except Exception:
-                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                        db.execute(
-                            "UPDATE wolvpay_notifications SET admin_sent=0, admin_claimed_at=NULL WHERE invoice_id=? AND admin_sent=2",
-                            (invoice_id,),
-                        )
+                    # No liberar la reserva: el mensaje pudo haber llegado a Telegram.
+                    # El claim 2 se recupera de forma segura tras cinco minutos.
+                    logger.exception(
+                        "WolvPay admin notification outcome is ambiguous for %s; keeping claim.",
+                        invoice_id,
+                    )
                     raise
 
     except Exception:

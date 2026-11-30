@@ -43,5 +43,31 @@ class WolvPayWebhookIdentityTests(unittest.TestCase):
         )
 
 
+    def test_ambiguous_notification_errors_keep_claim_until_stale_recovery(self):
+        source = BOT_PATH.read_text(encoding="utf-8")
+        self.assertNotIn(
+            "SET customer_sent=0, customer_claimed_at=NULL WHERE invoice_id=? AND customer_sent=2",
+            source,
+        )
+        self.assertNotIn(
+            "SET admin_sent=0, admin_claimed_at=NULL WHERE invoice_id=? AND admin_sent=2",
+            source,
+        )
+        self.assertIn(
+            "COALESCE(customer_claimed_at, '1970-01-01') < datetime('now','-5 minutes')",
+            source,
+        )
+        self.assertIn(
+            "COALESCE(admin_claimed_at, '1970-01-01') < datetime('now','-5 minutes')",
+            source,
+        )
+
+    def test_intermediate_status_errors_do_not_release_notification_claim(self):
+        source = BOT_PATH.read_text(encoding="utf-8")
+        self.assertNotIn(
+            "f\"UPDATE wolvpay_status_notifications SET {flag_column}=0, \"",
+            source,
+        )
+
 if __name__ == "__main__":
     unittest.main()
