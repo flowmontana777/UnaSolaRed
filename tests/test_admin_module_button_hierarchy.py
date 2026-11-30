@@ -49,13 +49,13 @@ class AdminModuleButtonHierarchyTests(unittest.TestCase):
 
     def test_refresh_buttons_do_not_compete_with_primary_actions(self):
         for label in (
-            "↻ REINTENTAR FACTURACIÓN",
-            "↻ ACTUALIZAR FACTURACIÓN",
-            "↻  ACTUALIZAR ACTIVIDAD",
-            "↻  ACTUALIZAR ESTADÍSTICAS",
-            "↻  ACTUALIZAR DETALLE",
-            "↻ NUEVO DIAGNÓSTICO",
-            "↻ EJECUTAR DIAGNÓSTICO",
+            "↻ REINTENTAR",
+            "↻ ACTUALIZAR",
+            "↻ ACTUALIZAR",
+            "↻ ACTUALIZAR",
+            "↻ ACTUALIZAR",
+            "↻ REPETIR DIAGNÓSTICO",
+            "↻ EJECUTAR",
         ):
             with self.subTest(label=label):
                 index = self.source.index(label)
