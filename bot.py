@@ -69,24 +69,38 @@ def customer_profile_button(telegram_id, display_name=None, username=None):
 
 
 def customer_action_rows(telegram_id, display_name=None, username=None):
-    """Devuelve acciones administrativas sin enlaces de perfil no válidos."""
+    """Devuelve acciones administrativas con estilo terminal y sin enlaces inválidos."""
     customer_id = int(telegram_id)
     clean_username = str(username or "").strip().lstrip("@")
     actions = []
     if clean_username:
         actions.append([
-            customer_profile_button(customer_id, display_name, clean_username),
-            InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{customer_id}"),
+            InlineKeyboardButton(
+                f"👤 Abrir perfil de {str(display_name or 'Telegram').strip()[:32]}",
+                url=f"https://t.me/{clean_username}",
+                style="primary",
+            ),
+            InlineKeyboardButton(
+                "🔔 Mandar alerta",
+                callback_data=f"notify_customer:{customer_id}",
+                style="success",
+            ),
         ])
     else:
-        # Telegram rechaza tg://user?id= en algunos contextos de botones inline
-        # con BadRequest: Button_user_invalid. Si no hay username público,
-        # no se genera un enlace de perfil; se conservan alerta e ID.
+        # Sin username público no se crea un enlace de perfil que Telegram pueda rechazar.
         actions.append([
-            InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{customer_id}"),
+            InlineKeyboardButton(
+                "🔔 Mandar alerta",
+                callback_data=f"notify_customer:{customer_id}",
+                style="success",
+            ),
         ])
     actions.append([
-        InlineKeyboardButton("📋 Copiar ID", callback_data=f"copy_id:{customer_id}"),
+        InlineKeyboardButton(
+            "📋 Copiar ID",
+            callback_data=f"copy_id:{customer_id}",
+            style="primary",
+        ),
     ])
     return actions
 
@@ -1312,8 +1326,8 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 data["name"] or data["username"] or str(tid),
                 data["username"],
             ))
-        buttons.append([InlineKeyboardButton("🔄 Actualizar clientes", callback_data="admin_customers")])
-        buttons.append([InlineKeyboardButton("⬅️ Volver al panel", callback_data="admin_home")])
+        buttons.append([InlineKeyboardButton("↻  ACTUALIZAR CLIENTES", callback_data="admin_customers", style="success")])
+        buttons.append([InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")])
 
         report = (
             "👥 UNARED | CLIENTES\n━━━━━━━━━━━━━━━━━━\n\n"
@@ -1374,8 +1388,24 @@ async def fetch_wolvpay_invoice_statistics():
     return invoices
 
 
+def admin_terminal_report(report: str) -> str:
+    """Aplica una cabecera uniforme de consola a las secciones administrativas."""
+    lines = str(report or "").splitlines()
+    if not lines:
+        return "🟩 UNARED // ADMIN CORE\n━━━━━━━━━━━━━━━━━━━━"
+    section = lines[0].strip()
+    body = "\n".join(lines[1:]).lstrip()
+    return (
+        "🟩 UNARED // ADMIN CORE\n"
+        f"▸ {section}\n"
+        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        + body
+    )
+
+
 async def present_admin_text_report(update: Update, report: str, keyboard):
-    """Presenta reportes tanto desde mensajes de texto como desde la portada con foto."""
+    """Presenta reportes con cabecera Retro Terminal en texto o sobre la portada."""
+    report = admin_terminal_report(report)
     if not update.callback_query:
         await update.effective_message.reply_text(
             report,
@@ -1419,7 +1449,8 @@ async def present_admin_text_report(update: Update, report: str, keyboard):
 
 
 async def present_admin_billing_report(update: Update, report: str, keyboard):
-    """Actualiza el mismo mensaje de facturación sin romper el callback."""
+    """Actualiza el mismo mensaje de facturación con cabecera Retro Terminal."""
+    report = admin_terminal_report(report)
     if not update.callback_query:
         await update.effective_message.reply_text(report, reply_markup=keyboard)
         return
@@ -1463,8 +1494,8 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
             update,
             report,
             InlineKeyboardMarkup([[
-                InlineKeyboardButton("🔄 Reintentar", callback_data="admin_billing"),
-                InlineKeyboardButton("⬅️ Volver al panel", callback_data="admin_home")
+                InlineKeyboardButton("↻  REINTENTAR", callback_data="admin_billing", style="success"),
+                InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
             ]]),
         )
         return
@@ -1524,8 +1555,8 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
         update,
         report,
         InlineKeyboardMarkup([[
-            InlineKeyboardButton("🔄 Actualizar estadísticas", callback_data="admin_billing"),
-            InlineKeyboardButton("⬅️ Volver al panel", callback_data="admin_home")
+            InlineKeyboardButton("↻  ACTUALIZAR FACTURACIÓN", callback_data="admin_billing", style="success"),
+            InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
         ]]),
     )
 
@@ -1635,10 +1666,10 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
         buttons.append([
-            InlineKeyboardButton("🔄 Actualizar actividad", callback_data="admin_activity")
+            InlineKeyboardButton("↻  ACTUALIZAR ACTIVIDAD", callback_data="admin_activity", style="success")
         ])
         buttons.append([
-            InlineKeyboardButton("⬅️ Volver al panel", callback_data="admin_home")
+            InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
         ])
 
         report = (
@@ -1695,7 +1726,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "Usa el comando: /buscarcliente TELEGRAM_ID\n"
                     "Ejemplo: /buscarcliente 123456789",
                     reply_markup=InlineKeyboardMarkup([[
-                        InlineKeyboardButton("⬅️ Volver al panel", callback_data="admin_home")
+                        InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
                     ]]),
                 )
             else:
@@ -2722,13 +2753,13 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 username,
             ))
         keyboard_rows.append([
-            InlineKeyboardButton("🔄 Actualizar estadísticas", callback_data="admin_stats")
+            InlineKeyboardButton("↻  ACTUALIZAR ESTADÍSTICAS", callback_data="admin_stats", style="success")
         ])
         keyboard_rows.append([
-            InlineKeyboardButton("🔎 Ver más estadísticas", callback_data="admin_stats_more")
+            InlineKeyboardButton("▤  MÁS ESTADÍSTICAS", callback_data="admin_stats_more", style="primary")
         ])
         keyboard_rows.append([
-            InlineKeyboardButton("⬅️ Volver al panel", callback_data="admin_home")
+            InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
         ])
         await present_admin_text_report(
             update,
@@ -2822,9 +2853,9 @@ async def admin_stats_more(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 username,
             ))
         keyboard_rows.extend([
-            [InlineKeyboardButton("🔄 Actualizar detalle", callback_data="admin_stats_more")],
-            [InlineKeyboardButton("⬅️ Volver a estadísticas", callback_data="admin_stats")],
-            [InlineKeyboardButton("🏠 Volver al panel", callback_data="admin_home")],
+            [InlineKeyboardButton("↻  ACTUALIZAR DETALLE", callback_data="admin_stats_more", style="success")],
+            [InlineKeyboardButton("▥  VOLVER A ESTADÍSTICAS", callback_data="admin_stats", style="primary")],
+            [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")],
         ])
         await present_admin_text_report(
             update,
@@ -2927,7 +2958,7 @@ async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"\n📅 Registro: {first_seen or 'No disponible'}\n🕒 Última actividad: {last_seen or 'No disponible'}\n🧾 Facturas: {total}",
         reply_markup=InlineKeyboardMarkup(
             customer_action_rows(tid, name or "Cliente", username)
-            + [[InlineKeyboardButton("⬅️ Volver al panel", callback_data="admin_home")]]
+            + [[InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")]]
         ),
     )
 
