@@ -51,6 +51,7 @@ class CustomerTrackingTests(unittest.TestCase):
             ensure_interaction_indexes(db)
             indexes = {row[1] for row in db.execute("PRAGMA index_list(unared_interactions)")}
             self.assertIn("idx_unared_interactions_customer_created", indexes)
+            self.assertIn("idx_unared_interactions_action", indexes)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM unared_interactions").fetchone()[0], 1)
 
 
@@ -93,6 +94,7 @@ class CustomerTrackingTests(unittest.TestCase):
             }.issubset(columns))
             indexes = {row[1] for row in db.execute("PRAGMA index_list(unared_interactions)")}
             self.assertIn("idx_unared_interactions_customer_created", indexes)
+            self.assertIn("idx_unared_interactions_action", indexes)
 
     def test_interaction_schema_preserves_legacy_table_and_rows(self):
         with sqlite3.connect(":memory:") as db:
