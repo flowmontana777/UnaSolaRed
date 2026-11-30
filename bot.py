@@ -125,7 +125,6 @@ def customer_action_rows(telegram_id, display_name=None, username=None):
             InlineKeyboardButton(
                 "👤 IR AL PERFIL",
                 url=f"https://t.me/{clean_username}",
-                
             ),
             InlineKeyboardButton(
                 "🔔 MANDAR ALERTA",
@@ -146,14 +145,12 @@ def customer_action_rows(telegram_id, display_name=None, username=None):
         InlineKeyboardButton(
             "▣ Ver ficha",
             callback_data=f"customer_details:{customer_id}",
-            
         ),
     ])
     actions.append([
         InlineKeyboardButton(
             "📋 Copiar ID",
             callback_data=f"copy_id:{customer_id}",
-            
         ),
     ])
     return actions
@@ -3394,7 +3391,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     )
     keyboard = InlineKeyboardMarkup(
         customer_action_rows(telegram_id, customer["name"] or "Cliente", customer["username"])
-        + [[InlineKeyboardButton("‹ VOLVER A CLIENTES", callback_data="admin_customers", style="primary")],
+        + [[InlineKeyboardButton("‹ VOLVER A CLIENTES", callback_data="admin_customers")],
            [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")]]
     )
     await present_admin_text_report(update, report, keyboard)
@@ -4747,7 +4744,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     callback_data=f"delivery_retry_confirm:{invoice_id}",
                     style="danger",
                 )],
-                [InlineKeyboardButton("✕ CANCELAR", callback_data="admin_home", style="primary")],
+                [InlineKeyboardButton("✕ CANCELAR", callback_data="admin_home")],
             ]),
         )
         return
@@ -5851,7 +5848,7 @@ async def admin_stats_more(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ))
         keyboard_rows.extend([
             [InlineKeyboardButton("↻  ACTUALIZAR DETALLE", callback_data="admin_stats_more", style="success")],
-            [InlineKeyboardButton("▥  VOLVER A ESTADÍSTICAS", callback_data="admin_stats", style="primary")],
+            [InlineKeyboardButton("▥  VOLVER A ESTADÍSTICAS", callback_data="admin_stats")],
             [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")],
         ])
         await present_admin_text_report(
