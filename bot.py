@@ -1815,7 +1815,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 style="success" if customer_filter == "purchased" else "primary",
             ),
             InlineKeyboardButton(
-                f"{'● ' if customer_filter == 'registered' else ''}SOLO REGISTRADOS ({registered_total})",
+                f"{'● ' if customer_filter == 'registered' else ''}SIN COMPRAS PAGADAS ({registered_total})",
                 callback_data="admin_customers_filter:registered:1",
                 style="success" if customer_filter == "registered" else "primary",
             ),
@@ -1854,7 +1854,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "👥 UNARED // DIRECTORIO DE CLIENTES\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
             f"▸ TOTAL REGISTRADOS: {all_total}\n"
-            f"▸ FILTRO: { {'all': 'TODOS', 'username': 'CON USERNAME', 'no_username': 'SIN USERNAME PÚBLICO', 'purchased': 'CON COMPRAS CONFIRMADAS', 'registered': 'SOLO REGISTRADOS'}[customer_filter] }\n"
+            f"▸ FILTRO: { {'all': 'TODOS', 'username': 'CON USERNAME', 'no_username': 'SIN USERNAME PÚBLICO', 'purchased': 'CON COMPRAS CONFIRMADAS', 'registered': 'SIN COMPRAS PAGADAS'}[customer_filter] }\n"
             f"▸ RESULTADOS: {total}  |  MOSTRANDO: {range_start}-{range_end}\n"
             f"▸ PÁGINA: {page}/{total_pages}\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
