@@ -1415,15 +1415,16 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
             db.execute("PRAGMA busy_timeout=30000")
             ensure_invoice_delivery_schema(db)
             total = db.execute(
-                "SELECT COUNT(*) FROM invoice_delivery_status WHERE status IN ('REVIEW', 'FAILED')"
+                "SELECT COUNT(*) FROM invoice_delivery_status WHERE status IN ('REVIEW', 'FAILED', 'RETRY_READY')"
             ).fetchone()[0]
             total_pages = max(1, (int(total) + page_size - 1) // page_size)
             page = min(page, total_pages)
             rows = db.execute(
                 """SELECT invoice_id, telegram_id, status, attempted_at, last_error
                    FROM invoice_delivery_status
-                   WHERE status IN ('REVIEW', 'FAILED')
-                   ORDER BY COALESCE(attempted_at, '') DESC, invoice_id DESC
+                   WHERE status IN ('REVIEW', 'FAILED', 'RETRY_READY')
+                   ORDER BY CASE WHEN status='RETRY_READY' THEN 0 ELSE 1 END,
+                            COALESCE(attempted_at, '') DESC, invoice_id DESC
                    LIMIT ? OFFSET ?""",
                 (page_size, (page - 1) * page_size),
             ).fetchall()
@@ -1439,11 +1440,18 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
                 f"│  INTENTO: {attempted_at or 'Sin fecha registrada'}\n"
                 f"╰─ ERROR: {(str(last_error or 'Sin detalle')[:150])}"
             )
-            buttons.append([InlineKeyboardButton(
-                f"🔎 REVISAR · {invoice_id[:30]}",
-                callback_data=f"delivery_review:{invoice_id}",
-                style="danger",
-            )])
+            if status == "RETRY_READY":
+                buttons.append([InlineKeyboardButton(
+                    f"📦 ABRIR ENTREGA · {invoice_id[:25]}",
+                    callback_data=f"delivered:{invoice_id}",
+                    style="success",
+                )])
+            else:
+                buttons.append([InlineKeyboardButton(
+                    f"🔎 REVISAR · {invoice_id[:30]}",
+                    callback_data=f"delivery_review:{invoice_id}",
+                    style="danger",
+                )])
         navigation = []
         if page > 1:
             navigation.append(InlineKeyboardButton(
@@ -1466,9 +1474,9 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
         report = (
             "╔ UNARED // DELIVERY CONTROL ═════╗\n"
             "▸ SYSTEM: ONLINE  ·  ACCESS: ROOT\n"
-            "▸ MODULE: PENDING DELIVERY REVIEW\n"
+            "▸ MODULE: DELIVERY REVIEW / RETRY QUEUE\n"
             "╚════════════════════════════════╝\n\n"
-            f"▸ PENDIENTES DE REVISIÓN: {total}\n"
+            f"▸ PENDIENTES DE REVISIÓN / REINTENTO: {total}\n"
             f"▸ MOSTRANDO: {start_num}-{end_num} DE {total}\n"
             f"▸ PÁGINA: {page}/{total_pages}\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
