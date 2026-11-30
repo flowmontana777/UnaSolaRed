@@ -32,12 +32,12 @@ class PaidUndeliveredAlertButtonTests(unittest.TestCase):
 
     def test_paid_undelivered_queue_groups_customer_actions_and_keeps_delivery_separate(self):
         start = BOT_SOURCE.index("async def admin_paid_undelivered(")
-        end = BOT_SOURCE.index("\\n\\nasync def admin_delivery_reviews(", start)
+        end = BOT_SOURCE.index("\n\nasync def admin_delivery_reviews(", start)
         handler = BOT_SOURCE[start:end]
 
         self.assertIn('                "👤 FICHA",', handler)
         self.assertIn('                "🔔 ALERTA",', handler)
-        self.assertIn('buttons.append([\\n                InlineKeyboardButton(', handler)
+        self.assertIn('buttons.append([\n                InlineKeyboardButton(', handler)
         self.assertIn('callback_data=f"view_customer:{telegram_id}"', handler)
         self.assertIn('callback_data=f"notify_customer:{telegram_id}"', handler)
         self.assertIn('callback_data=f"delivered:{invoice_id}"', handler)
