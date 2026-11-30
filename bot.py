@@ -46,7 +46,7 @@ BOT_OWNER_ID = "5864523026"
 WOLVPAY_API_KEY = os.getenv("WOLVPAY_API_KEY")
 WOLVPAY_WEBHOOK_SECRET = os.getenv("WOLVPAY_WEBHOOK_SECRET")
 WOLVPAY_API_URL = "https://wolvpay.com/api/v1"
-DATABASE_PATH = os.getenv("DATABASE_PATH", "unared_payments.sqlite3")
+DATABASE_PATH = os.getenv("DATABASE_PATH") or "unared_payments.sqlite3"
 
 GROUP_LINK = "https://t.me/+slI1SJL6HIQ4Nzcx"
 ADMIN_PANEL_PHOTO_URL = "https://i.ibb.co/mFzByN0p/Transform-this-image-into-a-1e85576e-2-K.jpg"
@@ -56,6 +56,13 @@ CUSTOMER_ALERT_IMAGE_URL = "https://i.ibb.co/sJqnfCPG/50-FDEC59-BC9-A-40-EC-9-AF
 # =====================================
 # UTILIDADES DE ADMINISTRACIÓN
 # =====================================
+
+
+def ensure_database_directory():
+    """Crea el directorio padre de SQLite si se usa una ruta montada."""
+    database_directory = os.path.dirname(os.path.abspath(DATABASE_PATH))
+    os.makedirs(database_directory, exist_ok=True)
+
 
 def customer_profile_button(telegram_id, display_name=None, username=None):
     """Abre el perfil público del cliente; usa el enlace interno si no tiene username."""
@@ -8278,6 +8285,8 @@ def build_main_application():
 
 
 async def main():
+    ensure_database_directory()
+
     if not TOKEN:
         raise RuntimeError("Falta configurar TELEGRAM_BOT_TOKEN en Railway.")
     if not ADMIN_CHAT_ID:
