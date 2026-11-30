@@ -1637,19 +1637,27 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     status_counts = {}
+    status_amounts = {}
     total_invoiced = Decimal("0")
     confirmed_income = Decimal("0")
+    pending_amount = Decimal("0")
+    valid_amounts = 0
     invalid_amounts = 0
 
+    pending_states = {"AWAITING_SELECTION", "AWAITING_PAYMENT", "CONFIRMING_PAYMENT"}
     for invoice in invoices:
         state = str(invoice.get("status") or "UNKNOWN").strip().upper()
         status_counts[state] = status_counts.get(state, 0) + 1
         try:
             amount = Decimal(str(invoice.get("amount") or "0"))
             if amount.is_finite() and amount >= 0:
+                valid_amounts += 1
                 total_invoiced += amount
+                status_amounts[state] = status_amounts.get(state, Decimal("0")) + amount
                 if state == "PAID":
                     confirmed_income += amount
+                elif state in pending_states:
+                    pending_amount += amount
             else:
                 invalid_amounts += 1
         except (InvalidOperation, ValueError, TypeError):
@@ -1668,20 +1676,24 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "CONFIRMING_PAYMENT", "EXPIRED", "UNDERPAID"
         }
     }
+    paid_rate = (paid / len(invoices) * 100) if invoices else 0
+    average_invoice = (total_invoiced / valid_amounts) if valid_amounts else Decimal("0")
     status_detail = "\n".join(
-        f"• {state}: {count}" for state, count in sorted(other_states.items())
+        f"• {state}: {count} | USD {status_amounts.get(state, Decimal('0')):,.2f}"
+        for state, count in sorted(other_states.items())
     ) or "• Ninguno"
 
     report = (
         "💳 UNARED | FACTURACIÓN WOLVPAY\n"
         "━━━━━━━━━━━━━━━━━━━━\n\n"
         f"🧾 Facturas totales: {len(invoices)}\n"
-        f"⌛ Pendientes: {pending}\n"
-        f"✅ Pagadas: {paid}\n"
+        f"⌛ Pendientes: {pending} | USD {pending_amount:,.2f}\n"
+        f"✅ Pagadas: {paid} | USD {confirmed_income:,.2f}\n"
         f"⏰ Expiradas: {expired}\n"
         f"⚠️ Pago incompleto: {underpaid}\n\n"
         f"💰 Total facturado: USD {total_invoiced:,.2f}\n"
-        f"💵 Ingresos confirmados: USD {confirmed_income:,.2f}\n\n"
+        f"📊 Tasa de pago: {paid_rate:.1f}%\n"
+        f"🧮 Importe medio por factura válida: USD {average_invoice:,.2f}\n\n"
         f"📌 Otros estados:\n{status_detail}"
     )
     if invalid_amounts:
