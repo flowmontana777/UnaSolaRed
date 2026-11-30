@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 from database_config import resolve_database_path
+from admin_routing import resolve_admin_route
 
 import aiohttp
 from aiohttp import web
@@ -4278,14 +4279,9 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     ]]),
                 )
             else:
-                route_key = (
-                    "admin_customers" if str(query.data).startswith(("admin_customers:", "admin_customers_filter:"))
-                    else "admin_delivery_reviews" if str(query.data).startswith("admin_delivery_reviews:")
-                    else "admin_paid_undelivered" if str(query.data).startswith("admin_paid_undelivered:")
-                    else "admin_notification_history" if str(query.data).startswith("admin_notification_history:")
-                    else "admin_invoice_reconciliation" if str(query.data).startswith("admin_invoice_reconciliation:")
-                    else query.data
-                )
+                route_key = resolve_admin_route(query.data)
+                if route_key not in admin_routes:
+                    raise ValueError(f"Ruta administrativa no registrada: {query.data}")
                 await admin_routes[route_key](update, context)
         except Exception:
             logger.exception("Falló la navegación del panel administrativo: %s", query.data)
