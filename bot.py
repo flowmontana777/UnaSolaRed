@@ -1758,36 +1758,132 @@ def get_admin_health_alert_count():
 
 
 async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Muestra incidencias activas y transiciones recientes, sin enviar avisos automáticos."""
+    """Centro consolidado de alertas administrativas; todas las consultas son de solo lectura."""
     if not is_admin(update.effective_user):
         return
+
+    # Notificaciones administrativas fallidas.
+    failed_notifications = 0
+    notification_state = "OK"
+    try:
+        with sqlite3.connect(f"file:{os.path.abspath(DATABASE_PATH)}?mode=ro", uri=True, timeout=5) as db:
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_customer_notifications'"
+            ).fetchone()
+            if exists:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(admin_customer_notifications)")}
+                if "status" not in columns:
+                    raise sqlite3.OperationalError("Falta la columna status en admin_customer_notifications.")
+                failed_notifications = int(db.execute(
+                    "SELECT COUNT(*) FROM admin_customer_notifications WHERE UPPER(TRIM(status))='FAILED'"
+                ).fetchone()[0] or 0)
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("No se pudo contar las notificaciones fallidas del centro de alertas.")
+        notification_state = "NO DISPONIBLE"
+
+    # Alertas de pagos/entregas: se reutilizan los contadores ya usados por el panel.
+    paid_without_delivery, delivery_review_count = get_admin_delivery_alert_counts()
+
+    # Último estado de System Health y eventos de transición.
+    health_lines = []
+    health_state = "SIN DIAGNÓSTICO"
+    events = []
     try:
         active_count, states = _get_admin_health_alert_snapshot()
+        if active_count is None:
+            health_lines.append("• Sin diagnóstico guardado; ejecuta SYSTEM HEALTH.")
+        elif active_count == 0:
+            health_state = "OK"
+            health_lines.append("• Todos los componentes están en estado OK.")
+        else:
+            health_state = f"{active_count} INCIDENCIA(S)"
+            health_lines.extend(
+                f"• {name}: {state} · desde {when}"
+                for name, state, when in states if str(state).upper() != "OK"
+            )
         path = _admin_health_history_path()
-        events = []
         if os.path.isfile(path):
             with sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=5) as db:
-                exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_health_alert_events'").fetchone()
+                exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_health_alert_events'"
+                ).fetchone()
                 if exists:
-                    events = db.execute("SELECT component, old_state, new_state, changed_at FROM admin_health_alert_events ORDER BY id DESC LIMIT 10").fetchall()
-        if active_count is None:
-            active_text = "Todavía no hay estados guardados. Ejecuta SYSTEM HEALTH primero."
-        elif active_count == 0:
-            active_text = "✓ TODOS LOS COMPONENTES ESTÁN EN ESTADO OK según el último diagnóstico."
-        else:
-            active_text = "\n".join(f"⚠ {name}: {state} · desde {when}" for name, state, when in states if state != "OK")
-        event_text = "\n".join(f"{when} · {name}: {old or 'INICIAL'} → {new}" for name, old, new, when in events) or "Sin cambios de estado registrados todavía."
-        report = "⌁ SYSTEM HEALTH // ALERT CENTER\n\n▸ INCIDENCIAS ACTIVAS\n" + active_text + "\n\n━━━━━━━━━━━━━━━━━━━━━━━━\n▸ ÚLTIMOS CAMBIOS DE ESTADO\n" + event_text + "\n\n▸ FUENTE: ÚLTIMO DIAGNÓSTICO EJECUTADO"
+                    events = db.execute(
+                        "SELECT component, old_state, new_state, changed_at "
+                        "FROM admin_health_alert_events ORDER BY id DESC LIMIT 5"
+                    ).fetchall()
     except (sqlite3.Error, OSError, ValueError):
-        logger.exception("No se pudo leer el centro de alertas de System Health.")
-        report = "⚠ No se pudo leer el registro de alertas. Revisa los logs del servicio."
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("↻ EJECUTAR DIAGNÓSTICO", callback_data="admin_system_health", style="success")],
-        [InlineKeyboardButton("⚠ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="danger")],
-        [InlineKeyboardButton("▤ VER HISTORIAL", callback_data="admin_system_health_history", style="primary")],
-        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
-    ])
-    await present_admin_text_report(update, report, keyboard)
+        logger.exception("No se pudo leer System Health desde el centro consolidado.")
+        health_state = "NO DISPONIBLE"
+        health_lines = ["• No se pudieron consultar los estados técnicos."]
+
+    paid_label = "NO DISPONIBLE" if paid_without_delivery is None else str(paid_without_delivery)
+    review_label = "NO DISPONIBLE" if delivery_review_count is None else str(delivery_review_count)
+    notification_label = str(failed_notifications) if notification_state == "OK" else notification_state
+    event_text = "\n".join(
+        f"• {when} · {name}: {old or 'INICIAL'} → {new}"
+        for name, old, new, when in events
+    ) or "• Sin cambios recientes registrados."
+
+    report = (
+        "╔ UNARED // ALERT COMMAND CENTER ═╗\n"
+        "▸ SYSTEM: ADMIN ROOT · READ ONLY\n"
+        "▸ MODE: RETRO TERMINAL / CYBERPUNK\n"
+        "╚════════════════════════════════╝\n\n"
+        "▸ ALERTAS OPERATIVAS\n"
+        f"• NOTIFICACIONES FALLIDAS: {notification_label}\n"
+        f"• PAGOS CONFIRMADOS SIN ENTREGA: {paid_label}\n"
+        f"• ENTREGAS EN REVISIÓN / REINTENTO: {review_label}\n"
+        f"• SYSTEM HEALTH: {health_state}\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "▸ ESTADO TÉCNICO DETALLADO\n"
+        + "\n".join(health_lines)
+        + "\n\n━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "▸ ÚLTIMAS TRANSICIONES DE SYSTEM HEALTH\n"
+        + event_text
+        + "\n\n▸ Selecciona un módulo para revisar cada alerta. "
+        "Este centro no reenvía avisos ni modifica pagos o entregas."
+    )
+
+    keyboard_rows = [
+        [InlineKeyboardButton(
+            f"✕ NOTIFICACIONES FALLIDAS · {notification_label}",
+            callback_data="admin_notification_history:FAILED:1",
+            style="danger",
+        )],
+        [InlineKeyboardButton(
+            f"◉ PAGADAS SIN ENTREGA · {paid_label}",
+            callback_data="admin_paid_undelivered",
+            style="danger",
+        )],
+        [InlineKeyboardButton(
+            f"⚠ ENTREGAS EN REVISIÓN · {review_label}",
+            callback_data="admin_delivery_reviews",
+            style="danger",
+        )],
+        [InlineKeyboardButton(
+            "⌁ ABRIR SYSTEM HEALTH",
+            callback_data="admin_system_health",
+            style="primary",
+        )],
+        [InlineKeyboardButton(
+            "▤ HISTORIAL TÉCNICO",
+            callback_data="admin_system_health_history",
+            style="primary",
+        )],
+        [InlineKeyboardButton(
+            "↻ ACTUALIZAR CENTRO",
+            callback_data="admin_system_health_alerts",
+            style="success",
+        )],
+        [InlineKeyboardButton(
+            "⌂ VOLVER AL PANEL",
+            callback_data="admin_home",
+            style="primary",
+        )],
+    ]
+    await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
+
 
 
 def _save_admin_health_history(overall, errors, warnings, details, checked_at):
