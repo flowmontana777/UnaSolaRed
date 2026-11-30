@@ -2549,6 +2549,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     recent_activity = []
     recent_deliveries = []
     recent_notifications = []
+    recent_invoices = []
 
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
@@ -2633,21 +2634,34 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                 if not {"telegram_id", "status"}.issubset(columns):
                     continue
                 amount_field = "amount" if "amount" in columns else "0"
-                for status, amount in db.execute(
-                    "SELECT status, " + amount_field + " FROM " + table + " WHERE telegram_id=?",
+                invoice_field = "invoice_id" if "invoice_id" in columns else "rowid"
+                created_field = next(
+                    (field for field in ("created_at", "created", "timestamp", "date", "paid_at")
+                     if field in columns),
+                    None,
+                )
+                created_sql = created_field if created_field else "''"
+                for invoice_id, status, amount, created_at in db.execute(
+                    "SELECT " + invoice_field + ", status, " + amount_field + ", " + created_sql +
+                    " FROM " + table + " WHERE telegram_id=?",
                     (telegram_id,)
                 ).fetchall():
                     state = str(status or "UNKNOWN").strip().upper()
                     invoice_count += 1
                     invoice_status_counts[state] = invoice_status_counts.get(state, 0) + 1
+                    try:
+                        amount_value = Decimal(str(amount or "0"))
+                        amount_label = f"USD {amount_value:,.2f}" if amount_value.is_finite() else "N/D"
+                    except (InvalidOperation, ValueError, TypeError):
+                        amount_value = Decimal("0")
+                        amount_label = "N/D"
+                    recent_invoices.append((
+                        str(created_at or ""), str(table), str(invoice_id), state, amount_label
+                    ))
                     if state == "PAID":
                         paid_count += 1
-                        try:
-                            value = Decimal(str(amount or "0"))
-                            if value.is_finite() and value >= 0:
-                                paid_total += value
-                        except (InvalidOperation, ValueError, TypeError):
-                            pass
+                        if amount_label != "N/D" and amount_value >= 0:
+                            paid_total += amount_value
     except sqlite3.Error:
         logger.exception("No se pudo construir la ficha administrativa del cliente %s.", telegram_id)
         await update.effective_message.reply_text(
@@ -2677,6 +2691,26 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         f"• {status_labels.get(state, state.title())}: {count}"
         for state, count in sorted(invoice_status_counts.items())
     ]
+    invoice_history_lines = []
+    service_labels = {
+        "bill_invoices": "Facturación",
+        "dayler_invoices": "Dayler",
+        "pyp_invoices": "PYP",
+        "demo_bot_invoices": "Demo Bot",
+        "pages_invoices": "Páginas web",
+        "icloud_invoices": "iCloud",
+        "loans_invoices": "Préstamos",
+        "edit_upload_invoices": "Edición / carga",
+        "bank_statement_invoices": "Estados bancarios",
+    }
+    for created_at, table_name, invoice_id, state, amount_label in sorted(
+        recent_invoices, key=lambda item: item[0], reverse=True
+    )[:10]:
+        state_label = status_labels.get(state, state.title())
+        invoice_history_lines.append(
+            f"• {service_labels.get(table_name, table_name)} · #{invoice_id} · {state_label} · "
+            f"{amount_label} · {created_at or 'Fecha N/D'}"
+        )
     delivery_labels = {
         "SENT": "ENTREGADA",
         "SENDING": "ENVIANDO",
@@ -2710,6 +2744,8 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         f"Facturas pagadas: {paid_count}\n"
         f"Importe pagado: USD {paid_total:,.2f}\n"
         + ("\n".join(status_lines) if status_lines else "• Sin facturas registradas") +
+        "\n\n▸ FACTURAS RECIENTES (ÚLTIMAS 10)\n"
+        + ("\n".join(invoice_history_lines) if invoice_history_lines else "• Sin facturas localizadas") +
         "\n\n▸ HISTORIAL DE ENTREGAS (ÚLTIMOS 5 INTENTOS)\n"
         + ("\n".join(delivery_lines) if delivery_lines else "• Sin intentos de entrega registrados") +
         "\n\n▸ NOTIFICACIONES ADMINISTRATIVAS (ÚLTIMAS 5)\n"
