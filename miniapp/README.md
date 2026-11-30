@@ -4,10 +4,10 @@ The Mini App is served by the existing `aiohttp` server used by the bot and Wolv
 
 ## Deployment configuration
 
-Set `MINIAPP_URL` in the Railway service to the public HTTPS URL ending in `/miniapp`, for example:
+The confirmed Railway domain is `https://telegram-bot-production-e2c78a29.up.railway.app`. The bot now uses this Mini App URL by default. You can still override it in Railway with `MINIAPP_URL` if the public domain changes:
 
 ```text
-MINIAPP_URL=https://YOUR-RAILWAY-DOMAIN/miniapp
+MINIAPP_URL=https://telegram-bot-production-e2c78a29.up.railway.app/miniapp
 ```
 
 Keep the existing `TELEGRAM_BOT_TOKEN`, `DATABASE_PATH`, and `PORT` variables unchanged. No bot token or payment secret belongs in the HTML or browser code. The `aiohttp` dependency is already present in `requirements.txt`.
