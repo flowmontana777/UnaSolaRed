@@ -1412,20 +1412,20 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
     return InlineKeyboardMarkup([
         [
             InlineKeyboardButton("▥ ESTADÍSTICAS", callback_data="admin_stats", style="success"),
-            InlineKeyboardButton("♙ CLIENTES", callback_data="admin_customers", style="success"),
+            InlineKeyboardButton("♙ CLIENTES", callback_data="admin_customers"),
         ],
         [
-            InlineKeyboardButton("▤ FACTURACIÓN", callback_data="admin_billing", style="success"),
-            InlineKeyboardButton("◷ ACTIVIDAD", callback_data="admin_activity", style="success"),
+            InlineKeyboardButton("▤ FACTURACIÓN", callback_data="admin_billing"),
+            InlineKeyboardButton("◷ ACTIVIDAD", callback_data="admin_activity"),
         ],
-        [InlineKeyboardButton("⌕ BUSCAR CLIENTE", callback_data="admin_search_help", style="primary")],
+        [InlineKeyboardButton("⌕ BUSCAR CLIENTE", callback_data="admin_search_help")],
         [InlineKeyboardButton(review_label, callback_data="admin_delivery_reviews", style="danger")],
         [InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger")],
-        [InlineKeyboardButton(health_label, callback_data="admin_system_health", style="danger" if health_alert_count else "primary")],
-        [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="primary")],
+        [InlineKeyboardButton(health_label, callback_data="admin_system_health", style="danger" if health_alert_count else None)],
+        [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts")],
         [InlineKeyboardButton("🚨 COLA PRIORITARIA", callback_data="admin_alert_priority", style="danger")],
-        [InlineKeyboardButton("▧ CONCILIACIÓN DE FACTURAS", callback_data="admin_invoice_reconciliation", style="primary")],
-        [InlineKeyboardButton("▤ HISTORIAL DE NOTIFICACIONES", callback_data="admin_notification_history", style="primary")],
+        [InlineKeyboardButton("▧ CONCILIACIÓN DE FACTURAS", callback_data="admin_invoice_reconciliation")],
+        [InlineKeyboardButton("▤ HISTORIAL DE NOTIFICACIONES", callback_data="admin_notification_history")],
     ])
 
 
@@ -2584,7 +2584,7 @@ async def admin_alert_priority(update: Update, context: ContextTypes.DEFAULT_TYP
 
     keyboard_rows.extend([
         [InlineKeyboardButton("↻ ACTUALIZAR COLA", callback_data="admin_alert_priority", style="success")],
-        [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="primary")],
+        [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts")],
         [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
     ])
     await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
@@ -3737,38 +3737,37 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             username = str(data.get("username") or "").strip().lstrip("@")
             if username:
                 buttons.append([
-                    InlineKeyboardButton("👤 PERFIL", url=f"https://t.me/{username}", style="primary"),
-                    InlineKeyboardButton("🔔 ALERTA", callback_data=f"notify_customer:{int(tid)}", style="success"),
+                    InlineKeyboardButton("👤 PERFIL", url=f"https://t.me/{username}"),
+                    InlineKeyboardButton("🔔 ALERTA", callback_data=f"notify_customer:{int(tid)}"),
                 ])
             else:
                 buttons.append([
-                    InlineKeyboardButton("🔔 ENVIAR ALERTA", callback_data=f"notify_customer:{int(tid)}", style="success"),
+                    InlineKeyboardButton("🔔 ENVIAR ALERTA", callback_data=f"notify_customer:{int(tid)}"),
                 ])
             buttons.append([
-                InlineKeyboardButton("▣ FICHA", callback_data=f"customer_details:{int(tid)}", style="primary"),
-                InlineKeyboardButton("📋 COPIAR ID", callback_data=f"copy_id:{int(tid)}", style="primary"),
+                InlineKeyboardButton("▣ FICHA", callback_data=f"customer_details:{int(tid)}"),
+                InlineKeyboardButton("📋 COPIAR ID", callback_data=f"copy_id:{int(tid)}"),
             ])
 
         buttons.append([InlineKeyboardButton(
             "⌕ BUSCAR CLIENTE",
             callback_data="admin_search_prompt",
-            style="success",
         )])
         # Filtros separados: más espacio horizontal para leer cada etiqueta completa.
         buttons.append([InlineKeyboardButton(
             f"{'● ' if customer_filter == 'all' else ''}TODOS ({all_total})",
             callback_data="admin_customers_filter:all:1",
-            style="success" if customer_filter == "all" else "primary",
+            style="success" if customer_filter == "all" else None,
         )])
         buttons.append([InlineKeyboardButton(
             f"{'● ' if customer_filter == 'username' else ''}CON USERNAME ({username_total})",
             callback_data="admin_customers_filter:username:1",
-            style="success" if customer_filter == "username" else "primary",
+            style="success" if customer_filter == "username" else None,
         )])
         buttons.append([InlineKeyboardButton(
             f"{'● ' if customer_filter == 'no_username' else ''}SIN USERNAME ({no_username_total})",
             callback_data="admin_customers_filter:no_username:1",
-            style="success" if customer_filter == "no_username" else "primary",
+            style="success" if customer_filter == "no_username" else None,
         )])
         purchased_total = sum(1 for data in customers.values() if int(data.get("paid_count", 0)) > 0)
         registered_total = all_total - purchased_total
@@ -3785,17 +3784,17 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
         buttons.append([InlineKeyboardButton(
             f"{'● ' if customer_filter == 'purchased' else ''}CON COMPRAS ({purchased_total})",
             callback_data="admin_customers_filter:purchased:1",
-            style="success" if customer_filter == "purchased" else "primary",
+            style="success" if customer_filter == "purchased" else None,
         )])
         buttons.append([InlineKeyboardButton(
             f"{'● ' if customer_filter == 'registered' else ''}SIN COMPRAS ({registered_total})",
             callback_data="admin_customers_filter:registered:1",
-            style="success" if customer_filter == "registered" else "primary",
+            style="success" if customer_filter == "registered" else None,
         )])
         buttons.append([InlineKeyboardButton(
             f"{'● ' if customer_filter == 'attention' else ''}⚠ ENTREGAS CON ATENCIÓN ({attention_total})",
             callback_data="admin_customers_filter:attention:1",
-            style="danger" if customer_filter == "attention" else "primary",
+            style="danger" if customer_filter == "attention" else None,
         )])
 
         navigation = []
@@ -3803,27 +3802,23 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             navigation.append(InlineKeyboardButton(
                 "‹ ANTERIOR",
                 callback_data=f"admin_customers_filter:{customer_filter}:{page - 1}",
-                style="primary",
             ))
         if page < total_pages:
             navigation.append(InlineKeyboardButton(
                 "SIGUIENTE ›",
                 callback_data=f"admin_customers_filter:{customer_filter}:{page + 1}",
-                style="primary",
             ))
         if navigation:
             buttons.append(navigation)
         buttons.append([InlineKeyboardButton(
             "↻  ACTUALIZAR",
             callback_data=f"admin_customers_filter:{customer_filter}:{page}",
-            style="success",
         )])
         buttons.append([InlineKeyboardButton(
             "⇩  EXPORTAR CLIENTES (CSV)",
             callback_data=f"admin_export_customers:{customer_filter}",
-            style="primary",
         )])
-        buttons.append([InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")])
+        buttons.append([InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")])
 
         range_start = start_index + 1 if total else 0
         range_end = min(start_index + page_size, total)
@@ -4180,7 +4175,7 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("↻  ACTUALIZAR ACTIVIDAD", callback_data="admin_activity", style="success")
         ])
         buttons.append([
-            InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
+            InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")
         ])
 
         report = (
@@ -4348,7 +4343,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                         "• Nombre: /buscarcliente nombre"
                     ),
                     reply_markup=InlineKeyboardMarkup([[
-                        InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
+                        InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")
                     ]]),
                 )
             else:
@@ -5779,7 +5774,7 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("▤  MÁS ESTADÍSTICAS", callback_data="admin_stats_more", style="primary")
         ])
         keyboard_rows.append([
-            InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
+            InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")
         ])
         await present_admin_text_report(
             update,
@@ -5860,7 +5855,7 @@ async def admin_stats_more(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard_rows.extend([
             [InlineKeyboardButton("↻  ACTUALIZAR DETALLE", callback_data="admin_stats_more", style="success")],
             [InlineKeyboardButton("▥  VOLVER A ESTADÍSTICAS", callback_data="admin_stats", style="primary")],
-            [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+            [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")],
         ])
         await present_admin_text_report(
             update,
@@ -5896,7 +5891,7 @@ async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "• /buscarcliente nombre"
             ),
             reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
+                InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")
             ]]),
         )
         return
@@ -6083,7 +6078,7 @@ async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     keyboard_rows.extend([
         [InlineKeyboardButton("⌕  NUEVA BÚSQUEDA", callback_data="admin_search_help", style="success")],
-        [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+        [InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")],
     ])
     report = (
         "⌕ RESULTADOS DE BÚSQUEDA\n"
