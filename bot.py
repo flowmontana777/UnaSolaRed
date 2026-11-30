@@ -1580,14 +1580,17 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
                 f"│  PRODUCTO: {product_label[:50]}\n"
                 f"╰─ ESTADO: PAGADA · SIN ENTREGA"
             )
-            buttons.append([InlineKeyboardButton(
-                "👤 ABRIR FICHA DEL CLIENTE",
-                callback_data=f"view_customer:{telegram_id}",
-            )])
-            buttons.append([InlineKeyboardButton(
-                "🔔 MANDAR ALERTA AL CLIENTE",
-                callback_data=f"notify_customer:{telegram_id}",
-            )])
+            # Agrupa acciones informativas en una fila y deja la entrega separada.
+            buttons.append([
+                InlineKeyboardButton(
+                    "👤 FICHA",
+                    callback_data=f"view_customer:{telegram_id}",
+                ),
+                InlineKeyboardButton(
+                    "🔔 ALERTA",
+                    callback_data=f"notify_customer:{telegram_id}",
+                ),
+            ])
             buttons.append([InlineKeyboardButton(
                 "📦 PREPARAR ENTREGA",
                 callback_data=f"delivered:{invoice_id}",
