@@ -1813,15 +1813,24 @@ def _save_admin_health_history(overall, errors, warnings, details, checked_at):
 
 
 async def admin_notification_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Muestra el registro global de notificaciones administrativas en páginas; solo lectura."""
+    """Muestra el registro global de notificaciones; permite filtrar fallidas y solo lee datos."""
     if not is_admin(update.effective_user):
         return
     query = update.callback_query
+    parts = str(query.data).split(":") if query else []
+    notification_filter = "ALL"
+    raw_page = "1"
+    if len(parts) >= 3 and parts[1].upper() in {"ALL", "FAILED"}:
+        notification_filter = parts[1].upper()
+        raw_page = parts[2]
+    elif len(parts) >= 2:
+        # Compatibilidad con botones antiguos admin_notification_history:<page>.
+        raw_page = parts[1]
     try:
-        raw_page = str(query.data).split(":", 1)[1] if query and ":" in str(query.data) else "1"
         page = max(1, int(raw_page))
     except (TypeError, ValueError):
         page = 1
+
     page_size = 8
     total = 0
     rows = []
@@ -1839,14 +1848,18 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
                     raise sqlite3.OperationalError("El esquema del historial no contiene las columnas esperadas.")
                 admin_col = "admin_id" if "admin_id" in columns else "NULL"
                 error_col = "error" if "error" in columns else "NULL"
-                total = int(db.execute("SELECT COUNT(*) FROM admin_customer_notifications").fetchone()[0])
+                where_sql = " WHERE UPPER(status)=?" if notification_filter == "FAILED" else ""
+                params = ("FAILED",) if notification_filter == "FAILED" else ()
+                total = int(db.execute(
+                    "SELECT COUNT(*) FROM admin_customer_notifications" + where_sql, params
+                ).fetchone()[0])
                 page_count = max(1, (total + page_size - 1) // page_size)
                 page = min(page, page_count)
                 rows = db.execute(
                     "SELECT notification_id, telegram_id, " + admin_col + ", status, delivery_mode, " +
-                    error_col + ", created_at FROM admin_customer_notifications "
-                    "ORDER BY notification_id DESC LIMIT ? OFFSET ?",
-                    (page_size, (page - 1) * page_size),
+                    error_col + ", created_at FROM admin_customer_notifications" + where_sql +
+                    " ORDER BY notification_id DESC LIMIT ? OFFSET ?",
+                    params + (page_size, (page - 1) * page_size),
                 ).fetchall()
     except (sqlite3.Error, OSError, ValueError):
         logger.exception("No se pudo leer el historial global de notificaciones.")
@@ -1855,14 +1868,23 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
     if read_error:
         body = "⚠️ " + read_error
     elif not total:
-        body = "Todavía no hay notificaciones registradas. Los próximos avisos enviados desde el panel aparecerán aquí."
+        body = (
+            "No hay notificaciones fallidas registradas."
+            if notification_filter == "FAILED"
+            else "Todavía no hay notificaciones registradas. Los próximos avisos enviados desde el panel aparecerán aquí."
+        )
     else:
-        status_labels = {"SENT": "✓ ENVIADA", "FAILED": "✕ FALLIDA"}
+        status_labels = {
+            "SENDING": "⏳ EN CURSO",
+            "SENT": "✓ ENVIADA",
+            "FAILED": "✕ FALLIDA",
+        }
         lines = []
         for notification_id, telegram_id, admin_id, status, mode, error, created_at in rows:
+            normalized_status = str(status).upper()
             safe_error = " ".join(str(error).split())[:100] if error else ""
             lines.append(
-                f"#{notification_id} · {status_labels.get(str(status).upper(), str(status).upper())}\n"
+                f"#{notification_id} · {status_labels.get(normalized_status, normalized_status)}\n"
                 f"Cliente: {telegram_id} · Admin: {admin_id if admin_id is not None else 'N/D'}\n"
                 f"Modo: {mode or 'N/D'} · Fecha: {created_at or 'N/D'}"
                 + (f"\nDetalle: {safe_error}" if safe_error else "")
@@ -1870,14 +1892,28 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
         body = "\n\n".join(lines)
 
     page_count = max(1, (total + page_size - 1) // page_size)
+    filter_label = "SOLO FALLIDAS" if notification_filter == "FAILED" else "TODAS"
     report = (
         "▤ UNARED // HISTORIAL DE NOTIFICACIONES\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"REGISTROS: {total} · PÁGINA: {page}/{page_count}\n\n"
+        f"FILTRO: {filter_label} · REGISTROS: {total} · PÁGINA: {page}/{page_count}\n\n"
         + body
         + "\n\n▸ Registro administrativo · solo lectura"
     )
-    keyboard_rows = []
+    keyboard_rows = [
+        [
+            InlineKeyboardButton(
+                "✓ TODAS" if notification_filter == "ALL" else "VER TODAS",
+                callback_data="admin_notification_history:ALL:1",
+                style="success" if notification_filter == "ALL" else "primary",
+            ),
+            InlineKeyboardButton(
+                "✕ SOLO FALLIDAS" if notification_filter == "FAILED" else "VER FALLIDAS",
+                callback_data="admin_notification_history:FAILED:1",
+                style="danger" if notification_filter == "FAILED" else "primary",
+            ),
+        ]
+    ]
     if not read_error:
         for notification_id, telegram_id, admin_id, status, mode, error, created_at in rows:
             keyboard_rows.append([
@@ -1889,12 +1925,24 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
             ])
     nav = []
     if page > 1:
-        nav.append(InlineKeyboardButton("‹ ANTERIOR", callback_data=f"admin_notification_history:{page - 1}", style="primary"))
+        nav.append(InlineKeyboardButton(
+            "‹ ANTERIOR",
+            callback_data=f"admin_notification_history:{notification_filter}:{page - 1}",
+            style="primary",
+        ))
     if page < page_count:
-        nav.append(InlineKeyboardButton("SIGUIENTE ›", callback_data=f"admin_notification_history:{page + 1}", style="primary"))
+        nav.append(InlineKeyboardButton(
+            "SIGUIENTE ›",
+            callback_data=f"admin_notification_history:{notification_filter}:{page + 1}",
+            style="primary",
+        ))
     if nav:
         keyboard_rows.append(nav)
-    keyboard_rows.append([InlineKeyboardButton("↻ ACTUALIZAR", callback_data=f"admin_notification_history:{page}", style="success")])
+    keyboard_rows.append([InlineKeyboardButton(
+        "↻ ACTUALIZAR",
+        callback_data=f"admin_notification_history:{notification_filter}:{page}",
+        style="success",
+    )])
     keyboard_rows.append([InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")])
     await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
 
