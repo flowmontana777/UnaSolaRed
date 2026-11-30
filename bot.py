@@ -64,6 +64,18 @@ def ensure_database_directory():
     os.makedirs(database_directory, exist_ok=True)
 
 
+def verify_database_integrity():
+    """Comprueba SQLite al arrancar sin modificar facturas, saldos ni registros."""
+    with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+        db.execute("PRAGMA busy_timeout=30000")
+        result = db.execute("PRAGMA quick_check").fetchone()
+    integrity = str(result[0] if result else "sin resultado").strip().lower()
+    if integrity != "ok":
+        logger.critical("SQLite integrity check failed for %s: %s", DATABASE_PATH, integrity)
+        raise RuntimeError("La base de datos SQLite no superó la comprobación de integridad.")
+    logger.info("SQLite integrity check passed for %s.", DATABASE_PATH)
+
+
 def customer_profile_button(telegram_id, display_name=None, username=None):
     """Abre el perfil público del cliente; usa el enlace interno si no tiene username."""
     label_name = str(display_name or "Telegram").strip()[:32]
@@ -8286,6 +8298,7 @@ def build_main_application():
 
 async def main():
     ensure_database_directory()
+    verify_database_integrity()
 
     if not TOKEN:
         raise RuntimeError("Falta configurar TELEGRAM_BOT_TOKEN en Railway.")
