@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from database_config import resolve_database_path
 from admin_routing import resolve_admin_route
 from customer_tracking import should_track_customer
+from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes
 
 import aiohttp
 from aiohttp import web
@@ -1298,6 +1299,7 @@ def save_customer(user):
         db.execute("""UPDATE unared_customers
                       SET first_seen=CASE WHEN first_seen IS NULL OR first_seen='' THEN CURRENT_TIMESTAMP ELSE first_seen END,
                           last_seen=CASE WHEN last_seen IS NULL OR last_seen='' THEN CURRENT_TIMESTAMP ELSE last_seen END""")
+        ensure_customer_indexes(db)
         cursor = db.execute(
             """INSERT OR IGNORE INTO unared_customers (telegram_id, username, full_name)
                VALUES (?, ?, ?)""",
@@ -1375,6 +1377,7 @@ def log_customer_interaction(user, button_key):
                 )
                 return
 
+            ensure_interaction_indexes(db)
             db.execute(
                 """INSERT INTO unared_interactions
                    (telegram_id, username, full_name, button_key, button_label, created_at)
