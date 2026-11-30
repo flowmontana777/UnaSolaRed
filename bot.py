@@ -2092,6 +2092,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     invoice_status_counts = {}
     recent_activity = []
     recent_deliveries = []
+    recent_notifications = []
 
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
@@ -2145,6 +2146,24 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                     recent_deliveries = db.execute(
                         "SELECT invoice_id, status, attempted_at, " + finished_col + ", " + error_col +
                         " FROM invoice_delivery_attempts WHERE telegram_id=? ORDER BY " + order_col + " DESC LIMIT 5",
+                        (telegram_id,),
+                    ).fetchall()
+
+            # Auditoría opcional de notificaciones administrativas, solo lectura.
+            notifications_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_customer_notifications'"
+            ).fetchone()
+            if notifications_exists:
+                notification_columns = {
+                    row[1] for row in db.execute("PRAGMA table_info(admin_customer_notifications)")
+                }
+                if {"telegram_id", "status", "delivery_mode", "created_at"}.issubset(notification_columns):
+                    error_col = "error" if "error" in notification_columns else "NULL"
+                    order_col = "notification_id" if "notification_id" in notification_columns else "rowid"
+                    recent_notifications = db.execute(
+                        "SELECT status, delivery_mode, created_at, " + error_col +
+                        " FROM admin_customer_notifications WHERE telegram_id=? ORDER BY " +
+                        order_col + " DESC LIMIT 5",
                         (telegram_id,),
                     ).fetchall()
 
@@ -2214,6 +2233,13 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         + (f" — Error: {str(error)[:120]}" if error else "")
         for invoice_id, state, attempted_at, finished_at, error in recent_deliveries
     ]
+    notification_labels = {"SENT": "ENVIADA", "FAILED": "FALLIDA"}
+    notification_lines = [
+        f"• {notification_labels.get(str(state or '').upper(), str(state or 'DESCONOCIDO').upper())} — "
+        f"{mode or 'Modalidad no registrada'} — {created_at or 'Fecha no disponible'}"
+        + (f" — Detalle: {str(error)[:100]}" if error else "")
+        for state, mode, created_at, error in recent_notifications
+    ]
     report = (
         "👤 FICHA INDIVIDUAL DEL CLIENTE\n"
         "━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -2230,6 +2256,8 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         + ("\n".join(status_lines) if status_lines else "• Sin facturas registradas") +
         "\n\n▸ HISTORIAL DE ENTREGAS (ÚLTIMOS 5 INTENTOS)\n"
         + ("\n".join(delivery_lines) if delivery_lines else "• Sin intentos de entrega registrados") +
+        "\n\n▸ NOTIFICACIONES ADMINISTRATIVAS (ÚLTIMAS 5)\n"
+        + ("\n".join(notification_lines) if notification_lines else "• Sin notificaciones registradas") +
         "\n\n▸ ACTIVIDAD RECIENTE\n"
         + ("\n".join(activity_lines) if activity_lines else "• Sin actividad registrada")
     )
