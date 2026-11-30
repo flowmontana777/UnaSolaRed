@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 
 import aiohttp
 from aiohttp import web
+from miniapp.server import register_miniapp_routes
 
 from telegram import (
     Update,
@@ -7801,13 +7802,14 @@ async def wolvpay_webhook(request):
 
 
 async def start_webhook_server(application):
-    if not WOLVPAY_API_KEY or not WOLVPAY_WEBHOOK_SECRET:
-        logger.warning("WolvPay credentials missing; webhook server was not started.")
-        return
-
+    # Un solo servidor aiohttp comparte el puerto entre Mini App y WolvPay.
     app = web.Application(client_max_size=1024 * 64)
     app["telegram_application"] = application
-    app.router.add_post("/webhooks/wolvpay", wolvpay_webhook)
+    register_miniapp_routes(app, TOKEN, DATABASE_PATH)
+    if WOLVPAY_API_KEY and WOLVPAY_WEBHOOK_SECRET:
+        app.router.add_post("/webhooks/wolvpay", wolvpay_webhook)
+    else:
+        logger.warning("WolvPay credentials missing; only Mini App routes will be available.")
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", "8080")))
