@@ -951,9 +951,7 @@ def ensure_invoice_delivery_schema(db):
 
 def reserve_invoice_delivery(db, invoice_id, telegram_id, delivered_by):
     """Reserva solo cuando el ID identifica una única factura pagada en todo el sistema."""
-    resolved, resolve_error = resolve_invoice_source(
-        db, invoice_id, required_status="PAID"
-    )
+    resolved, resolve_error = resolve_invoice_source(db, invoice_id)
     if not resolved:
         logger.warning(
             "Entrega bloqueada por identidad de factura no única: invoice_id=%s telegram_id=%s motivo=%s",
@@ -961,6 +959,12 @@ def reserve_invoice_delivery(db, invoice_id, telegram_id, delivered_by):
         )
         return False
     source_table, source_invoice = resolved
+    if str(source_invoice.get("status") or "").upper() != "PAID":
+        logger.warning(
+            "Entrega bloqueada porque la factura única no está pagada: invoice_id=%s",
+            str(invoice_id)[:120],
+        )
+        return False
     try:
         source_telegram_id = int(source_invoice.get("telegram_id"))
         requested_telegram_id = int(telegram_id)
@@ -4675,9 +4679,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
                 ensure_invoice_delivery_schema(db)
-                resolved, resolve_error = resolve_invoice_source(
-                    db, invoice_id, required_status="PAID"
-                )
+                resolved, resolve_error = resolve_invoice_source(db, invoice_id)
                 if not resolved:
                     db.rollback()
                     reason = "ID ambiguo entre servicios o clientes" if resolve_error == "AMBIGUOUS" else "factura no pagada o inexistente"
@@ -4686,6 +4688,12 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     )
                     return
                 source_table, source_invoice = resolved
+                if str(source_invoice.get("status") or "").upper() != "PAID":
+                    db.rollback()
+                    await query.message.reply_text(
+                        "⚠️ No se autorizó el reintento: la factura única ya no figura como pagada."
+                    )
+                    return
                 telegram_id = int(source_invoice["telegram_id"])
                 delivery_row = db.execute(
                     "SELECT telegram_id, status FROM invoice_delivery_status WHERE invoice_id=?",
