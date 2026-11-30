@@ -952,12 +952,24 @@ def ensure_invoice_delivery_schema(db):
 def reserve_invoice_delivery(db, invoice_id, telegram_id, delivered_by):
     """Reserva solo cuando el ID identifica una única factura pagada en todo el sistema."""
     resolved, resolve_error = resolve_invoice_source(
-        db, invoice_id, telegram_id=telegram_id, required_status="PAID"
+        db, invoice_id, required_status="PAID"
     )
     if not resolved:
         logger.warning(
             "Entrega bloqueada por identidad de factura no única: invoice_id=%s telegram_id=%s motivo=%s",
             str(invoice_id)[:120], telegram_id, resolve_error,
+        )
+        return False
+    source_table, source_invoice = resolved
+    try:
+        source_telegram_id = int(source_invoice.get("telegram_id"))
+        requested_telegram_id = int(telegram_id)
+    except (TypeError, ValueError):
+        return False
+    if source_telegram_id != requested_telegram_id:
+        logger.warning(
+            "Entrega bloqueada: el ID de factura pertenece a otro cliente. invoice_id=%s",
+            str(invoice_id)[:120],
         )
         return False
     ensure_invoice_delivery_schema(db)
