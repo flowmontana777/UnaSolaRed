@@ -5557,8 +5557,8 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
         top_text = "\n".join(
-            f"  • {label}: {count} clics" for label, count in top_buttons
-        ) or "  • Todavía no hay clics registrados."
+            f"  • {label}: {count} eventos" for label, count in top_buttons
+        ) or "  • Todavía no hay interacciones registradas."
         recent_text = "\n".join(
             f"  • {name or ('@' + username if username else 'Cliente')} → {label} ({when})"
             for name, username, tid, label, when in recent
@@ -5579,9 +5579,9 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"• Nuevos hoy: {today}\n"
             f"• Últimos 7 días: {week}\n"
             f"• Modo Digital: {music}\n\n"
-            "🖱️ INTERACCIÓN DE CLIENTES\n"
-            f"• Botones pulsados: {total_clicks}\n\n"
-            "🏆 BOTONES MÁS UTILIZADOS\n"
+            "🖱️ INTERACCIONES DE CLIENTES\n"
+            f"• Interacciones registradas: {total_clicks}\n\n"
+            "🏆 ACCIONES MÁS REGISTRADAS\n"
             f"{top_text}\n\n"
             "🕘 ACTIVIDAD RECIENTE\n"
             f"{recent_text}\n\n"
@@ -5667,9 +5667,9 @@ async def admin_stats_more(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "message_received": "💬 Envió un mensaje",
         }
         buttons_text = "\n".join(
-            f"• {friendly_labels.get(key, label or 'Interacción')}: {count} {'clic' if count == 1 else 'clics'}"
+            f"• {friendly_labels.get(key, label or 'Interacción')}: {count} {'evento' if count == 1 else 'eventos'}"
             for key, label, count in all_buttons
-        ) or "• Todavía no hay botones registrados."
+        ) or "• Todavía no hay acciones registradas."
         activity_lines = []
         for name, username, tid, key, label, when in all_activity:
             customer_name = name or (f"@{username}" if username else "Cliente")
@@ -5681,7 +5681,7 @@ async def admin_stats_more(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "💚 UNARED  |  DETALLE DE INTERACCIONES\n"
             "━━━━━━━━━━━━━━━━━━━━\n\n"
             f"👥 Clientes activos: {unique_clients}\n\n"
-            "📊 INTERACCIONES POR BOTÓN\n"
+            "📊 INTERACCIONES POR ACCIÓN\n"
             f"{buttons_text}\n\n"
             "🕘 ACTIVIDAD RECIENTE  ·  ÚLTIMOS 20\n"
             f"{activity_text}\n\n"
