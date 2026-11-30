@@ -1898,7 +1898,7 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"FILTRO: {filter_label} · REGISTROS: {total} · PÁGINA: {page}/{page_count}\n\n"
         + body
-        + "\n\n▸ Registro administrativo · solo lectura"
+        + "\n\n▸ Reintentos disponibles solo con confirmación manual"
     )
     keyboard_rows = [
         [
@@ -1918,11 +1918,19 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
         for notification_id, telegram_id, admin_id, status, mode, error, created_at in rows:
             keyboard_rows.append([
                 InlineKeyboardButton(
-                    f"👤 ABRIR CLIENTE · {telegram_id}",
+                    f"👤 CLIENTE · {telegram_id}",
                     callback_data=f"view_customer:{telegram_id}",
                     style="primary",
                 )
             ])
+            if str(status).upper() == "FAILED":
+                keyboard_rows.append([
+                    InlineKeyboardButton(
+                        f"↻ REINTENTAR AVISO · #{notification_id}",
+                        callback_data=f"notify_retry_confirm:{notification_id}",
+                        style="danger",
+                    )
+                ])
     nav = []
     if page > 1:
         nav.append(InlineKeyboardButton(
@@ -4240,6 +4248,64 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             disable_web_page_preview=True,
         )
         return
+    if query.data.startswith("notify_retry_confirm:"):
+        try:
+            notification_id = int(query.data.split(":", 1)[1])
+            with sqlite3.connect(DATABASE_PATH, timeout=15) as db:
+                db.execute("PRAGMA busy_timeout=15000")
+                row = db.execute(
+                    """SELECT telegram_id, status, created_at, error
+                       FROM admin_customer_notifications
+                       WHERE notification_id=?""",
+                    (notification_id,),
+                ).fetchone()
+            if not row:
+                await query.answer("Este registro ya no existe.", show_alert=True)
+                return
+            telegram_id, status, created_at, error = row
+            if str(status).upper() != "FAILED":
+                await query.answer(
+                    "Este aviso ya no figura como fallido. Actualiza el historial.",
+                    show_alert=True,
+                )
+                return
+            safe_error = " ".join(str(error or "Sin detalle").split())[:220]
+            confirm_text = (
+                "⚠️ UNARED // CONFIRMAR REENVÍO\\n"
+                "━━━━━━━━━━━━━━━━━━━━\\n"
+                f"Registro fallido: #{notification_id}\\n"
+                f"Cliente Telegram: {telegram_id}\\n"
+                f"Fecha del intento: {created_at or 'N/D'}\\n"
+                f"Error registrado: {safe_error}\\n\\n"
+                "¿Confirmas enviar una nueva notificación a este cliente?\\n\\n"
+                "IMPORTANTE: si el intento anterior terminó por un tiempo de espera, "
+                "Telegram pudo haberlo entregado aunque no recibimos confirmación. "
+                "Un reintento podría duplicar el aviso."
+            )
+            keyboard = InlineKeyboardMarkup([
+                [InlineKeyboardButton(
+                    "⚠️ SÍ, REENVIAR AHORA",
+                    callback_data=f"notify_customer:{int(telegram_id)}",
+                    style="danger",
+                )],
+                [InlineKeyboardButton(
+                    "✕ CANCELAR",
+                    callback_data="admin_notification_history:FAILED:1",
+                    style="primary",
+                )],
+            ])
+            await query.answer()
+            await query.message.reply_text(
+                admin_terminal_report(confirm_text),
+                reply_markup=keyboard,
+                disable_web_page_preview=True,
+            )
+        except (ValueError, IndexError):
+            await query.answer("Identificador de notificación no válido.", show_alert=True)
+        except sqlite3.Error:
+            logger.exception("No se pudo validar el reintento de notificación.")
+            await query.answer("No se pudo validar el registro. Revisa Railway.", show_alert=True)
+        return
     if query.data.startswith("notify_customer:"):
         telegram_id = None
         delivery_mode = ""
@@ -4349,7 +4415,7 @@ def build_admin_application():
     admin_app.add_handler(CommandHandler("buscarcliente", find_customer))
     admin_app.add_handler(CallbackQueryHandler(
         admin_bot_callbacks,
-        pattern=r"^(admin_|av:|ap:|delivery_review:|delivery_retry_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|customer_details:|view_customer:|contact_admin$)",
+        pattern=r"^(admin_|av:|ap:|delivery_review:|delivery_retry_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|notify_retry_confirm:|customer_details:|view_customer:|contact_admin$)",
     ))
     admin_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_admin_profile_reply))
     admin_app.add_error_handler(error_handler)
