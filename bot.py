@@ -1376,6 +1376,9 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
             InlineKeyboardButton(review_label, callback_data="admin_delivery_reviews", style="danger"),
             InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger"),
         ],
+        [
+            InlineKeyboardButton("⌁  SYSTEM HEALTH / DIAGNÓSTICO", callback_data="admin_system_health", style="primary"),
+        ],
     ])
 
 
@@ -1641,6 +1644,123 @@ def get_admin_delivery_alert_counts():
         logger.exception("No se pudieron calcular los avisos de entrega del panel.")
         return None, None
     return paid_without_delivery, review_count
+
+
+
+async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Diagnóstico administrativo de solo lectura: SQLite, Telegram y WolvPay."""
+    if not is_admin(update.effective_user):
+        return
+
+    checks = []
+    warnings = 0
+    errors = 0
+
+    def add_check(label, state, detail):
+        nonlocal warnings, errors
+        if state == "ERROR":
+            errors += 1
+        elif state == "WARN":
+            warnings += 1
+        checks.append(f"{'✓' if state == 'OK' else '⚠' if state == 'WARN' else '✕'} {label}: {detail}")
+
+    # SQLite se abre en modo read-only; quick_check y sqlite_master no escriben datos.
+    try:
+        database_file = os.path.abspath(DATABASE_PATH)
+        if not os.path.isfile(database_file):
+            add_check("SQLITE", "ERROR", "No se encontró el archivo configurado")
+        else:
+            with sqlite3.connect(f"file:{database_file}?mode=ro", uri=True, timeout=5) as db:
+                db.execute("PRAGMA busy_timeout=5000")
+                integrity_row = db.execute("PRAGMA quick_check").fetchone()
+                integrity = str(integrity_row[0] if integrity_row else "sin resultado").strip().lower()
+                if integrity == "ok":
+                    size_mb = os.path.getsize(database_file) / (1024 * 1024)
+                    add_check("SQLITE", "OK", f"Integridad correcta · {size_mb:.2f} MB")
+                else:
+                    add_check("SQLITE", "ERROR", f"quick_check: {integrity[:120]}")
+
+                tables = {
+                    row[0] for row in db.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                core_tables = ("unared_customers", "unared_interactions")
+                missing_core = [name for name in core_tables if name not in tables]
+                if missing_core:
+                    add_check("CLIENTES / ACTIVIDAD", "WARN", "Faltan tablas: " + ", ".join(missing_core))
+                else:
+                    add_check("CLIENTES / ACTIVIDAD", "OK", "Tablas principales disponibles")
+
+                invoice_tables = (
+                    "bill_invoices", "dayler_invoices", "pyp_invoices", "demo_bot_invoices",
+                    "pages_invoices", "icloud_invoices", "loans_invoices",
+                    "edit_upload_invoices", "ssn_assistance_invoices", "wallet_topup_invoices",
+                    "bank_statement_invoices",
+                )
+                invoice_tables_found = sum(1 for name in invoice_tables if name in tables)
+                if invoice_tables_found:
+                    add_check("FACTURACIÓN LOCAL", "OK", f"{invoice_tables_found}/{len(invoice_tables)} tablas de facturas disponibles")
+                else:
+                    add_check("FACTURACIÓN LOCAL", "WARN", "No se encontraron tablas de facturas conocidas")
+
+                delivery_tables = ("invoice_delivery_status", "invoice_delivery_attempts")
+                delivery_found = sum(1 for name in delivery_tables if name in tables)
+                if delivery_found == len(delivery_tables):
+                    add_check("CONTROL DE ENTREGAS", "OK", "Registro y auditoría disponibles")
+                elif delivery_found:
+                    add_check("CONTROL DE ENTREGAS", "WARN", f"{delivery_found}/2 tablas disponibles")
+                else:
+                    add_check("CONTROL DE ENTREGAS", "WARN", "Aún no existen las tablas de entregas")
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        logger.exception("Falló el diagnóstico de SQLite.")
+        add_check("SQLITE", "ERROR", f"No se pudo completar la revisión ({type(exc).__name__})")
+
+    try:
+        bot_identity = await context.bot.get_me()
+        add_check("TELEGRAM API", "OK", f"Conexión autenticada · @{bot_identity.username or 'bot'}")
+    except Exception as exc:
+        logger.exception("Falló la comprobación de conexión con Telegram.")
+        add_check("TELEGRAM API", "ERROR", f"Sin respuesta válida ({type(exc).__name__})")
+
+    if not WOLVPAY_API_KEY:
+        add_check("WOLVPAY API", "WARN", "Falta WOLVPAY_API_KEY en el entorno")
+    else:
+        try:
+            timeout = aiohttp.ClientTimeout(total=8, connect=4)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(
+                    f"{WOLVPAY_API_URL}/invoices",
+                    params={"page": 1, "limit": 1},
+                    headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}"},
+                ) as response:
+                    payload = await response.json(content_type=None)
+                    if response.status == 200 and isinstance(payload, dict) and payload.get("success") is True:
+                        add_check("WOLVPAY API", "OK", "Autenticación y endpoint de facturas responden")
+                    else:
+                        add_check("WOLVPAY API", "ERROR", f"Respuesta no válida · HTTP {response.status}")
+        except Exception as exc:
+            logger.exception("Falló la comprobación de conexión con WolvPay.")
+            add_check("WOLVPAY API", "ERROR", f"Sin respuesta válida ({type(exc).__name__})")
+
+    overall = "ALL SYSTEMS NOMINAL" if errors == 0 and warnings == 0 else (
+        "ATTENTION REQUIRED" if errors else "PARTIAL / CHECK WARNINGS"
+    )
+    report = (
+        "⌁ SYSTEM HEALTH // DIAGNÓSTICO\\n\\n"
+        f"▸ ESTADO: {overall}\\n"
+        f"▸ ERRORES: {errors}  ·  AVISOS: {warnings}\\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━\\n"
+        + "\\n".join(checks)
+        + "\\n\\n▸ MODO: SOLO LECTURA"
+        + "\\n▸ ÚLTIMA REVISIÓN: "
+        + datetime.now(ZoneInfo("America/Santo_Domingo")).strftime("%Y-%m-%d %H:%M:%S")
+    )
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("↻ EJECUTAR DIAGNÓSTICO", callback_data="admin_system_health", style="success")],
+        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+    ])
+    await present_admin_text_report(update, report, keyboard)
 
 
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2681,7 +2801,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
-        "admin_home", "admin_stats", "admin_stats_more",
+        "admin_home", "admin_stats", "admin_stats_more", "admin_system_health",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:")):
@@ -2691,6 +2811,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         try:
             admin_routes = {
                 "admin_home": admin_panel,
+                "admin_system_health": admin_system_health,
                 "admin_stats": admin_stats,
                 "admin_stats_more": admin_stats_more,
                 "admin_customers": admin_customers,
