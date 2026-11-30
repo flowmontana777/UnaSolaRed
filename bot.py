@@ -2049,6 +2049,7 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
         "DELIVERY_REVIEW": "ENTREGA EN REVISIÓN",
         "DELIVERY_RETRY_READY": "REINTENTO DISPONIBLE",
         "DELIVERY_UNKNOWN": "ESTADO DE ENTREGA DESCONOCIDO",
+        "DELIVERY_PENDING": "ENTREGA PENDIENTE",
         "SENT_RECORD": "ENTREGA REGISTRADA",
     }
     if filter_key not in filters:
@@ -2171,7 +2172,7 @@ async def export_admin_invoice_reconciliation(update: Update, context: ContextTy
         return
     filters = {"ALL": None, "AMBIGUOUS": {"AMBIGUOUS_ID", "AMBIGUOUS_DELIVERY"},
                "MISMATCH": {"CUSTOMER_MISMATCH"}, "UNMATCHED": {"UNMATCHED_DELIVERY_RECORD"},
-               "MISSING": {"NO_DELIVERY_RECORD"}}
+               "MISSING": {"NO_DELIVERY_RECORD", "DELIVERY_FAILED", "DELIVERY_REVIEW", "DELIVERY_RETRY_READY", "DELIVERY_UNKNOWN", "DELIVERY_PENDING"}}
     if filter_key not in filters:
         filter_key = "ALL"
     try:
