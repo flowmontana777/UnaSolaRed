@@ -54,6 +54,35 @@ class InvoiceReconciliationLayoutTests(unittest.TestCase):
         self.assertNotIn("DELETE FROM ", source)
 
 
+    def test_missing_delivery_csv_matches_screen_filter_states(self):
+        handler = next(
+            node for node in TREE.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "export_admin_invoice_reconciliation"
+        )
+        source = ast.get_source_segment(SOURCE, handler)
+        for status in (
+            "NO_DELIVERY_RECORD",
+            "DELIVERY_FAILED",
+            "DELIVERY_REVIEW",
+            "DELIVERY_RETRY_READY",
+            "DELIVERY_UNKNOWN",
+            "DELIVERY_PENDING",
+        ):
+            with self.subTest(status=status):
+                self.assertIn(status, source)
+
+    def test_delivery_pending_has_a_friendly_label(self):
+        handler = next(
+            node for node in TREE.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "admin_invoice_reconciliation"
+        )
+        source = ast.get_source_segment(SOURCE, handler)
+        self.assertIn('"DELIVERY_PENDING": "ENTREGA PENDIENTE"', source)
+
+
+
 if __name__ == "__main__":
     unittest.main()
 
