@@ -2238,6 +2238,9 @@ async def admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
         buttons.append([
+            InlineKeyboardButton("⇩  EXPORTAR ACTIVIDAD (CSV)", callback_data="admin_export_activity", style="primary")
+        ])
+        buttons.append([
             InlineKeyboardButton("↻  ACTUALIZAR ACTIVIDAD", callback_data="admin_activity", style="success")
         ])
         buttons.append([
@@ -2271,6 +2274,78 @@ async def admin_bot_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await admin_panel(update, context)
 
 
+
+
+async def export_admin_activity(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Exporta hasta 5.000 interacciones recientes; consulta SQLite sin modificar datos."""
+    if not is_admin(update.effective_user):
+        return
+
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+            db.execute("PRAGMA busy_timeout=30000")
+            table_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_interactions'"
+            ).fetchone()
+            if not table_exists:
+                await context.bot.send_message(
+                    chat_id=update.effective_chat.id,
+                    text="ℹ️ Todavía no existe un registro de interacciones para exportar.",
+                )
+                return
+
+            columns = {row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")}
+            if "telegram_id" not in columns:
+                raise RuntimeError("La tabla unared_interactions no contiene telegram_id.")
+
+            username_col = "username" if "username" in columns else "''"
+            name_col = "full_name" if "full_name" in columns else "''"
+            key_col = "button_key" if "button_key" in columns else "''"
+            label_col = "button_label" if "button_label" in columns else "''"
+            date_col = "created_at" if "created_at" in columns else "''"
+            rows = db.execute(
+                f"""SELECT telegram_id, {name_col}, {username_col}, {key_col}, {label_col}, {date_col}
+                    FROM unared_interactions
+                    WHERE telegram_id != ?
+                    ORDER BY rowid DESC LIMIT 5000""",
+                (int(BOT_OWNER_ID),),
+            ).fetchall()
+
+        if not rows:
+            await context.bot.send_message(
+                chat_id=update.effective_chat.id,
+                text="ℹ️ No hay movimientos de clientes para exportar.",
+            )
+            return
+
+        output = StringIO()
+        writer = csv.writer(output)
+        writer.writerow([
+            "Telegram ID", "Nombre", "Username", "Clave de acción",
+            "Acción", "Fecha y hora",
+        ])
+        writer.writerows(rows)
+        payload = BytesIO(("\ufeff" + output.getvalue()).encode("utf-8"))
+        payload.name = "unared_actividad_" + datetime.now(
+            ZoneInfo("America/Santo_Domingo")
+        ).strftime("%Y%m%d_%H%M") + ".csv"
+        await context.bot.send_document(
+            chat_id=update.effective_chat.id,
+            document=payload,
+            filename=payload.name,
+            caption=(
+                "▤ UNARED // EXPORTACIÓN DE ACTIVIDAD\n"
+                f"Registros incluidos: {len(rows)}"
+                + ("\nLímite aplicado: 5.000 movimientos recientes." if len(rows) == 5000 else "")
+            ),
+        )
+    except Exception:
+        logger.exception("No se pudo exportar la actividad administrativa.")
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text="⚠️ No se pudo exportar la actividad. El error quedó registrado para revisión.",
+        )
+
 async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if not is_admin(update.effective_user):
@@ -2280,7 +2355,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
     if query.data in {
         "admin_home", "admin_stats", "admin_stats_more",
         "admin_customers", "admin_billing", "admin_activity",
-        "admin_search_help", "admin_search_prompt", "admin_search_cancel",
+        "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:")):
         await query.answer()
         if query.data != "admin_search_prompt":
@@ -2294,7 +2369,9 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_billing": admin_billing,
                 "admin_activity": admin_activity,
             }
-            if str(query.data).startswith("admin_export_customers:"):
+            if query.data == "admin_export_activity":
+                await export_admin_activity(update, context)
+            elif str(query.data).startswith("admin_export_customers:"):
                 customer_filter = str(query.data).split(":", 1)[1]
                 await export_admin_customers(update, context, customer_filter)
             elif query.data == "admin_search_prompt":
