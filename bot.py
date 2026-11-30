@@ -3752,7 +3752,6 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
         buttons.append([InlineKeyboardButton(
             "⌕ BUSCAR CLIENTE",
             callback_data="admin_search_prompt",
-            style="success",
         )])
         # Filtros separados: más espacio horizontal para leer cada etiqueta completa.
         buttons.append([InlineKeyboardButton(
