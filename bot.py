@@ -3873,11 +3873,20 @@ async def present_admin_text_report(update: Update, report: str, keyboard):
                     reply_markup=keyboard,
                 )
             else:
+                # Publicar primero el reporte completo y retirar después la portada anterior
+                # para que no queden dos teclados activos durante la navegación.
                 await message.reply_text(
                     report,
                     reply_markup=keyboard,
                     disable_web_page_preview=True,
                 )
+                try:
+                    await message.delete()
+                except Exception as delete_error:
+                    logger.warning(
+                        "No se pudo retirar la portada anterior del reporte largo: %s",
+                        delete_error,
+                    )
             return
 
         await message.edit_text(
