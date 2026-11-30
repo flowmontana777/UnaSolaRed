@@ -1912,6 +1912,36 @@ async def admin_alert_priority(update: Update, context: ContextTypes.DEFAULT_TYP
             "admin_paid_undelivered", "◉ ABRIR PAGADAS SIN ENTREGA",
         ))
 
+    # P1: notificaciones que quedaron reservadas en SENDING por más de 5 minutos.
+    # Se muestran para inspección; esta cola no libera reservas ni reenvía mensajes.
+    stuck_sending_count = None
+    try:
+        with sqlite3.connect(f"file:{os.path.abspath(DATABASE_PATH)}?mode=ro", uri=True, timeout=5) as db:
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_customer_notifications'"
+            ).fetchone()
+            if exists:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(admin_customer_notifications)")}
+                if not {"status", "created_at"}.issubset(columns):
+                    raise sqlite3.OperationalError("Faltan columnas para detectar avisos atascados.")
+                stuck_sending_count = int(db.execute(
+                    "SELECT COUNT(*) FROM admin_customer_notifications "
+                    "WHERE UPPER(TRIM(status))='SENDING' "
+                    "AND datetime(created_at) < datetime('now','-5 minutes')"
+                ).fetchone()[0] or 0)
+            else:
+                stuck_sending_count = 0
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("No se pudieron consultar las notificaciones atascadas.")
+        diagnostics.append("• NOTIFICACIONES EN CURSO: no se pudo consultar")
+
+    if stuck_sending_count:
+        alerts.append((
+            1, stuck_sending_count, "P1 · CRÍTICA",
+            f"{stuck_sending_count} notificación(es) siguen en SENDING por más de 5 minutos",
+            "admin_notification_history", "⏳ REVISAR AVISOS EN CURSO",
+        ))
+
     # P2: fallos de notificación a clientes.
     failed_count = None
     try:
@@ -1991,6 +2021,7 @@ async def admin_alert_priority(update: Update, context: ContextTypes.DEFAULT_TYP
         "╔ UNARED // PRIORITY QUEUE ═══════╗\n"
         "▸ ACCESS: ROOT · MODE: READ ONLY\n"
         "▸ SORT: SEVERITY → CASE COUNT\n"
+        "▸ WATCHDOG: SENDING > 5 MIN = STUCK CANDIDATE\n"
         "╚════════════════════════════════╝\n\n"
         "▸ CASOS QUE REQUIEREN ATENCIÓN\n"
         + body
