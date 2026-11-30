@@ -751,7 +751,7 @@ def bot_catalog_menu():
         [InlineKeyboardButton("🤖 BOT BIN", callback_data="botproduct_check")],
         [InlineKeyboardButton("🤖 BOT LICENCIA", callback_data="botproduct_template")],
         [InlineKeyboardButton("🤖 BOT CHECK", callback_data="botproduct_coming1")],
-        [InlineKeyboardButton("🤖 BOT EXTRATO BANCARIO", callback_data="botproduct_statement")],
+        [InlineKeyboardButton("🤖 BOT EXTRATO", callback_data="botproduct_statement")],
         back_button("menu_tools"),
     ])
 
@@ -768,7 +768,7 @@ def bills_menu():
                 callback_data="bill_pay",
             )
         ],
-        [InlineKeyboardButton("ℹ️ Necesito saber más de la vuelta", url="https://t.me/flowmontana777")],
+        [InlineKeyboardButton("ℹ️ MÁS INFORMACIÓN", url="https://t.me/flowmontana777")],
         back_button(),
     ]
 
@@ -801,19 +801,19 @@ def payment_types_menu():
 def tools_menu():
     keyboard = [
         # Servicios principales en filas completas.
-        [InlineKeyboardButton("📞𝐀𝐥𝐪𝐮𝐢𝐥𝐚𝐫 𝐋𝐢𝐧𝐞𝐚 𝐃𝐚𝐲𝐥𝐞𝐫", callback_data="tool_dayler", style="success")],
-        [InlineKeyboardButton("🗂️ 𝐏𝐚𝐠𝐢𝐧𝐚 𝐛𝐮𝐲 𝐂𝐂", callback_data="tool_pages", style="primary")],
-        [InlineKeyboardButton("🤖 𝐂𝐨𝐦𝐩𝐫𝐚𝐫 𝐁𝐎𝐓", callback_data="tool_bots", style="success")],
+        [InlineKeyboardButton("📞 LÍNEA DAYLER", callback_data="tool_dayler", style="success")],
+        [InlineKeyboardButton("🗂️ PÁGINAS WEB CC", callback_data="tool_pages", style="primary")],
+        [InlineKeyboardButton("🤖 COMPRAR BOT", callback_data="tool_bots", style="success")],
         [
             InlineKeyboardButton("👤 Perfiles", callback_data="tool_profiles"),
             InlineKeyboardButton("📄 Papeles", callback_data="edit_buy_paper"),
         ],
         [
             InlineKeyboardButton("🧭 Ruta & Cuenta", callback_data="tool_route_account"),
-            InlineKeyboardButton("𝑷𝒓𝒐𝒙𝒊𝒎𝒂𝒎𝒆𝒏𝒕𝒆", callback_data="bot_coming_soon_1"),
+            InlineKeyboardButton("⏳ PRÓXIMAMENTE", callback_data="bot_coming_soon_1"),
         ],
         [InlineKeyboardButton("💵 Método PyP", callback_data="tool_pyp")],
-        [InlineKeyboardButton("📝 Editar y subir papel", callback_data="tool_edit_upload")],
+        [InlineKeyboardButton("📝 EDITAR / SUBIR", callback_data="tool_edit_upload")],
         more_button("tools"),
         back_button(),
     ]
@@ -850,7 +850,7 @@ def route_account_menu():
             InlineKeyboardButton("🏦 Regions Bank", callback_data="route_bank_regions"),
             InlineKeyboardButton("🏦 DCU", callback_data="route_bank_dcu"),
         ],
-        [InlineKeyboardButton("🔎 Directorio de routing numbers", url="https://t.me/flowmontana777")],
+        [InlineKeyboardButton("🔎 ROUTING NUMBERS", url="https://t.me/flowmontana777")],
         back_button("menu_tools"),
     ]
     return InlineKeyboardMarkup(keyboard)
