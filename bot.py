@@ -1330,7 +1330,6 @@ def log_customer_interaction(user, button_key):
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
-            db.execute("PRAGMA busy_timeout=30000")
             db.execute(
                 """INSERT INTO unared_interactions
                    (telegram_id, username, full_name, button_key, button_label, created_at)
