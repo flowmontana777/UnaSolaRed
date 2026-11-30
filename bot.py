@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from database_config import resolve_database_path, database_storage_status
 from admin_routing import resolve_admin_route
 from customer_tracking import should_track_customer
-from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes, backfill_customer_timestamps
+from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes, backfill_customer_timestamps, ensure_interaction_schema
 from customer_tracking import get_customer_registration_counts
 
 import aiohttp
@@ -1345,38 +1345,7 @@ def log_customer_interaction(user, button_key):
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
-            db.execute("""CREATE TABLE IF NOT EXISTS unared_interactions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                telegram_id INTEGER NOT NULL,
-                username TEXT NOT NULL DEFAULT '',
-                full_name TEXT NOT NULL DEFAULT '',
-                button_key TEXT NOT NULL DEFAULT '',
-                button_label TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )""")
-
-            columns = {
-                column[1] for column in db.execute("PRAGMA table_info(unared_interactions)")
-            }
-            for column, definition in (
-                ("username", "TEXT NOT NULL DEFAULT ''"),
-                ("full_name", "TEXT NOT NULL DEFAULT ''"),
-                ("button_key", "TEXT NOT NULL DEFAULT ''"),
-                ("button_label", "TEXT NOT NULL DEFAULT ''"),
-                ("created_at", "TEXT NOT NULL DEFAULT ''"),
-            ):
-                if column not in columns:
-                    db.execute(
-                        f"ALTER TABLE unared_interactions ADD COLUMN {column} {definition}"
-                    )
-
-            if "telegram_id" not in columns:
-                logger.error(
-                    "No se registró la interacción: unared_interactions no tiene telegram_id."
-                )
-                return
-
-            ensure_interaction_indexes(db)
+            db.execute("PRAGMA busy_timeout=30000")
             db.execute(
                 """INSERT INTO unared_interactions
                    (telegram_id, username, full_name, button_key, button_label, created_at)
@@ -11233,6 +11202,17 @@ async def main():
     ensure_database_directory()
     verify_database_integrity()
     configure_database_storage()
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+            db.execute("PRAGMA busy_timeout=30000")
+            if not ensure_interaction_schema(db):
+                logger.error(
+                    "La tabla unared_interactions no tiene telegram_id; "
+                    "el registro de actividad quedará deshabilitado hasta corregir el esquema."
+                )
+    except sqlite3.Error:
+        logger.exception("No se pudo preparar el esquema de actividad al iniciar.")
+        raise
 
     if not TOKEN:
         raise RuntimeError("Falta configurar TELEGRAM_BOT_TOKEN en Railway.")
