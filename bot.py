@@ -3433,10 +3433,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 InlineKeyboardButton("🔄 Movimientos", callback_data="profile_movements"),
             ],
             [InlineKeyboardButton("📋 Mis solicitudes", callback_data="ssn_status")],
-            [
-                InlineKeyboardButton("👤 Comprar perfiles", callback_data="tool_profiles"),
-                InlineKeyboardButton("📞 Alquilar línea Dayler", callback_data="tool_dayler", style="success"),
-            ],
+            [InlineKeyboardButton("👤 Comprar perfiles", callback_data="tool_profiles")],
+            [InlineKeyboardButton("📞 Alquilar línea Dayler", callback_data="tool_dayler", style="success")],
             [InlineKeyboardButton("🗂️ Páginas web", callback_data="tool_pages", style="primary")],
             [
                 InlineKeyboardButton("🪪 SSN", callback_data="profile_ssn_info"),
