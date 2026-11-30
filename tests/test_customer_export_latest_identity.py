@@ -57,6 +57,14 @@ class CustomerExportLatestIdentityTests(unittest.TestCase):
             rows = fetch_latest(db, 999)
         self.assertEqual(rows, [(123, "new_user", "Nombre actual", "")])
 
+    def test_customer_export_uses_the_shared_latest_identity_query(self):
+        source = BOT_PATH.read_text(encoding="utf-8")
+        start = source.index("async def export_admin_customers(")
+        end = source.index("\\n\\nasync def admin_customers(", start)
+        export_handler = source[start:end]
+        self.assertIn("fetch_latest_customer_interaction_rows(", export_handler)
+        self.assertNotIn("MAX(created_at)", export_handler)
+
     def test_missing_or_incompatible_interaction_table_returns_empty(self):
         with sqlite3.connect(":memory:") as db:
             self.assertEqual(fetch_latest(db, 999), [])
