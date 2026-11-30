@@ -146,7 +146,7 @@ async def notify_new_customer(application, user):
 
 async def notify_invoice_pending(
     application, telegram_id, invoice_id, amount, service, table_name,
-    send_customer=False, send_admin=True, reminder_number=None, invoice_url=None
+    send_customer=True, send_admin=True, reminder_number=None, invoice_url=None
 ):
     """Send the pending invoice notification to the customer and the admin."""
     image_url = "https://i.ibb.co/99pb657f/6-D87-B76-C-02-AD-4-AEA-97-EB-DB3409-D6-F803.png"
@@ -829,6 +829,50 @@ async def ask_for_details(query, context, service):
 # PANEL PRIVADO UNARED
 # =====================================
 INVOICE_TABLES = ("bill_invoices", "dayler_invoices", "pyp_invoices", "demo_bot_invoices", "pages_invoices", "icloud_invoices", "loans_invoices", "edit_upload_invoices", "ssn_assistance_invoices", "wallet_topup_invoices", "bank_statement_invoices")
+
+
+def wolvpay_delivery_keyboard(invoice_id, table_name):
+    """Build the correct next-step form after a payment has been confirmed."""
+    if table_name == "wallet_topup_invoices":
+        return None
+    if table_name == "ssn_assistance_invoices":
+        return InlineKeyboardMarkup([
+            [InlineKeyboardButton("⌛️ Marcar en proceso", callback_data=f"ssn_process:{invoice_id}")],
+            [InlineKeyboardButton("✅ Completar solicitud", callback_data=f"ssn_complete:{invoice_id}")],
+        ])
+
+    if table_name == "demo_bot_invoices":
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            row = db.execute(
+                "SELECT product FROM demo_bot_invoices WHERE invoice_id=?",
+                (invoice_id,),
+            ).fetchone()
+        product = str(row[0] or "").lower() if row else ""
+        choices = {
+            "otp": [
+                [InlineKeyboardButton("1️⃣ ENTREGA 1 — GHOST OTP", callback_data=f"deliver_choice:otp:{invoice_id}:1")],
+                [InlineKeyboardButton("2️⃣ ENTREGA 2 — WORLD CALL", callback_data=f"deliver_choice:otp:{invoice_id}:2")],
+            ],
+            "ssn": [
+                [InlineKeyboardButton("1️⃣ ENTREGA 1 — Forest🌲", callback_data=f"deliver_choice:ssn:{invoice_id}:1")],
+                [InlineKeyboardButton("2️⃣ ENTREGA 2 — Astra", callback_data=f"deliver_choice:ssn:{invoice_id}:2")],
+            ],
+            "check": [
+                [InlineKeyboardButton("1️⃣ OPCIÓN 1", callback_data=f"deliver_choice:check:{invoice_id}:1")],
+                [InlineKeyboardButton("2️⃣ OPCIÓN 2", callback_data=f"deliver_choice:check:{invoice_id}:2")],
+            ],
+            "template": [
+                [InlineKeyboardButton("1️⃣ OPCIÓN 1", callback_data=f"deliver_choice:license:{invoice_id}:1")],
+                [InlineKeyboardButton("2️⃣ OPCIÓN 2", callback_data=f"deliver_choice:license:{invoice_id}:2")],
+            ],
+        }
+        if product in choices:
+            return InlineKeyboardMarkup(choices[product])
+
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("📦 Abrir formulario de entrega", callback_data=f"delivered:{invoice_id}")
+    ]])
+
 
 def ensure_wallet_tables(db):
     db.execute("""CREATE TABLE IF NOT EXISTS unared_wallets (
@@ -1740,8 +1784,16 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ Orientación SSN entregada: {label}.")
         except Exception:
+            try:
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    db.execute(
+                        "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
+                        (invoice_id, int(update.effective_user.id)),
+                    )
+            except sqlite3.Error:
+                logger.exception("No se pudo liberar el estado de entrega SSN %s tras un fallo.", invoice_id)
             logger.exception("No se pudo completar la orientación SSN para %s.", invoice_id)
-            await query.message.reply_text("⚠️ No se pudo completar la orientación SSN. Revisa el registro de Railway.")
+            await query.message.reply_text("⚠️ No se pudo completar la orientación SSN. Puedes intentarlo nuevamente.")
         return
 
     if query.data.startswith("deliver_choice:license:"):
@@ -1853,8 +1905,16 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ BOT {product.upper()} entregado correctamente mediante {label}.")
         except Exception:
+            try:
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    db.execute(
+                        "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
+                        (invoice_id, int(update.effective_user.id)),
+                    )
+            except sqlite3.Error:
+                logger.exception("No se pudo liberar el estado de entrega BOT %s tras un fallo.", invoice_id)
             logger.exception("No se pudo completar la entrega BOT %s para %s.", product.upper(), invoice_id)
-            await query.message.reply_text("⚠️ No se pudo completar la entrega. Revisa el registro de Railway.")
+            await query.message.reply_text("⚠️ No se pudo completar la entrega. Puedes intentarlo nuevamente.")
         return
 
     if query.data.startswith("delivered:"):
@@ -1954,9 +2014,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 return
 
             main_bot = context.application.bot_data.get("main_bot")
-            if main_bot:
-                try:
-                    if is_Forest_demo:
+            if not main_bot:
+                raise RuntimeError("El bot principal no está disponible para entregar el pedido.")
+            try:
+                if is_Forest_demo:
                         await main_bot.send_message(
                             chat_id=telegram_id,
                             text=(
@@ -1981,8 +2042,16 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                                 "🤝 Gracias por elegir UnaRed. ¡Estamos para servirte!"
                             ),
                         )
-                except Exception:
-                    logger.exception("La factura %s se marcó entregada, pero no se pudo avisar al cliente.", invoice_id)
+            except Exception:
+                try:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
+                            (invoice_id, int(update.effective_user.id)),
+                        )
+                except sqlite3.Error:
+                    logger.exception("No se pudo liberar el estado de entrega %s tras un fallo.", invoice_id)
+                raise
 
             current_markup = query.message.reply_markup
             if current_markup:
@@ -1999,7 +2068,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             )
         except Exception:
             logger.exception("No se pudo marcar como entregada la factura %s.", invoice_id)
-            await query.message.reply_text("⚠️ No se pudo marcar la factura como entregada. Revisa el registro de Railway.")
+            await query.message.reply_text("⚠️ No se pudo marcar la factura como entregada. Puedes reintentar cuando se resuelva el problema.")
         return
 
     if query.data.startswith("av:") or query.data.startswith("ap:"):
@@ -2162,12 +2231,14 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 + "\n📩 Notificación enviada al cliente.\n📦 Ya puedes marcarla como entregada cuando corresponda."
             )
             try:
+                delivery_keyboard = wolvpay_delivery_keyboard(invoice_id, table_name)
+                delivery_rows = list(delivery_keyboard.inline_keyboard) if delivery_keyboard else []
+                delivery_rows.extend([
+                    [InlineKeyboardButton("👤 Abrir perfil del cliente", url=f"tg://user?id={int(telegram_id)}")],
+                    [InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}")],
+                ])
                 await query.message.edit_reply_markup(
-                    reply_markup=InlineKeyboardMarkup([
-                        [InlineKeyboardButton("📦 Entregado", callback_data=f"delivered:{invoice_id}")],
-                        [InlineKeyboardButton("👤 Abrir perfil del cliente", url=f"tg://user?id={int(telegram_id)}")],
-                        [InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}")],
-                    ])
+                    reply_markup=InlineKeyboardMarkup(delivery_rows) if delivery_rows else None
                 )
             except Exception:
                 logger.exception("No se pudo actualizar el teclado de la factura %s tras confirmar el pago.", invoice_id)
@@ -2967,7 +3038,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "INSERT INTO bank_statement_invoices (invoice_id, telegram_id, amount, category, username, status) VALUES (?, ?, ?, ?, ?, 'PENDING')",
                     (invoice_id, user.id, "45.00", "BOT EXTRATO BANCARIO", user.username or ""),
                 )
-            await notify_invoice_pending(context.application, user.id, invoice_id, "45", "BOT EXTRATO BANCARIO", "bank_statement_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
+            await notify_invoice_pending(context.application, user.id, invoice_id, "45", "BOT EXTRATO BANCARIO", "bank_statement_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
             asyncio.create_task(schedule_payment_reminder(context.application, "bank_statement_invoices", invoice_id, user.id, "45", "BOT EXTRATO BANCARIO", invoice_url))
             await query.message.reply_text(
                 f"💚 UNARED | FACTURA\nProducto: BOT EXTRATO BANCARIO\nImporte: US$45\nFactura: {invoice_id}\n\nEl servicio se procesa tras verificar el pago y revisar la autorización.",
@@ -3123,12 +3194,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         f"🧾 Factura: {invoice_id}\n"
                         "✅ Estado: PAID, confirmado consultando WolvPay."
                     ),
-                    reply_markup=(
-                        InlineKeyboardMarkup([
-                            [InlineKeyboardButton("⌛️ Marcar en proceso", callback_data=f"ssn_process:{invoice_id}")],
-                            [InlineKeyboardButton("✅ Completar solicitud", callback_data=f"ssn_complete:{invoice_id}")],
-                        ]) if table_name == "ssn_assistance_invoices" else None
-                    ),
+                    reply_markup=wolvpay_delivery_keyboard(invoice_id, table_name),
                 )
             await query.message.reply_text(
                 "✅ WolvPay confirma el pago. Tu factura quedó marcada como PAGADA y el equipo de UnaRed fue notificado."
@@ -3823,7 +3889,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                        VALUES (?, ?, ?, ?, ?, 'PENDING')""",
                     (invoice_id, user.id, amount, category, username),
                 )
-            await notify_invoice_pending(context.application, user.id, invoice_id, amount, category, "bill_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
+            await notify_invoice_pending(context.application, user.id, invoice_id, amount, category, "bill_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
             asyncio.create_task(schedule_payment_reminder(
                 context.application, "bill_invoices", invoice_id, user.id, amount, category, invoice_url
             ))
@@ -4087,7 +4153,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
             await notify_invoice_pending(
                 context.application, user.id, invoice_id, "100", "Método PyP",
-                "pyp_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url
+                "pyp_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url
             )
             asyncio.create_task(schedule_payment_reminder(
                 context.application, "pyp_invoices", invoice_id, user.id,
@@ -4226,7 +4292,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                        VALUES (?, ?, ?, ?, 'PENDING')""",
                     (invoice_id, update.effective_user.id, "150.00", username),
                 )
-            await notify_invoice_pending(context.application, update.effective_user.id, invoice_id, "150", "Dayler", "dayler_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
+            await notify_invoice_pending(context.application, update.effective_user.id, invoice_id, "150", "Dayler", "dayler_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
             asyncio.create_task(schedule_payment_reminder(context.application, "dayler_invoices", invoice_id, update.effective_user.id, "150", "Dayler", invoice_url))
             await query.message.reply_text(
                 f"💚 UNARED | FACTURA DAYLER\n\n"
@@ -4523,7 +4589,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "INSERT INTO demo_bot_invoices VALUES (?, ?, ?, ?, ?, 'PENDING')",
                     (invoice_id, user.id, "35.00", product, user.username or ""),
                 )
-            await notify_invoice_pending(context.application, user.id, invoice_id, "35", labels[product], "demo_bot_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
+            await notify_invoice_pending(context.application, user.id, invoice_id, "35", labels[product], "demo_bot_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
             asyncio.create_task(schedule_payment_reminder(context.application, "demo_bot_invoices", invoice_id, user.id, "35", labels[product], invoice_url))
             await query.message.reply_text(
                 f"💚 UNARED | FACTURA\nProducto: {labels[product]}\nImporte: US$35\nFactura: {invoice_id}\n"
@@ -4763,7 +4829,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "INSERT INTO pages_invoices (invoice_id, telegram_id, amount, quantity, status) VALUES (?, ?, ?, ?, 'PENDING')",
                     (invoice_id, user.id, str(total), quantity),
                 )
-            await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "Páginas Web", "pages_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
+            await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "Páginas Web", "pages_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
             asyncio.create_task(schedule_payment_reminder(context.application, "pages_invoices", invoice_id, user.id, str(total), "Páginas Web", invoice_url))
             await query.message.reply_text(
                 "💚 UNARED | FACTURA DE PÁGINAS WEB\n\n"
@@ -5399,7 +5465,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if "quantity" not in columns:
                     db.execute("ALTER TABLE loans_invoices ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1")
                 db.execute("INSERT INTO loans_invoices (invoice_id, telegram_id, amount, quantity, status) VALUES (?, ?, ?, ?, 'PENDING')", (invoice_id, user.id, str(total), quantity))
-            await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "Préstamos", "loans_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
+            await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "Préstamos", "loans_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
             asyncio.create_task(schedule_payment_reminder(context.application, "loans_invoices", invoice_id, user.id, str(total), "Préstamos", invoice_url))
             await query.message.reply_text(
                 "💚 UNARED | FACTURA PRÉSTAMOS\n\n"
@@ -5457,7 +5523,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if "quantity" not in columns:
                     db.execute("ALTER TABLE icloud_invoices ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1")
                 db.execute("INSERT INTO icloud_invoices (invoice_id, telegram_id, amount, quantity, status) VALUES (?, ?, ?, ?, 'PENDING')", (invoice_id, user.id, str(total), quantity))
-            await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "iCloud", "icloud_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
+            await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "iCloud", "icloud_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
             asyncio.create_task(schedule_payment_reminder(context.application, "icloud_invoices", invoice_id, user.id, str(total), "iCloud", invoice_url))
             await query.message.reply_text(
                 "💚 UNARED | FACTURA ICLOUD\n\n"
@@ -5624,7 +5690,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "INSERT INTO edit_upload_invoices (invoice_id, telegram_id, amount, status) VALUES (?, ?, '250', 'PENDING')",
                     (invoice_id, user.id),
                 )
-            await notify_invoice_pending(context.application, user.id, invoice_id, "250", "Editar y subir papel", "edit_upload_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
+            await notify_invoice_pending(context.application, user.id, invoice_id, "250", "Editar y subir papel", "edit_upload_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
             asyncio.create_task(schedule_payment_reminder(context.application, "edit_upload_invoices", invoice_id, user.id, "250", "Editar y subir papel", invoice_url))
             await query.message.reply_text(
                 "💚 UNARED | FACTURA - QUIERO EDITAR Y SUBIR PAPEL\n\n"
@@ -6493,7 +6559,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                            (invoice_id, user.id, amount_text))
             context.user_data.pop("wallet_topup_step", None)
             await notify_invoice_pending(context.application, user.id, invoice_id, amount_text,
-                "Recarga de saldo UnaRed", "wallet_topup_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
+                "Recarga de saldo UnaRed", "wallet_topup_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
             await update.message.reply_text(
                 "💚 UNARED | FACTURA DE RECARGA\n\n"
                 f"💵 Importe: US${amount_text}\n🧾 Factura: {invoice_id}\n"
@@ -6972,6 +7038,12 @@ async def wolvpay_webhook(request):
                     (invoice_id,),
                 ).fetchone()
                 invoice_type = "wallet_topup"
+            if not row:
+                row = db.execute(
+                    "SELECT telegram_id, amount, quantity, status FROM loans_invoices WHERE invoice_id = ?",
+                    (invoice_id,),
+                ).fetchone()
+                invoice_type = "loans"
     except sqlite3.Error:
         logger.exception("Could not read WolvPay invoice record.")
         return web.Response(status=500, text="Database error.")
@@ -6990,6 +7062,11 @@ async def wolvpay_webhook(request):
         customer_description = f"Tu recarga de saldo por US${expected_amount} fue confirmada automáticamente."
         order_detail = "Servicio: recarga de saldo UnaRed"
         admin_detail = f"Servicio: recarga de saldo\nImporte acreditado: US${expected_amount}"
+    elif invoice_type == "loans":
+        telegram_id, expected_amount, quantity, current_status = row
+        customer_description = f"Tu pago de US${expected_amount} por {quantity} solicitud(es) fue confirmado automáticamente."
+        order_detail = f"Servicio: préstamos (cantidad: {quantity})"
+        admin_detail = f"Servicio: préstamos\nCantidad: {quantity}\nImporte confirmado: US${expected_amount}"
     elif invoice_type == "dayler":
         telegram_id, expected_amount, username, current_status = row
         customer_description = "Tu pago de US$150 para la solicitud Dayler fue confirmado automáticamente."
@@ -7059,7 +7136,7 @@ async def wolvpay_webhook(request):
 
     try:
         with sqlite3.connect(DATABASE_PATH) as db:
-            table_name = {"dayler": "dayler_invoices", "pyp": "pyp_invoices", "pages": "pages_invoices", "icloud": "icloud_invoices", "demo": "demo_bot_invoices", "bill": "bill_invoices", "bank_statement": "bank_statement_invoices", "edit_upload": "edit_upload_invoices", "ssn_assistance": "ssn_assistance_invoices", "wallet_topup": "wallet_topup_invoices"}[invoice_type]
+            table_name = {"dayler": "dayler_invoices", "pyp": "pyp_invoices", "pages": "pages_invoices", "icloud": "icloud_invoices", "demo": "demo_bot_invoices", "bill": "bill_invoices", "bank_statement": "bank_statement_invoices", "edit_upload": "edit_upload_invoices", "ssn_assistance": "ssn_assistance_invoices", "wallet_topup": "wallet_topup_invoices", "loans": "loans_invoices"}[invoice_type]
             db.execute(
                 f"UPDATE {table_name} SET status = 'PAID' WHERE invoice_id = ? AND status = 'PENDING'",
                 (invoice_id,),
@@ -7133,7 +7210,7 @@ async def wolvpay_webhook(request):
         ("Tu solicitud está en cola. Puedes consultar el estado desde el botón «Ver estado»." if invoice_type == "ssn_assistance" else "Tu saldo ya está disponible en Mi perfil." if invoice_type == "wallet_topup" else "El equipo de UnaRed continuará con la preparación de tu servicio.")
     )
     admin_text = (
-        "💚 PAGO " + ({"dayler": "DAYLER", "pyp": "MÉTODO PyP", "pages": "PÁGINAS WEB", "icloud": "ICLOUD", "demo": "DEMO SANDBOX", "bill": "PAGO DE SERVICIOS", "edit_upload": "EDITAR Y SUBIR PAPEL", "bank_statement": "BOT EXTRATO BANCARIO", "ssn_assistance": "ASISTENCIA SSN", "wallet_topup": "RECARGA DE SALDO"}[invoice_type]) + " CONFIRMADO | UNARED\n\n"
+        "💚 PAGO " + ({"dayler": "DAYLER", "pyp": "MÉTODO PyP", "pages": "PÁGINAS WEB", "icloud": "ICLOUD", "demo": "DEMO SANDBOX", "bill": "PAGO DE SERVICIOS", "edit_upload": "EDITAR Y SUBIR PAPEL", "bank_statement": "BOT EXTRATO BANCARIO", "ssn_assistance": "ASISTENCIA SSN", "wallet_topup": "RECARGA DE SALDO", "loans": "PRÉSTAMOS"}[invoice_type]) + " CONFIRMADO | UNARED\n\n"
         f"Cliente: {customer_username}\n"
         f"Cliente Telegram ID: {telegram_id}\n{admin_detail}\n"
         f"Factura WolvPay: {invoice_id}\n"
@@ -7161,16 +7238,7 @@ async def wolvpay_webhook(request):
 
         if not notification_state[1]:
             admin_bot = application.bot_data["admin_bot"]
-            if invoice_type == "ssn_assistance":
-                review_keyboard = InlineKeyboardMarkup([
-                    [InlineKeyboardButton("⌛️ Marcar en proceso", callback_data=f"ssn_process:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Completar solicitud", callback_data=f"ssn_complete:{invoice_id}")],
-                ])
-            else:
-                review_keyboard = InlineKeyboardMarkup([[
-                    InlineKeyboardButton("✅ Aceptar", callback_data=f"admin_wolvpay_accept:{invoice_id}"),
-                    InlineKeyboardButton("❌ Rechazar", callback_data=f"admin_wolvpay_reject:{invoice_id}"),
-                ]])
+            review_keyboard = wolvpay_delivery_keyboard(invoice_id, table_name)
             await admin_bot.send_photo(
                 chat_id=int(BOT_OWNER_ID),
                 photo=payment_image_url,
