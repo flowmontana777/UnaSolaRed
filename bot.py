@@ -2548,6 +2548,8 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     invoice_status_counts = {}
     recent_activity = []
     recent_deliveries = []
+    recent_delivery_states = []
+    delivery_state_counts = {}
     recent_notifications = []
     recent_invoices = []
 
@@ -2605,6 +2607,29 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                         " FROM invoice_delivery_attempts WHERE telegram_id=? ORDER BY " + order_col + " DESC LIMIT 5",
                         (telegram_id,),
                     ).fetchall()
+
+            # Estado canónico actual de entregas para este cliente, solo lectura.
+            delivery_status_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
+            ).fetchone()
+            if delivery_status_exists:
+                delivery_status_columns = {
+                    row[1] for row in db.execute("PRAGMA table_info(invoice_delivery_status)")
+                }
+                if {"invoice_id", "telegram_id", "status"}.issubset(delivery_status_columns):
+                    delivered_at_col = "delivered_at" if "delivered_at" in delivery_status_columns else "NULL"
+                    attempted_at_col = "attempted_at" if "attempted_at" in delivery_status_columns else "NULL"
+                    error_col = "last_error" if "last_error" in delivery_status_columns else "NULL"
+                    delivery_rows = db.execute(
+                        "SELECT invoice_id, status, " + delivered_at_col + ", " +
+                        attempted_at_col + ", " + error_col +
+                        " FROM invoice_delivery_status WHERE telegram_id=? ORDER BY rowid DESC LIMIT 8",
+                        (telegram_id,),
+                    ).fetchall()
+                    recent_delivery_states = delivery_rows
+                    for _, state, _, _, _ in delivery_rows:
+                        normalized = str(state or "UNKNOWN").strip().upper()
+                        delivery_state_counts[normalized] = delivery_state_counts.get(normalized, 0) + 1
 
             # Auditoría opcional de notificaciones administrativas, solo lectura.
             notifications_exists = db.execute(
@@ -2723,6 +2748,24 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         + (f" — Error: {str(error)[:120]}" if error else "")
         for invoice_id, state, attempted_at, finished_at, error in recent_deliveries
     ]
+    delivery_state_labels = {
+        "SENT": "ENTREGADA",
+        "SENDING": "EN PROCESO",
+        "FAILED": "FALLIDA",
+        "REVIEW": "EN REVISIÓN",
+        "RETRY_READY": "REINTENTO AUTORIZADO",
+    }
+    delivery_summary_lines = [
+        f"• {delivery_state_labels.get(state, state)}: {count}"
+        for state, count in sorted(delivery_state_counts.items())
+    ]
+    delivery_current_lines = [
+        f"• Factura {invoice_id} · {delivery_state_labels.get(str(state or '').upper(), str(state or 'DESCONOCIDO').upper())}"
+        + (f" · Entregada: {delivered_at}" if delivered_at else "")
+        + (f" · Último intento: {attempted_at}" if attempted_at else "")
+        + (f" · Error: {str(error)[:100]}" if error else "")
+        for invoice_id, state, delivered_at, attempted_at, error in recent_delivery_states
+    ]
     notification_labels = {"SENT": "ENVIADA", "FAILED": "FALLIDA"}
     notification_lines = [
         f"• {notification_labels.get(str(state or '').upper(), str(state or 'DESCONOCIDO').upper())} — "
@@ -2746,7 +2789,11 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         + ("\n".join(status_lines) if status_lines else "• Sin facturas registradas") +
         "\n\n▸ FACTURAS RECIENTES (ÚLTIMAS 10)\n"
         + ("\n".join(invoice_history_lines) if invoice_history_lines else "• Sin facturas localizadas") +
-        "\n\n▸ HISTORIAL DE ENTREGAS (ÚLTIMOS 5 INTENTOS)\n"
+        "\n\n▸ ESTADO ACTUAL DE ENTREGAS\n"
+        + ("\n".join(delivery_summary_lines) if delivery_summary_lines else "• Sin estados de entrega registrados") +
+        "\n\n▸ RECONCILIACIÓN POR FACTURA (ÚLTIMAS 8)\n"
+        + ("\n".join(delivery_current_lines) if delivery_current_lines else "• Sin registros de estado actual") +
+        "\n\n▸ HISTORIAL DE INTENTOS DE ENTREGA (ÚLTIMOS 5)\n"
         + ("\n".join(delivery_lines) if delivery_lines else "• Sin intentos de entrega registrados") +
         "\n\n▸ NOTIFICACIONES ADMINISTRATIVAS (ÚLTIMAS 5)\n"
         + ("\n".join(notification_lines) if notification_lines else "• Sin notificaciones registradas") +
