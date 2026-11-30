@@ -4631,8 +4631,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 (invoice_id,),
             ).fetchone()
             attempt_count = db.execute(
-                "SELECT COUNT(*) FROM invoice_delivery_attempts WHERE invoice_id=?",
-                (invoice_id,),
+                "SELECT COUNT(*) FROM invoice_delivery_attempts WHERE invoice_id=? AND telegram_id=?",
+                (invoice_id, int(row[1])) if row else (invoice_id, 0),
             ).fetchone()[0]
         if not row or str(row[0] or "").upper() not in ("REVIEW", "FAILED"):
             await query.message.reply_text("ℹ️ Esta entrega no está pendiente de revisión o ya cambió de estado.")
@@ -4663,30 +4663,37 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
                 ensure_invoice_delivery_schema(db)
-                invoice_paid = False
-                for candidate in INVOICE_TABLES:
-                    exists = db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                        (candidate,),
-                    ).fetchone()
-                    if not exists:
-                        continue
-                    paid_row = db.execute(
-                        "SELECT status FROM " + candidate + " WHERE invoice_id=?",
-                        (invoice_id,),
-                    ).fetchone()
-                    if paid_row:
-                        invoice_paid = str(paid_row[0] or "").upper() == "PAID"
-                        break
-                if not invoice_paid:
+                resolved, resolve_error = resolve_invoice_source(
+                    db, invoice_id, required_status="PAID"
+                )
+                if not resolved:
                     db.rollback()
-                    await query.message.reply_text("⚠️ No se autorizó el reintento: la factura no figura como pagada.")
+                    reason = "ID ambiguo entre servicios o clientes" if resolve_error == "AMBIGUOUS" else "factura no pagada o inexistente"
+                    await query.message.reply_text(
+                        f"⚠️ No se autorizó el reintento: {reason}. Revisa la conciliación y la ficha del cliente."
+                    )
+                    return
+                source_table, source_invoice = resolved
+                telegram_id = int(source_invoice["telegram_id"])
+                delivery_row = db.execute(
+                    "SELECT telegram_id, status FROM invoice_delivery_status WHERE invoice_id=?",
+                    (invoice_id,),
+                ).fetchone()
+                if (
+                    not delivery_row
+                    or int(delivery_row[0]) != telegram_id
+                    or str(delivery_row[1] or "").upper() not in ("REVIEW", "FAILED")
+                ):
+                    db.rollback()
+                    await query.message.reply_text(
+                        "⚠️ No se autorizó el reintento: el cliente o estado del registro de entrega no coincide con la factura pagada."
+                    )
                     return
                 cursor = db.execute(
                     """UPDATE invoice_delivery_status
                        SET status='RETRY_READY'
-                       WHERE invoice_id=? AND status IN ('REVIEW','FAILED')""",
-                    (invoice_id,),
+                       WHERE invoice_id=? AND telegram_id=? AND status IN ('REVIEW','FAILED')""",
+                    (invoice_id, telegram_id),
                 )
                 if cursor.rowcount != 1:
                     db.rollback()
@@ -4696,6 +4703,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             await query.message.reply_text(
                 "🟡 UNARED | REINTENTO AUTORIZADO\n\n"
                 f"Factura: {invoice_id}\n"
+                f"Cliente Telegram: {telegram_id}\n"
                 "No se envió nada todavía. Abre el formulario y prepara el contenido; "
                 "el sistema reservará un único nuevo intento.",
                 reply_markup=InlineKeyboardMarkup([[
