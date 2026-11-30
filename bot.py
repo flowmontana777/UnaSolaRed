@@ -2062,6 +2062,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     paid_total = Decimal("0")
     invoice_status_counts = {}
     recent_activity = []
+    recent_deliveries = []
 
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
@@ -2101,6 +2102,22 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                         customer["username"] = customer["username"] or recent_activity[0][0] or ""
                         customer["name"] = customer["name"] or recent_activity[0][1] or ""
                         customer["last_seen"] = customer["last_seen"] or recent_activity[0][4] or ""
+
+            # Historial opcional de intentos, estrictamente de solo lectura.
+            attempts_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_attempts'"
+            ).fetchone()
+            if attempts_exists:
+                attempt_columns = {row[1] for row in db.execute("PRAGMA table_info(invoice_delivery_attempts)")}
+                if {"telegram_id", "invoice_id", "status", "attempted_at"}.issubset(attempt_columns):
+                    finished_col = "finished_at" if "finished_at" in attempt_columns else "NULL"
+                    error_col = "last_error" if "last_error" in attempt_columns else "NULL"
+                    order_col = "attempt_id" if "attempt_id" in attempt_columns else "rowid"
+                    recent_deliveries = db.execute(
+                        "SELECT invoice_id, status, attempted_at, " + finished_col + ", " + error_col +
+                        " FROM invoice_delivery_attempts WHERE telegram_id=? ORDER BY " + order_col + " DESC LIMIT 5",
+                        (telegram_id,),
+                    ).fetchall()
 
             for table in INVOICE_TABLES:
                 exists = db.execute(
@@ -2156,6 +2173,18 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         f"• {status_labels.get(state, state.title())}: {count}"
         for state, count in sorted(invoice_status_counts.items())
     ]
+    delivery_labels = {
+        "SENT": "ENTREGADA",
+        "SENDING": "ENVIANDO",
+        "FAILED": "FALLIDA",
+        "REVIEW": "EN REVISIÓN",
+        "RETRY_READY": "REINTENTO AUTORIZADO",
+    }
+    delivery_lines = [
+        f"• {delivery_labels.get(str(state or '').upper(), str(state or 'DESCONOCIDO').upper())} — Factura {invoice_id} — {attempted_at or 'Fecha no disponible'}"
+        + (f" — Error: {str(error)[:120]}" if error else "")
+        for invoice_id, state, attempted_at, finished_at, error in recent_deliveries
+    ]
     report = (
         "👤 FICHA INDIVIDUAL DEL CLIENTE\n"
         "━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -2170,6 +2199,8 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         f"Facturas pagadas: {paid_count}\n"
         f"Importe pagado: USD {paid_total:,.2f}\n"
         + ("\n".join(status_lines) if status_lines else "• Sin facturas registradas") +
+        "\n\n▸ HISTORIAL DE ENTREGAS (ÚLTIMOS 5 INTENTOS)\n"
+        + ("\n".join(delivery_lines) if delivery_lines else "• Sin intentos de entrega registrados") +
         "\n\n▸ ACTIVIDAD RECIENTE\n"
         + ("\n".join(activity_lines) if activity_lines else "• Sin actividad registrada")
     )
