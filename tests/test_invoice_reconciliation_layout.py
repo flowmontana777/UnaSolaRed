@@ -15,10 +15,14 @@ class InvoiceReconciliationLayoutTests(unittest.TestCase):
             and node.name == "admin_invoice_reconciliation"
         )
         source = ast.get_source_segment(SOURCE, handler)
-        self.assertIn('admin_terminal_report("\\n".join(lines))', source)
+        self.assertIn('"\\n".join(lines)', source)
+        self.assertNotIn('admin_terminal_report("\\n".join(lines))', source)
         self.assertIn("RESUMEN GENERAL", source)
         self.assertIn("CASO {index:03d}", source)
         self.assertIn("SOLO LECTURA", source)
+        self.assertIn('"DELIVERY_FAILED"', source)
+        self.assertIn('"DELIVERY_REVIEW"', source)
+        self.assertIn('"PENDIENTES / SIN ENTREGA"', source)
 
     def test_report_has_filter_pagination_and_csv_export_actions(self):
         handler = next(
