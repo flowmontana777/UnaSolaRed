@@ -2000,14 +2000,14 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
         "AMBIGUOUS": {"AMBIGUOUS_ID", "AMBIGUOUS_DELIVERY"},
         "MISMATCH": {"CUSTOMER_MISMATCH"},
         "UNMATCHED": {"UNMATCHED_DELIVERY_RECORD"},
-        "MISSING": {"NO_DELIVERY_RECORD"},
+        "MISSING": {"NO_DELIVERY_RECORD", "DELIVERY_FAILED", "DELIVERY_REVIEW", "DELIVERY_RETRY_READY", "DELIVERY_UNKNOWN", "DELIVERY_PENDING"},
     }
     filter_labels = {
         "ALL": "TODAS",
         "AMBIGUOUS": "AMBIGUAS",
         "MISMATCH": "CLIENTE DISTINTO",
         "UNMATCHED": "SIN FACTURA",
-        "MISSING": "SIN ENTREGA",
+        "MISSING": "PENDIENTES / SIN ENTREGA",
     }
     status_labels = {
         "AMBIGUOUS_ID": "ID DE FACTURA DUPLICADO",
@@ -2107,7 +2107,7 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
         ])
         await present_admin_text_report(
             update,
-            admin_terminal_report("\n".join(lines)),
+            "\n".join(lines),
             InlineKeyboardMarkup(buttons),
         )
     except (sqlite3.Error, OSError, TypeError, ValueError):
