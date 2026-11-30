@@ -10946,7 +10946,7 @@ async def wolvpay_webhook(request):
                 claimed = db.execute(
                     "UPDATE wolvpay_notifications SET customer_sent=2, customer_claimed_at=CURRENT_TIMESTAMP "
                     "WHERE invoice_id=? AND (customer_sent=0 OR "
-                    "(customer_sent=2 AND customer_claimed_at < datetime('now','-5 minutes'))) "
+                    "(customer_sent=2 AND COALESCE(customer_claimed_at, '1970-01-01') < datetime('now','-5 minutes'))) "
                     "AND image_status NOT IN ('SENDING','SENT')",
                     (invoice_id,),
                 )
@@ -10983,7 +10983,7 @@ async def wolvpay_webhook(request):
                 claimed = db.execute(
                     "UPDATE wolvpay_notifications SET admin_sent=2, admin_claimed_at=CURRENT_TIMESTAMP "
                     "WHERE invoice_id=? AND (admin_sent=0 OR "
-                    "(admin_sent=2 AND admin_claimed_at < datetime('now','-5 minutes'))) "
+                    "(admin_sent=2 AND COALESCE(admin_claimed_at, '1970-01-01') < datetime('now','-5 minutes'))) "
                     "AND image_status NOT IN ('SENDING','SENT')",
                     (invoice_id,),
                 )
