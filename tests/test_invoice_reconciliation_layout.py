@@ -34,6 +34,13 @@ class InvoiceReconciliationLayoutTests(unittest.TestCase):
         self.assertIn("admin_invoice_reconciliation_export:{filter_key}", source)
         self.assertIn("admin_invoice_reconciliation:{filter_key}:{page-1}", source)
         self.assertIn("admin_invoice_reconciliation:{filter_key}:{page+1}", source)
+        self.assertIn('style="success" if filter_key == key else None', source)
+        self.assertIn("for offset in range(0, len(filter_buttons), 2)", source)
+        self.assertIn('InlineKeyboardButton("▤ EXPORTAR CSV"', source)
+        self.assertIn('InlineKeyboardButton("↻ ACTUALIZAR"', source)
+        self.assertIn('InlineKeyboardButton("⌂ VOLVER AL PANEL"', source)
+        self.assertIn('buttons.append([\n            InlineKeyboardButton("↻ ACTUALIZAR"', source)
+        self.assertIn('buttons.append([\n            InlineKeyboardButton("⌂ VOLVER AL PANEL"', source)
 
     def test_reconciliation_does_not_write_to_database(self):
         handler = next(
