@@ -1370,6 +1370,9 @@ def admin_dashboard_keyboard():
         [
             InlineKeyboardButton("⌕  BUSCAR CLIENTE", callback_data="admin_search_help", style="primary"),
         ],
+        [
+            InlineKeyboardButton("⚠  ENTREGAS EN REVISIÓN", callback_data="admin_delivery_reviews", style="danger"),
+        ],
     ])
 
 
@@ -1394,6 +1397,65 @@ async def _download_admin_panel_photo():
     photo.name = "unared-admin-panel.jpg"
     photo.seek(0)
     return photo
+
+
+async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Lista las entregas que requieren inspección manual antes de autorizar un reintento."""
+    if not is_admin(update.effective_user):
+        return
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+            db.execute("PRAGMA busy_timeout=30000")
+            ensure_invoice_delivery_schema(db)
+            rows = db.execute(
+                """SELECT invoice_id, telegram_id, status, attempted_at, last_error
+                   FROM invoice_delivery_status
+                   WHERE status IN ('REVIEW', 'FAILED')
+                   ORDER BY COALESCE(attempted_at, '') DESC, invoice_id DESC
+                   LIMIT 50"""
+            ).fetchall()
+            total = db.execute(
+                "SELECT COUNT(*) FROM invoice_delivery_status WHERE status IN ('REVIEW', 'FAILED')"
+            ).fetchone()[0]
+        buttons = []
+        lines = []
+        for invoice_id, telegram_id, status, attempted_at, last_error in rows:
+            invoice_id = str(invoice_id)
+            status = str(status or "REVIEW").upper()
+            lines.append(
+                f"╭─ FACTURA: {invoice_id}\n"
+                f"│  CLIENTE: {telegram_id}\n"
+                f"│  ESTADO: {status}\n"
+                f"│  INTENTO: {attempted_at or 'Sin fecha registrada'}\n"
+                f"╰─ ERROR: {(str(last_error or 'Sin detalle')[:150])}"
+            )
+            buttons.append([InlineKeyboardButton(
+                f"🔎 REVISAR · {invoice_id[:30]}",
+                callback_data=f"delivery_review:{invoice_id}",
+                style="danger",
+            )])
+        buttons.append([InlineKeyboardButton(
+            "↻ ACTUALIZAR LISTA", callback_data="admin_delivery_reviews", style="success"
+        )])
+        buttons.append([InlineKeyboardButton(
+            "⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary"
+        )])
+        report = (
+            "╔ UNARED // DELIVERY CONTROL ═════╗\n"
+            "▸ SYSTEM: ONLINE  ·  ACCESS: ROOT\n"
+            "▸ MODULE: PENDING DELIVERY REVIEW\n"
+            "╚════════════════════════════════╝\n\n"
+            f"▸ PENDIENTES DE REVISIÓN: {total}\n"
+            f"▸ MOSTRANDO: {len(rows)} DE {total}\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            + ("\n\n".join(lines) if lines else "✓ No hay entregas pendientes de revisión.")
+        )
+        await present_admin_text_report(update, report, InlineKeyboardMarkup(buttons))
+    except Exception:
+        logger.exception("No se pudo cargar la cola de entregas en revisión.")
+        message = update.effective_message
+        if message:
+            await message.reply_text("⚠️ No se pudo cargar la cola de entregas. Revisa los registros de Railway.")
 
 
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2424,7 +2486,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
         "admin_home", "admin_stats", "admin_stats_more",
-        "admin_customers", "admin_billing", "admin_activity",
+        "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:")):
         await query.answer()
@@ -2438,6 +2500,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_customers": admin_customers,
                 "admin_billing": admin_billing,
                 "admin_activity": admin_activity,
+                "admin_delivery_reviews": admin_delivery_reviews,
             }
             if query.data == "admin_export_activity":
                 await export_admin_activity(update, context)
