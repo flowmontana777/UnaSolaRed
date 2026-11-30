@@ -10,7 +10,7 @@ class PaidUndeliveredAlertButtonTests(unittest.TestCase):
         end = BOT_SOURCE.index("\n\nasync def admin_delivery_reviews(", start)
         handler = BOT_SOURCE[start:end]
 
-        self.assertIn('"🔔 MANDAR ALERTA AL CLIENTE"', handler)
+        self.assertIn('"🔔 ALERTA"', handler)
         self.assertIn('callback_data=f"notify_customer:{telegram_id}"', handler)
 
     def test_alert_callback_is_registered_in_admin_bot(self):
@@ -29,6 +29,21 @@ class PaidUndeliveredAlertButtonTests(unittest.TestCase):
     def test_failed_alert_has_extended_retry_cooldown(self):
         self.assertIn("status IN ('SENDING', 'SENT', 'FAILED')", BOT_SOURCE)
         self.assertIn('cooldown = timedelta(seconds=300 if latest[0] in {"SENDING", "FAILED"} else 60)', BOT_SOURCE)
+
+    def test_paid_undelivered_queue_groups_customer_actions_and_keeps_delivery_separate(self):
+        start = BOT_SOURCE.index("async def admin_paid_undelivered(")
+        end = BOT_SOURCE.index("\n\nasync def admin_delivery_reviews(", start)
+        handler = BOT_SOURCE[start:end]
+
+        self.assertIn('                "👤 FICHA",', handler)
+        self.assertIn('                "🔔 ALERTA",', handler)
+        self.assertIn('buttons.append([\n                InlineKeyboardButton(', handler)
+        self.assertIn('callback_data=f"view_customer:{telegram_id}"', handler)
+        self.assertIn('callback_data=f"notify_customer:{telegram_id}"', handler)
+        self.assertIn('callback_data=f"delivered:{invoice_id}"', handler)
+        self.assertIn('style="success"', handler)
+
+
 
 if __name__ == "__main__":
     unittest.main()
