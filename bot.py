@@ -3554,6 +3554,8 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             continue
                         delivery_counts.setdefault(tid, {})[str(state)] = int(count or 0)
 
+        # Evita que una fila histórica del propietario aparezca como cliente.
+        customers.pop(int(BOT_OWNER_ID), None)
         for tid, data in customers.items():
             data["paid_count"] = paid_counts.get(int(tid), 0)
             data["delivery_counts"] = delivery_counts.get(int(tid), {})
