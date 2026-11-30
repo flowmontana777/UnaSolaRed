@@ -1891,9 +1891,13 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             }
             if query.data == "admin_search_help":
                 await query.message.reply_text(
-                    "🔎 UNARED | BUSCAR CLIENTE\n\n"
-                    "Usa el comando: /buscarcliente TELEGRAM_ID\n"
-                    "Ejemplo: /buscarcliente 123456789",
+                    admin_terminal_report(
+                        "⌕ BUSCAR CLIENTE\n\n"
+                        "Busca por cualquiera de estos datos:\n"
+                        "• ID: /buscarcliente 123456789\n"
+                        "• Usuario: /buscarcliente @usuario\n"
+                        "• Nombre: /buscarcliente nombre"
+                    ),
                     reply_markup=InlineKeyboardMarkup([[
                         InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
                     ]]),
