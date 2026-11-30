@@ -3408,6 +3408,42 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     )
     await present_admin_text_report(update, report, keyboard)
 
+def fetch_latest_customer_interaction_rows(db, owner_id):
+    """Devuelve identidad y fecha de la misma interacción más reciente por cliente."""
+    table_exists = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_interactions'"
+    ).fetchone()
+    if not table_exists:
+        return []
+
+    columns = {
+        row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")
+    }
+    if "telegram_id" not in columns:
+        return []
+
+    username_expr = "latest.username" if "username" in columns else "''"
+    name_expr = "latest.full_name" if "full_name" in columns else "''"
+    date_expr = "latest.created_at" if "created_at" in columns else "''"
+    latest_order = (
+        "candidate.created_at DESC, candidate.rowid DESC"
+        if "created_at" in columns else "candidate.rowid DESC"
+    )
+    return db.execute(
+        f"""SELECT latest.telegram_id, {username_expr}, {name_expr}, {date_expr}
+            FROM unared_interactions AS latest
+            WHERE latest.telegram_id != ?
+              AND latest.rowid = (
+                  SELECT candidate.rowid
+                  FROM unared_interactions AS candidate
+                  WHERE candidate.telegram_id = latest.telegram_id
+                  ORDER BY {latest_order}
+                  LIMIT 1
+              )""",
+        (int(owner_id),),
+    ).fetchall()
+
+
 async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE, customer_filter="all"):
     """Exporta el directorio de clientes como CSV, en modo solo lectura."""
     if not is_admin(update.effective_user):
@@ -3438,31 +3474,19 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
                             "first_seen": first_seen or "", "last_seen": last_seen or "",
                         }
 
-            interactions_table = db.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_interactions'"
-            ).fetchone()
-            if interactions_table:
-                columns = {row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")}
-                if "telegram_id" in columns:
-                    username_col = "username" if "username" in columns else "''"
-                    name_col = "full_name" if "full_name" in columns else "''"
-                    date_col = "created_at" if "created_at" in columns else "''"
-                    rows = db.execute(
-                        f"SELECT telegram_id, {username_col}, {name_col}, MAX({date_col}) "
-                        "FROM unared_interactions WHERE telegram_id != ? GROUP BY telegram_id",
-                        (int(BOT_OWNER_ID),),
-                    ).fetchall()
-                    for tid, username, name, last_seen in rows:
-                        tid = int(tid)
-                        current = customers.get(tid, {})
-                        customers[tid] = {
-                            "username": username or current.get("username", ""),
-                            "name": name or current.get("name", ""),
-                            "first_seen": current.get("first_seen", ""),
-                            "last_seen": max(
-                                str(last_seen or ""), str(current.get("last_seen", ""))
-                            ),
-                        }
+            for tid, username, name, last_seen in fetch_latest_customer_interaction_rows(
+                db, BOT_OWNER_ID
+            ):
+                tid = int(tid)
+                current = customers.get(tid, {})
+                customers[tid] = {
+                    "username": username or current.get("username", ""),
+                    "name": name or current.get("name", ""),
+                    "first_seen": current.get("first_seen", ""),
+                    "last_seen": max(
+                        str(last_seen or ""), str(current.get("last_seen", ""))
+                    ),
+                }
 
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
