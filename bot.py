@@ -8217,12 +8217,13 @@ def build_main_application():
     app.add_handler(CommandHandler("publicar_canal", publish_channel_menu))
     app.add_handler(MessageHandler(filters.Regex(r"^Menu$"), open_private_menu_from_group))
     app.add_handler(CommandHandler("cancel", cancel))
-    app.add_handler(CommandHandler("panel", admin_panel))
-    app.add_handler(CommandHandler("stats", admin_stats))
-    # /buscarcliente está disponible exclusivamente en el bot de administración.
-    # Solo los callbacks administrativos pasan por el control de acceso del panel.
-    # Los botones de servicios y precios siguen llegando a select_option.
-    app.add_handler(CallbackQueryHandler(admin_bot_callbacks, pattern=r"^(admin_|av:|ap:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:)"))
+    # El panel administrativo y sus acciones de clientes viven únicamente
+    # en ADMIN_BOT_TOKEN. El bot principal conserva solo los flujos de pedidos
+    # y entregas que requieren sus propios callbacks administrativos.
+    app.add_handler(CallbackQueryHandler(
+        admin_bot_callbacks,
+        pattern=r"^(av:|ap:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:)",
+    ))
     app.add_handler(CallbackQueryHandler(select_option))
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome_new_members))
     app.add_handler(TypeHandler(Update, channel_music_ingest), group=-1)
