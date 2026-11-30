@@ -2913,6 +2913,23 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     choice = query.data
 
+    # Evita que dos pulsaciones rápidas sobre el mismo botón creen dos facturas.
+    # La clave incluye el mensaje original y la acción; otra orden nueva sí puede generarse.
+    invoice_actions = (
+        "dayler_coin_", "pyp_coin_", "bill_coin_", "pages_coin_",
+        "icloud_coin_", "edit_upload_coin_", "botbuy_statement",
+    )
+    if choice == "botbuy_statement" or choice.startswith(invoice_actions[:-1]):
+        invoice_callback_key = (
+            update.effective_chat.id,
+            query.message.message_id if query.message else 0,
+            choice,
+        )
+        if context.user_data.get("last_invoice_callback_key") == invoice_callback_key:
+            await query.answer("Esta factura ya se está procesando o fue creada.", show_alert=True)
+            return
+        context.user_data["last_invoice_callback_key"] = invoice_callback_key
+
     if choice == "botproduct_statement":
         await query.answer()
         await query.message.reply_photo(
@@ -6843,23 +6860,19 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"🔑 Contraseña elegida: {password}\n\n"
             "⚠️ Usa estos datos únicamente para activar la línea. El cliente fue informado "
             "de que la contraseña se comparte con el administrador. Recomienda cambiarla después de la activación. "
-            "Este mensaje se eliminará automáticamente en 10 minutos."
+            "Elimina este mensaje del chat administrativo cuando termines la activación."
         )
         try:
+            # Enviar al chat administrativo configurado en Railway, no a un ID fijo.
+            # El mensaje queda disponible hasta que el administrador active la línea.
+            admin_chat_id = int(ADMIN_CHAT_ID)
             secret_bot = context.application.bot_data.get("admin_bot") or context.application.bot
             try:
-                admin_message = await secret_bot.send_message(chat_id=int(BOT_OWNER_ID), text=admin_text)
+                await secret_bot.send_message(chat_id=admin_chat_id, text=admin_text)
             except Exception:
                 logger.exception("No se pudo enviar la credencial Dayler con Admin Bot; se usará el bot principal.")
                 secret_bot = context.application.bot
-                admin_message = await secret_bot.send_message(chat_id=int(BOT_OWNER_ID), text=admin_text)
-            async def _delete_dayler_secret_later(bot, chat_id, message_id):
-                await asyncio.sleep(600)
-                try:
-                    await bot.delete_message(chat_id=chat_id, message_id=message_id)
-                except Exception:
-                    logger.warning("No se pudo eliminar el mensaje temporal de credencial Dayler.")
-            asyncio.create_task(_delete_dayler_secret_later(secret_bot, int(BOT_OWNER_ID), admin_message.message_id))
+                await secret_bot.send_message(chat_id=admin_chat_id, text=admin_text)
         except Exception:
             logger.exception("No se pudo entregar la contraseña Dayler al administrador.")
             await update.message.reply_text(
@@ -6906,7 +6919,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"🧾 Factura WolvPay: {context.user_data.get('dayler_invoice_id', 'No indicada')}\n"
             f"🔖 Referencia de pago: {reference}\n"
             "🟡 Estado: pendiente de verificación manual.\n"
-            "🔐 La contraseña SIP no se almacena ni se reenvía por seguridad."
+            "🔐 La contraseña se envió al chat administrativo para activar la línea; el cliente podrá cambiarla después."
         )
         try:
             admin_bot = context.application.bot_data.get("admin_bot") or context.application.bot
