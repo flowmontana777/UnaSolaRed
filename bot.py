@@ -880,6 +880,30 @@ async def ask_for_details(query, context, service):
 INVOICE_TABLES = ("bill_invoices", "dayler_invoices", "pyp_invoices", "demo_bot_invoices", "pages_invoices", "icloud_invoices", "loans_invoices", "edit_upload_invoices", "ssn_assistance_invoices", "wallet_topup_invoices", "bank_statement_invoices")
 
 
+def get_paid_customer_counts(db):
+    """Devuelve compras confirmadas por cliente usando solo tablas de facturas existentes."""
+    paid_counts = {}
+    for table in INVOICE_TABLES:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).fetchone()
+        if not exists:
+            continue
+        columns = {row[1] for row in db.execute("PRAGMA table_info(" + table + ")")}
+        if not {"telegram_id", "status"}.issubset(columns):
+            continue
+        for telegram_id, count in db.execute(
+            "SELECT telegram_id, COUNT(*) FROM " + table +
+            " WHERE UPPER(TRIM(COALESCE(status, '')))='PAID' GROUP BY telegram_id"
+        ).fetchall():
+            try:
+                telegram_id = int(telegram_id)
+                paid_counts[telegram_id] = paid_counts.get(telegram_id, 0) + int(count)
+            except (TypeError, ValueError):
+                continue
+    return paid_counts
+
+
 def ensure_invoice_delivery_schema(db):
     """Migra el registro de entregas conservando todos los registros históricos."""
     db.execute("""
@@ -1497,7 +1521,7 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
     """Exporta el directorio de clientes como CSV, en modo solo lectura."""
     if not is_admin(update.effective_user):
         return
-    if customer_filter not in {"all", "username", "no_username"}:
+    if customer_filter not in {"all", "username", "no_username", "purchased", "registered"}:
         customer_filter = "all"
 
     customers = {}
@@ -1549,6 +1573,13 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
                             ),
                         }
 
+        with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+            db.execute("PRAGMA busy_timeout=30000")
+            paid_counts = get_paid_customer_counts(db)
+
+        for tid, data in customers.items():
+            data["paid_count"] = paid_counts.get(int(tid), 0)
+
         ordered = sorted(
             customers.items(),
             key=lambda item: str(item[1].get("last_seen") or ""),
@@ -1558,6 +1589,10 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
             ordered = [(tid, data) for tid, data in ordered if str(data.get("username") or "").strip()]
         elif customer_filter == "no_username":
             ordered = [(tid, data) for tid, data in ordered if not str(data.get("username") or "").strip()]
+        elif customer_filter == "purchased":
+            ordered = [(tid, data) for tid, data in ordered if int(data.get("paid_count", 0)) > 0]
+        elif customer_filter == "registered":
+            ordered = [(tid, data) for tid, data in ordered if int(data.get("paid_count", 0)) == 0]
 
         if not ordered:
             await update.effective_message.reply_text("ℹ️ No hay clientes para exportar con ese filtro.")
@@ -1565,7 +1600,7 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
 
         csv_text = StringIO()
         writer = csv.writer(csv_text)
-        writer.writerow(["Telegram ID", "Nombre", "Username", "Primer registro", "Última actividad"])
+        writer.writerow(["Telegram ID", "Nombre", "Username", "Primer registro", "Última actividad", "Facturas pagadas"])
         for tid, data in ordered:
             writer.writerow([
                 tid,
@@ -1573,6 +1608,7 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
                 ("@" + str(data.get("username")).lstrip("@")) if data.get("username") else "",
                 data.get("first_seen") or "",
                 data.get("last_seen") or "",
+                int(data.get("paid_count", 0)),
             ])
 
         filename_time = datetime.now(ZoneInfo("America/Santo_Domingo")).strftime("%Y%m%d_%H%M")
@@ -1608,7 +1644,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             elif callback_data.startswith("admin_customers_filter:"):
                 _, customer_filter, raw_page = callback_data.split(":", 2)
                 page = max(1, int(raw_page))
-                if customer_filter not in {"all", "username", "no_username"}:
+                if customer_filter not in {"all", "username", "no_username", "purchased", "registered"}:
                     customer_filter = "all"
         except (ValueError, IndexError):
             page, customer_filter = 1, "all"
@@ -1685,6 +1721,11 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "last_seen": max(str(last_seen or ""), str(current.get("last_seen", ""))),
                     }
 
+            paid_counts = get_paid_customer_counts(db)
+
+        for tid, data in customers.items():
+            data["paid_count"] = paid_counts.get(int(tid), 0)
+
         ordered = sorted(
             customers.items(),
             key=lambda item: item[1].get("last_seen", ""),
@@ -1695,6 +1736,10 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ordered = [item for item in ordered if str(item[1].get("username") or "").strip()]
         elif customer_filter == "no_username":
             ordered = [item for item in ordered if not str(item[1].get("username") or "").strip()]
+        elif customer_filter == "purchased":
+            ordered = [item for item in ordered if int(item[1].get("paid_count", 0)) > 0]
+        elif customer_filter == "registered":
+            ordered = [item for item in ordered if int(item[1].get("paid_count", 0)) == 0]
         total = len(ordered)
         username_total = sum(1 for _, data in customers.items() if str(data.get("username") or "").strip())
         no_username_total = all_total - username_total
@@ -1709,10 +1754,13 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             username = data["username"].strip().lstrip("@")
             profile_state = "● PERFIL LOCALIZABLE" if username else "○ SIN USERNAME PÚBLICO"
             last_seen = data.get("last_seen") or "Sin actividad registrada"
+            paid_count = int(data.get("paid_count", 0))
+            purchase_state = f"✓ COMPRADOR · {paid_count} PAGADA(S)" if paid_count else "○ SIN COMPRAS CONFIRMADAS"
             lines.append(
                 f"╭─ [{index:02d}] {display_name[:42]}\n"
                 f"│  ESTADO DE PERFIL: {profile_state}\n"
                 f"│  @{username if username else 'no_disponible'}\n"
+                f"│  FACTURACIÓN: {purchase_state}\n"
                 f"╰─ ÚLTIMA ACTIVIDAD: {last_seen}"
             )
 
@@ -1758,6 +1806,20 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 style="success" if customer_filter == "no_username" else "primary",
             )
         ])
+        purchased_total = sum(1 for data in customers.values() if int(data.get("paid_count", 0)) > 0)
+        registered_total = all_total - purchased_total
+        buttons.append([
+            InlineKeyboardButton(
+                f"{'● ' if customer_filter == 'purchased' else ''}CON COMPRAS ({purchased_total})",
+                callback_data="admin_customers_filter:purchased:1",
+                style="success" if customer_filter == "purchased" else "primary",
+            ),
+            InlineKeyboardButton(
+                f"{'● ' if customer_filter == 'registered' else ''}SIN COMPRAS PAGADAS ({registered_total})",
+                callback_data="admin_customers_filter:registered:1",
+                style="success" if customer_filter == "registered" else "primary",
+            ),
+        ])
 
         navigation = []
         if page > 1:
@@ -1792,7 +1854,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "👥 UNARED // DIRECTORIO DE CLIENTES\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
             f"▸ TOTAL REGISTRADOS: {all_total}\n"
-            f"▸ FILTRO: { {'all': 'TODOS', 'username': 'CON USERNAME', 'no_username': 'SIN USERNAME PÚBLICO'}[customer_filter] }\n"
+            f"▸ FILTRO: { {'all': 'TODOS', 'username': 'CON USERNAME', 'no_username': 'SIN USERNAME PÚBLICO', 'purchased': 'CON COMPRAS CONFIRMADAS', 'registered': 'SIN COMPRAS PAGADAS'}[customer_filter] }\n"
             f"▸ RESULTADOS: {total}  |  MOSTRANDO: {range_start}-{range_end}\n"
             f"▸ PÁGINA: {page}/{total_pages}\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
