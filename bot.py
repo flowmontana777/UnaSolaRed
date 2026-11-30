@@ -5,9 +5,10 @@ import asyncio
 import hmac
 import hashlib
 import json
+import csv
 import sqlite3
 import uuid
-from io import BytesIO
+from io import BytesIO, StringIO
 from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -1492,6 +1493,108 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     )
     await present_admin_text_report(update, report, keyboard)
 
+async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE, customer_filter="all"):
+    """Exporta el directorio de clientes como CSV, en modo solo lectura."""
+    if not is_admin(update.effective_user):
+        return
+    if customer_filter not in {"all", "username", "no_username"}:
+        customer_filter = "all"
+
+    customers = {}
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+            db.execute("PRAGMA busy_timeout=30000")
+            customer_table = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
+            ).fetchone()
+            if customer_table:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(unared_customers)")}
+                if "telegram_id" in columns:
+                    username_col = "username" if "username" in columns else "''"
+                    name_col = "full_name" if "full_name" in columns else "''"
+                    first_col = "first_seen" if "first_seen" in columns else "''"
+                    last_col = "last_seen" if "last_seen" in columns else "''"
+                    for tid, username, name, first_seen, last_seen in db.execute(
+                        f"SELECT telegram_id, {username_col}, {name_col}, {first_col}, {last_col} "
+                        "FROM unared_customers"
+                    ).fetchall():
+                        customers[int(tid)] = {
+                            "username": username or "", "name": name or "",
+                            "first_seen": first_seen or "", "last_seen": last_seen or "",
+                        }
+
+            interactions_table = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_interactions'"
+            ).fetchone()
+            if interactions_table:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")}
+                if "telegram_id" in columns:
+                    username_col = "username" if "username" in columns else "''"
+                    name_col = "full_name" if "full_name" in columns else "''"
+                    date_col = "created_at" if "created_at" in columns else "''"
+                    rows = db.execute(
+                        f"SELECT telegram_id, {username_col}, {name_col}, MAX({date_col}) "
+                        "FROM unared_interactions WHERE telegram_id != ? GROUP BY telegram_id",
+                        (int(BOT_OWNER_ID),),
+                    ).fetchall()
+                    for tid, username, name, last_seen in rows:
+                        tid = int(tid)
+                        current = customers.get(tid, {})
+                        customers[tid] = {
+                            "username": username or current.get("username", ""),
+                            "name": name or current.get("name", ""),
+                            "first_seen": current.get("first_seen", ""),
+                            "last_seen": max(
+                                str(last_seen or ""), str(current.get("last_seen", ""))
+                            ),
+                        }
+
+        ordered = sorted(
+            customers.items(),
+            key=lambda item: str(item[1].get("last_seen") or ""),
+            reverse=True,
+        )
+        if customer_filter == "username":
+            ordered = [(tid, data) for tid, data in ordered if str(data.get("username") or "").strip()]
+        elif customer_filter == "no_username":
+            ordered = [(tid, data) for tid, data in ordered if not str(data.get("username") or "").strip()]
+
+        if not ordered:
+            await update.effective_message.reply_text("ℹ️ No hay clientes para exportar con ese filtro.")
+            return
+
+        csv_text = StringIO()
+        writer = csv.writer(csv_text)
+        writer.writerow(["Telegram ID", "Nombre", "Username", "Primer registro", "Última actividad"])
+        for tid, data in ordered:
+            writer.writerow([
+                tid,
+                data.get("name") or "",
+                ("@" + str(data.get("username")).lstrip("@")) if data.get("username") else "",
+                data.get("first_seen") or "",
+                data.get("last_seen") or "",
+            ])
+
+        filename_time = datetime.now(ZoneInfo("America/Santo_Domingo")).strftime("%Y%m%d_%H%M")
+        document = BytesIO(csv_text.getvalue().encode("utf-8-sig"))
+        document.name = f"unared_clientes_{filename_time}.csv"
+        await update.effective_message.reply_document(
+            document=document,
+            filename=document.name,
+            caption=(
+                "╔ UNARED // EXPORTACIÓN ═════════╗\\n"
+                f"▸ REGISTROS: {len(ordered)}\\n"
+                f"▸ FILTRO: {customer_filter.upper()}\\n"
+                "▸ FORMATO: CSV · UTF-8"
+            ),
+        )
+    except Exception:
+        logger.exception("No se pudo exportar el directorio de clientes.")
+        await update.effective_message.reply_text(
+            "⚠️ No se pudo generar la exportación. Revisa los registros de Railway."
+        )
+
+
 async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     page = 1
@@ -1675,6 +1778,11 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "↻  ACTUALIZAR",
             callback_data=f"admin_customers_filter:{customer_filter}:{page}",
             style="success",
+        )])
+        buttons.append([InlineKeyboardButton(
+            "⇩  EXPORTAR CLIENTES (CSV)",
+            callback_data=f"admin_export_customers:{customer_filter}",
+            style="primary",
         )])
         buttons.append([InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")])
 
@@ -2111,7 +2219,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         "admin_home", "admin_stats", "admin_stats_more",
         "admin_customers", "admin_billing", "admin_activity",
         "admin_search_help", "admin_search_prompt", "admin_search_cancel",
-    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:")):
+    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:")):
         await query.answer()
         if query.data != "admin_search_prompt":
             context.user_data.pop("admin_customer_search_pending", None)
@@ -2124,7 +2232,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_billing": admin_billing,
                 "admin_activity": admin_activity,
             }
-            if query.data == "admin_search_prompt":
+            if str(query.data).startswith("admin_export_customers:"):
+                customer_filter = str(query.data).split(":", 1)[1]
+                await export_admin_customers(update, context, customer_filter)
+            elif query.data == "admin_search_prompt":
                 context.user_data["admin_customer_search_pending"] = True
                 await query.message.reply_text(
                     admin_terminal_report(
