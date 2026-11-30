@@ -71,11 +71,11 @@ class CustomerTrackingTests(unittest.TestCase):
                 ).fetchone(),
                 ("2026-11-29 10:00:00", "2026-11-30 10:00:00"),
             )
-            self.assertTrue(all(
-                value for value in db.execute(
-                    "SELECT first_seen, last_seen FROM unared_customers WHERE telegram_id IN (2,3)"
-                ).fetchall()[0]
-            ))
+            legacy_rows = db.execute(
+                "SELECT first_seen, last_seen FROM unared_customers WHERE telegram_id IN (2,3)"
+            ).fetchall()
+            self.assertEqual(len(legacy_rows), 2)
+            self.assertTrue(all(first_seen and last_seen for first_seen, last_seen in legacy_rows))
             self.assertEqual(backfill_customer_timestamps(db), 0)
 
     def test_registration_counts_use_utc_and_exclude_owner(self):
