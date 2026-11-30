@@ -97,6 +97,13 @@ def customer_action_rows(telegram_id, display_name=None, username=None):
         ])
     actions.append([
         InlineKeyboardButton(
+            "▣ Ver ficha",
+            callback_data=f"customer_details:{customer_id}",
+            style="primary",
+        ),
+    ])
+    actions.append([
+        InlineKeyboardButton(
             "📋 Copiar ID",
             callback_data=f"copy_id:{customer_id}",
             style="primary",
@@ -1232,6 +1239,118 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
             caption + "\n\n⚠️ No se pudo cargar la portada; los controles siguen activos.",
             reply_markup=keyboard,
         )
+
+
+async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_TYPE, telegram_id: int):
+    """Muestra una ficha administrativa consolidada sin modificar datos del cliente."""
+    if not is_admin(update.effective_user):
+        return
+
+    customer = {"username": "", "name": "", "first_seen": "", "last_seen": ""}
+    invoice_count = 0
+    paid_count = 0
+    paid_total = Decimal("0")
+    recent_activity = []
+
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute("PRAGMA busy_timeout=20000")
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
+            ).fetchone()
+            if exists:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(unared_customers)")}
+                if "telegram_id" in columns:
+                    fields = [col if col in columns else "''" for col in
+                              ("username", "full_name", "first_seen", "last_seen")]
+                    row = db.execute(
+                        "SELECT " + ", ".join(fields) +
+                        " FROM unared_customers WHERE telegram_id=?", (telegram_id,)
+                    ).fetchone()
+                    if row:
+                        customer.update({
+                            "username": row[0] or "", "name": row[1] or "",
+                            "first_seen": row[2] or "", "last_seen": row[3] or ""
+                        })
+
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_interactions'"
+            ).fetchone()
+            if exists:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")}
+                if "telegram_id" in columns:
+                    fields = [col if col in columns else "''" for col in
+                              ("username", "full_name", "button_label", "button_key", "created_at")]
+                    recent_activity = db.execute(
+                        "SELECT " + ", ".join(fields) +
+                        " FROM unared_interactions WHERE telegram_id=? ORDER BY rowid DESC LIMIT 5",
+                        (telegram_id,)
+                    ).fetchall()
+                    if recent_activity:
+                        customer["username"] = customer["username"] or recent_activity[0][0] or ""
+                        customer["name"] = customer["name"] or recent_activity[0][1] or ""
+                        customer["last_seen"] = customer["last_seen"] or recent_activity[0][4] or ""
+
+            for table in INVOICE_TABLES:
+                exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+                ).fetchone()
+                if not exists:
+                    continue
+                columns = {row[1] for row in db.execute("PRAGMA table_info(" + table + ")")}
+                if not {"telegram_id", "status"}.issubset(columns):
+                    continue
+                amount_field = "amount" if "amount" in columns else "0"
+                for status, amount in db.execute(
+                    "SELECT status, " + amount_field + " FROM " + table + " WHERE telegram_id=?",
+                    (telegram_id,)
+                ).fetchall():
+                    invoice_count += 1
+                    if str(status or "").strip().upper() == "PAID":
+                        paid_count += 1
+                        try:
+                            value = Decimal(str(amount or "0"))
+                            if value.is_finite() and value >= 0:
+                                paid_total += value
+                        except (InvalidOperation, ValueError, TypeError):
+                            pass
+    except sqlite3.Error:
+        logger.exception("No se pudo construir la ficha administrativa del cliente %s.", telegram_id)
+        await update.effective_message.reply_text(
+            "⚠️ No se pudo cargar la ficha del cliente. Revisa los registros de Railway."
+        )
+        return
+
+    if not customer["name"] and not customer["username"] and not invoice_count and not recent_activity:
+        await update.effective_message.reply_text(
+            "No encontramos registros de ese cliente en la base de datos."
+        )
+        return
+
+    activity_lines = [
+        f"• {label or key or 'Interacción'} — {created_at or 'Fecha no disponible'}"
+        for username, name, label, key, created_at in recent_activity
+    ]
+    report = (
+        "👤 FICHA DEL CLIENTE\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"Nombre: {customer['name'] or 'Sin nombre'}\n"
+        f"Usuario: @{customer['username'].lstrip('@') if customer['username'] else 'Sin username'}\n"
+        f"Telegram ID: {telegram_id}\n"
+        f"Primer registro: {customer['first_seen'] or 'No disponible'}\n"
+        f"Última actividad: {customer['last_seen'] or 'No disponible'}\n\n"
+        "▸ HISTORIAL DE FACTURACIÓN\n"
+        f"Facturas registradas: {invoice_count}\n"
+        f"Facturas pagadas: {paid_count}\n"
+        f"Importe pagado registrado: USD {paid_total:,.2f}\n\n"
+        "▸ ACTIVIDAD RECIENTE\n"
+        + ("\n".join(activity_lines) if activity_lines else "• Sin actividad registrada")
+    )
+    keyboard = InlineKeyboardMarkup(
+        customer_action_rows(telegram_id, customer["name"] or "Cliente", customer["username"])
+        + [[InlineKeyboardButton("‹ VOLVER A CLIENTES", callback_data="admin_customers", style="primary")],
+           [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")]]
+    )
+    await present_admin_text_report(update, report, keyboard)
 
 
 async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2491,6 +2610,16 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 f"⚠️ No se pudo enviar la imagen de la factura {invoice_id}. El sistema la marcó como FALLIDA para evitar duplicados."
             )
         return
+    if query.data.startswith("customer_details:"):
+        try:
+            telegram_id = int(query.data.split(":", 1)[1])
+            await admin_customer_details(update, context, telegram_id)
+        except (ValueError, IndexError):
+            await query.message.reply_text("⚠️ ID de cliente no válido.")
+        except Exception:
+            logger.exception("Falló la apertura de la ficha individual del cliente.")
+            await query.message.reply_text("⚠️ No se pudo abrir la ficha del cliente.")
+        return
     if query.data.startswith("view_customer:"):
         try:
             telegram_id = int(query.data.split(":", 1)[1])
@@ -2585,7 +2714,7 @@ def build_admin_application():
     admin_app.add_handler(CommandHandler("buscarcliente", find_customer))
     admin_app.add_handler(CallbackQueryHandler(
         admin_bot_callbacks,
-        pattern=r"^(admin_|av:|ap:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|view_customer:|contact_admin$)",
+        pattern=r"^(admin_|av:|ap:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|customer_details:|view_customer:|contact_admin$)",
     ))
     admin_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_admin_profile_reply))
     admin_app.add_error_handler(error_handler)
