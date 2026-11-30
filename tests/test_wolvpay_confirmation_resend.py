@@ -73,5 +73,27 @@ class WolvPayConfirmationResendTests(unittest.TestCase):
         ))
 
 
+    def test_ambiguous_resend_error_keeps_notification_in_sending(self):
+        handler = next(
+            node for node in TREE.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "admin_resend_payment_confirmation"
+        )
+        source = ast.get_source_segment(BOT_PATH.read_text(encoding="utf-8"), handler)
+        self.assertNotIn("SET image_status='FAILED', image_claimed_at=NULL", source)
+        self.assertIn("outcome='UNKNOWN'", source)
+        self.assertIn("reserva SENDING", source)
+
+    def test_manual_confirmation_error_does_not_release_sending_claim(self):
+        handler = next(
+            node for node in TREE.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "admin_invoice_action"
+        )
+        source = ast.get_source_segment(BOT_PATH.read_text(encoding="utf-8"), handler)
+        self.assertNotIn("SET image_status='FAILED', image_claimed_at=NULL", source)
+        self.assertIn("La reserva se conserva", source)
+        self.assertIn("5 minutos", source)
+
 if __name__ == "__main__":
     unittest.main()
