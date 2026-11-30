@@ -2699,6 +2699,17 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                             "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
                             (invoice_id,),
                         )
+                        db.execute(
+                            """UPDATE invoice_delivery_attempts
+                               SET status='REVIEW',
+                                   finished_at=datetime('now'),
+                                   last_error='Fallo durante el envío; revisar antes de reenviar.'
+                               WHERE attempt_id=(
+                                   SELECT attempt_id FROM invoice_delivery_attempts
+                                   WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
+                               ) AND status='SENDING'""",
+                            (invoice_id,),
+                        )
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar el estado de entrega SSN %s tras un fallo.", invoice_id)
             logger.exception("No se pudo completar la orientación SSN para %s.", invoice_id)
@@ -2816,6 +2827,17 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
                             "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
+                            (invoice_id,),
+                        )
+                        db.execute(
+                            """UPDATE invoice_delivery_attempts
+                               SET status='REVIEW',
+                                   finished_at=datetime('now'),
+                                   last_error='Fallo durante el envío; revisar antes de reenviar.'
+                               WHERE attempt_id=(
+                                   SELECT attempt_id FROM invoice_delivery_attempts
+                                   WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
+                               ) AND status='SENDING'""",
                             (invoice_id,),
                         )
                 except sqlite3.Error:
@@ -7434,6 +7456,17 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                             "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
                             (invoice_id,),
                         )
+                        db.execute(
+                            """UPDATE invoice_delivery_attempts
+                               SET status='REVIEW',
+                                   finished_at=datetime('now'),
+                                   last_error='Fallo durante el envío; revisar antes de reenviar.'
+                               WHERE attempt_id=(
+                                   SELECT attempt_id FROM invoice_delivery_attempts
+                                   WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
+                               ) AND status='SENDING'""",
+                            (invoice_id,),
+                        )
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar la entrega %s tras un fallo de envío.", invoice_id)
             logger.exception("No se pudo enviar la entrega personalizada de la factura %s.", invoice_id)
@@ -7494,6 +7527,17 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     db.execute(
                         "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
+                        (invoice_id,),
+                    )
+                    db.execute(
+                        """UPDATE invoice_delivery_attempts
+                           SET status='REVIEW',
+                               finished_at=datetime('now'),
+                               last_error='Fallo durante el envío; revisar antes de reenviar.'
+                           WHERE attempt_id=(
+                               SELECT attempt_id FROM invoice_delivery_attempts
+                               WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
+                           ) AND status='SENDING'""",
                         (invoice_id,),
                     )
                 raise
@@ -7561,6 +7605,17 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     db.execute(
                         "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
+                        (invoice_id,),
+                    )
+                    db.execute(
+                        """UPDATE invoice_delivery_attempts
+                           SET status='REVIEW',
+                               finished_at=datetime('now'),
+                               last_error='Fallo durante el envío; revisar antes de reenviar.'
+                           WHERE attempt_id=(
+                               SELECT attempt_id FROM invoice_delivery_attempts
+                               WHERE invoice_id=? ORDER BY attempt_id DESC LIMIT 1
+                           ) AND status='SENDING'""",
                         (invoice_id,),
                     )
                 raise
