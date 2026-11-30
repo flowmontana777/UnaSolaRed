@@ -73,28 +73,23 @@ def customer_action_rows(telegram_id, display_name=None, username=None):
     customer_id = int(telegram_id)
     clean_username = str(username or "").strip().lstrip("@")
     actions = []
-    if clean_username:
-        actions.append([
-            InlineKeyboardButton(
-                f"👤 Abrir perfil de {str(display_name or 'Telegram').strip()[:32]}",
-                url=f"https://t.me/{clean_username}",
-                style="primary",
-            ),
-            InlineKeyboardButton(
-                "🔔 Mandar alerta",
-                callback_data=f"notify_customer:{customer_id}",
-                style="success",
-            ),
-        ])
-    else:
-        # Sin username público no se crea un enlace de perfil que Telegram pueda rechazar.
-        actions.append([
-            InlineKeyboardButton(
-                "🔔 Mandar alerta",
-                callback_data=f"notify_customer:{customer_id}",
-                style="success",
-            ),
-        ])
+    profile_url = (
+        f"https://t.me/{clean_username}"
+        if clean_username
+        else f"tg://user?id={customer_id}"
+    )
+    actions.append([
+        InlineKeyboardButton(
+            "👤 IR AL PERFIL",
+            url=profile_url,
+            style="primary",
+        ),
+        InlineKeyboardButton(
+            "🔔 MANDAR ALERTA",
+            callback_data=f"notify_customer:{customer_id}",
+            style="success",
+        ),
+    ])
     actions.append([
         InlineKeyboardButton(
             "▣ Ver ficha",
