@@ -5672,21 +5672,6 @@ async def admin_stats_more(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
-            db.execute("""CREATE TABLE IF NOT EXISTS unared_interactions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, telegram_id INTEGER NOT NULL,
-                username TEXT NOT NULL DEFAULT '', full_name TEXT NOT NULL DEFAULT '',
-                button_key TEXT NOT NULL DEFAULT '', button_label TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
-            columns = {row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")}
-            for column, definition in (
-                ("username", "TEXT NOT NULL DEFAULT ''"),
-                ("full_name", "TEXT NOT NULL DEFAULT ''"),
-                ("button_key", "TEXT NOT NULL DEFAULT ''"),
-                ("button_label", "TEXT NOT NULL DEFAULT ''"),
-                ("created_at", "TEXT NOT NULL DEFAULT ''"),
-            ):
-                if column not in columns:
-                    db.execute(f"ALTER TABLE unared_interactions ADD COLUMN {column} {definition}")
             unique_clients = db.execute(
                 "SELECT COUNT(DISTINCT telegram_id) FROM unared_interactions WHERE telegram_id != ?",
                 (int(BOT_OWNER_ID),)
