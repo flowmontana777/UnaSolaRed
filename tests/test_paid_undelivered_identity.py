@@ -53,6 +53,6 @@ class CustomerLatestInteractionIdentityTests(unittest.TestCase):
         end = source.index("\n\nasync def ", start + 10)
         handler = source[start:end]
         self.assertIn("latest.rowid = (", handler)
-        self.assertIn("ORDER BY COALESCE(candidate.created_at, '') DESC", handler)
+        self.assertIn("ORDER BY candidate.created_at DESC", handler)
         self.assertIn("candidate.rowid DESC", handler)
         self.assertNotIn("MAX(created_at)", handler)
