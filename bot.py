@@ -2554,6 +2554,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     recent_invoices = []
     paid_without_delivery = []
     delivery_invoice_ids = set()
+    delivery_lookup_ready = False
 
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
@@ -2660,6 +2661,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                     row[1] for row in db.execute("PRAGMA table_info(invoice_delivery_status)")
                 }
                 if {"invoice_id", "telegram_id"}.issubset(delivery_lookup_columns):
+                    delivery_lookup_ready = True
                     delivery_invoice_ids = {
                         str(row[0]) for row in db.execute(
                             "SELECT invoice_id FROM invoice_delivery_status WHERE telegram_id=?",
@@ -2705,7 +2707,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                         paid_count += 1
                         if amount_label != "N/D" and amount_value >= 0:
                             paid_total += amount_value
-                        if delivery_lookup_exists and str(invoice_id) not in delivery_invoice_ids:
+                        if delivery_lookup_ready and "invoice_id" in columns and str(invoice_id) not in delivery_invoice_ids:
                             paid_without_delivery.append((
                                 str(created_at or ""), str(table), str(invoice_id), amount_label
                             ))
