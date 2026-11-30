@@ -5397,6 +5397,160 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             await query.message.reply_text("ID no válido.")
         return
 
+async def admin_resend_payment_confirmation(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Retry a failed WolvPay confirmation image once, with global identity and audit checks."""
+    if not is_admin(update.effective_user):
+        await update.effective_message.reply_text("⛔ Acceso denegado.")
+        return
+    if not context.args or len(context.args) != 1:
+        await update.effective_message.reply_text(
+            "Uso: /reenviarconfirmacion ID_FACTURA\n"
+            "Solo permite reintentar una confirmación marcada como FAILED."
+        )
+        return
+
+    invoice_id = str(context.args[0]).strip()
+    admin_user = update.effective_user
+    admin_label = ("@" + admin_user.username) if admin_user.username else str(admin_user.id)
+    confirmed_at = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
+    telegram_id = None
+    amount = None
+
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute("PRAGMA busy_timeout=20000")
+            db.execute("BEGIN IMMEDIATE")
+            resolved, resolve_error = resolve_invoice_source(db, invoice_id)
+            if not resolved:
+                db.rollback()
+                await update.effective_message.reply_text(
+                    "⛔ El ID de factura está duplicado; no se reenviará nada."
+                    if resolve_error == "AMBIGUOUS"
+                    else "⚠️ No se encontró esa factura."
+                )
+                return
+            table_name, _identity = resolved
+            invoice = db.execute(
+                "SELECT telegram_id, amount, status FROM " + table_name + " WHERE invoice_id=?",
+                (invoice_id,),
+            ).fetchone()
+            if not invoice:
+                db.rollback()
+                await update.effective_message.reply_text("⚠️ La factura ya no está disponible.")
+                return
+            telegram_id, amount, payment_status = invoice
+            if str(payment_status or "").upper() != "PAID":
+                db.rollback()
+                await update.effective_message.reply_text("⛔ La factura no figura como PAGADA. No se reenviará.")
+                return
+
+            db.execute("""CREATE TABLE IF NOT EXISTS wolvpay_notifications (
+                invoice_id TEXT PRIMARY KEY,
+                customer_sent INTEGER NOT NULL DEFAULT 0,
+                admin_sent INTEGER NOT NULL DEFAULT 0,
+                approval_status TEXT NOT NULL DEFAULT 'PENDING',
+                image_status TEXT NOT NULL DEFAULT 'PENDING'
+            )""")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(wolvpay_notifications)")}
+            for column, definition in (
+                ("admin_id", "INTEGER"),
+                ("admin_username", "TEXT"),
+                ("confirmed_at", "TEXT"),
+                ("confirmation_method", "TEXT"),
+                ("image_claimed_at", "TEXT"),
+            ):
+                if column not in columns:
+                    db.execute("ALTER TABLE wolvpay_notifications ADD COLUMN " + column + " " + definition)
+            db.execute("INSERT OR IGNORE INTO wolvpay_notifications (invoice_id) VALUES (?)", (invoice_id,))
+            state = db.execute(
+                "SELECT customer_sent, admin_sent, image_status FROM wolvpay_notifications WHERE invoice_id=?",
+                (invoice_id,),
+            ).fetchone()
+            if not state or int(state[0] or 0) != 0 or int(state[1] or 0) != 0 or str(state[2] or "").upper() != "FAILED":
+                db.rollback()
+                await update.effective_message.reply_text(
+                    "ℹ️ Solo se permite reenviar cuando el estado es FAILED y no consta ningún envío previo."
+                )
+                return
+
+            db.execute("""CREATE TABLE IF NOT EXISTS wolvpay_resend_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                invoice_id TEXT NOT NULL,
+                admin_id INTEGER NOT NULL,
+                admin_username TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )""")
+            claim = db.execute(
+                """UPDATE wolvpay_notifications
+                   SET image_status='SENDING', image_claimed_at=CURRENT_TIMESTAMP,
+                       admin_id=?, admin_username=?, confirmed_at=?, confirmation_method='ADMIN_RESEND'
+                   WHERE invoice_id=? AND image_status='FAILED' AND customer_sent=0 AND admin_sent=0""",
+                (int(admin_user.id), admin_label, confirmed_at, invoice_id),
+            )
+            if claim.rowcount != 1:
+                db.rollback()
+                await update.effective_message.reply_text("⌛ Otro proceso ya tomó esta factura. No se duplicará el envío.")
+                return
+            audit = db.execute(
+                """INSERT INTO wolvpay_resend_audit
+                   (invoice_id, admin_id, admin_username, outcome, detail)
+                   VALUES (?, ?, ?, 'SENDING', 'Reintento autorizado desde el bot administrativo')""",
+                (invoice_id, int(admin_user.id), admin_label),
+            )
+            audit_id = audit.lastrowid
+            db.commit()
+
+        main_bot = context.application.bot_data.get("main_bot")
+        if not main_bot:
+            raise RuntimeError("No está disponible UnaRed Bot para enviar al cliente.")
+
+        try:
+            await main_bot.send_photo(
+                chat_id=int(telegram_id),
+                photo="https://i.ibb.co/ccmC4XsG/86-DE6634-72-C2-4544-9-DB5-351541-A91286.png",
+                caption=(
+                    "💚💳 ¡PAGO CONFIRMADO! 💳💚\n\n"
+                    "Tu pago fue verificado correctamente.\n"
+                    f"Factura: {invoice_id}\nImporte: USD {amount}\n\n"
+                    "El equipo de UnaRed continuará con tu solicitud."
+                ),
+            )
+        except Exception as send_error:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute(
+                    "UPDATE wolvpay_notifications SET image_status='FAILED', image_claimed_at=NULL WHERE invoice_id=? AND image_status='SENDING'",
+                    (invoice_id,),
+                )
+                db.execute(
+                    "UPDATE wolvpay_resend_audit SET outcome='FAILED', detail=? WHERE id=? AND outcome='SENDING'",
+                    (str(send_error)[:500], audit_id),
+                )
+            raise
+
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute(
+                """UPDATE wolvpay_notifications
+                   SET image_status='SENT', image_claimed_at=NULL, customer_sent=1, admin_sent=1
+                   WHERE invoice_id=? AND image_status='SENDING'""",
+                (invoice_id,),
+            )
+            db.execute(
+                "UPDATE wolvpay_resend_audit SET outcome='SENT', detail='Telegram aceptó el envío' WHERE id=? AND outcome='SENDING'",
+                (audit_id,),
+            )
+        await update.effective_message.reply_text(
+            f"✅ Confirmación reenviada al cliente {telegram_id}.\n"
+            f"Factura: {invoice_id}\nAutorizó: {admin_label}\nRegistro de auditoría: #{audit_id}"
+        )
+    except Exception:
+        logger.exception("Falló el reenvío de confirmación de pago para %s.", invoice_id)
+        await update.effective_message.reply_text(
+            "⚠️ No se pudo completar el reenvío. Si el estado quedó en SENDING, revisa el historial antes de reintentar."
+        )
+
+
 def build_admin_application():
     admin_app = Application.builder().token(ADMIN_BOT_TOKEN).build()
     admin_app.add_handler(CommandHandler("start", admin_bot_start))
@@ -5404,6 +5558,7 @@ def build_admin_application():
     admin_app.add_handler(CommandHandler("stats", admin_stats))
     # Los callbacks del panel se procesan aquí; los callbacks de otros flujos no se interceptan.
     admin_app.add_handler(CommandHandler("buscarcliente", find_customer))
+    admin_app.add_handler(CommandHandler("reenviarconfirmacion", admin_resend_payment_confirmation))
     admin_app.add_handler(CallbackQueryHandler(
         admin_bot_callbacks,
         pattern=r"^(admin_|av:|ap:|delivery_review:|delivery_retry_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|notify_retry_confirm:|customer_details:|view_customer:|contact_admin$)",
