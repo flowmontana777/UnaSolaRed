@@ -1972,9 +1972,9 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "▸ MODE: RETRO TERMINAL / CYBERPUNK\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "CONSOLA PRIVADA DE CONTROL\n"
-        + delivery_alert_line + "\n"        + ("▸ SYSTEM HEALTH: SIN DIAGNÓSTICO\\n" if health_alert_count is None else f"▸ SYSTEM HEALTH: {health_alert_count} ALERTAS ACTIVAS\\n")
-
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        + delivery_alert_line + "\n"
+        + ("▸ SYSTEM HEALTH: SIN DIAGNÓSTICO\n" if health_alert_count is None else f"▸ SYSTEM HEALTH: {health_alert_count} ALERTAS ACTIVAS\n")
+        + "━━━━━━━━━━━━━━━━━━━━\n"
         "Selecciona un módulo para gestionar clientes, "
         "supervisar actividad y controlar facturación."
     )
