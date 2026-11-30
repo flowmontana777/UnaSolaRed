@@ -7195,6 +7195,11 @@ async def wolvpay_webhook(request):
                         admin_sent INTEGER NOT NULL DEFAULT 0,
                         PRIMARY KEY (invoice_id, provider_status)
                     )""")
+                    status_columns = {row[1] for row in db.execute("PRAGMA table_info(wolvpay_status_notifications)")}
+                    if "customer_claimed_at" not in status_columns:
+                        db.execute("ALTER TABLE wolvpay_status_notifications ADD COLUMN customer_claimed_at TEXT")
+                    if "admin_claimed_at" not in status_columns:
+                        db.execute("ALTER TABLE wolvpay_status_notifications ADD COLUMN admin_claimed_at TEXT")
                     db.execute(
                         "INSERT OR IGNORE INTO wolvpay_status_notifications (invoice_id, provider_status) VALUES (?, ?)",
                         (invoice_id, provider_status),
@@ -7232,8 +7237,11 @@ async def wolvpay_webhook(request):
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute("BEGIN IMMEDIATE")
                         claimed = db.execute(
-                            f"UPDATE wolvpay_status_notifications SET {flag_column}=2 "
-                            f"WHERE invoice_id=? AND provider_status=? AND {flag_column}=0",
+                            f"UPDATE wolvpay_status_notifications SET {flag_column}=2, "
+                            f"{'customer_claimed_at' if target == 'customer' else 'admin_claimed_at'}=CURRENT_TIMESTAMP "
+                            f"WHERE invoice_id=? AND provider_status=? AND "
+                            f"({flag_column}=0 OR ({flag_column}=2 AND "
+                            f"{'customer_claimed_at' if target == 'customer' else 'admin_claimed_at'} < datetime('now','-5 minutes')))",
                             (invoice_id, provider_status),
                         )
                         db.commit()
@@ -7250,14 +7258,16 @@ async def wolvpay_webhook(request):
                         )
                         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                             db.execute(
-                                f"UPDATE wolvpay_status_notifications SET {flag_column}=1 "
+                                f"UPDATE wolvpay_status_notifications SET {flag_column}=1, "
+                                f"{'customer_claimed_at' if target == 'customer' else 'admin_claimed_at'}=NULL "
                                 f"WHERE invoice_id=? AND provider_status=? AND {flag_column}=2",
                                 (invoice_id, provider_status),
                             )
                     except Exception:
                         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                             db.execute(
-                                f"UPDATE wolvpay_status_notifications SET {flag_column}=0 "
+                                f"UPDATE wolvpay_status_notifications SET {flag_column}=0, "
+                                f"{'customer_claimed_at' if target == 'customer' else 'admin_claimed_at'}=NULL "
                                 f"WHERE invoice_id=? AND provider_status=? AND {flag_column}=2",
                                 (invoice_id, provider_status),
                             )
@@ -7311,6 +7321,10 @@ async def wolvpay_webhook(request):
                 db.execute("ALTER TABLE wolvpay_notifications ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'PENDING'")
             if "image_status" not in notification_columns:
                 db.execute("ALTER TABLE wolvpay_notifications ADD COLUMN image_status TEXT NOT NULL DEFAULT 'PENDING'")
+            if "customer_claimed_at" not in notification_columns:
+                db.execute("ALTER TABLE wolvpay_notifications ADD COLUMN customer_claimed_at TEXT")
+            if "admin_claimed_at" not in notification_columns:
+                db.execute("ALTER TABLE wolvpay_notifications ADD COLUMN admin_claimed_at TEXT")
             # Las facturas notificadas por la versión anterior ya recibieron la imagen;
             # se marcan como enviadas para impedir que una actualización las duplique.
             db.execute(
@@ -7367,8 +7381,9 @@ async def wolvpay_webhook(request):
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
                 claimed = db.execute(
-                    "UPDATE wolvpay_notifications SET customer_sent=2 "
-                    "WHERE invoice_id=? AND customer_sent=0 "
+                    "UPDATE wolvpay_notifications SET customer_sent=2, customer_claimed_at=CURRENT_TIMESTAMP "
+                    "WHERE invoice_id=? AND (customer_sent=0 OR "
+                    "(customer_sent=2 AND customer_claimed_at < datetime('now','-5 minutes'))) "
                     "AND image_status NOT IN ('SENDING','SENT')",
                     (invoice_id,),
                 )
@@ -7388,13 +7403,13 @@ async def wolvpay_webhook(request):
                     )
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "UPDATE wolvpay_notifications SET customer_sent=1 WHERE invoice_id=? AND customer_sent=2",
+                            "UPDATE wolvpay_notifications SET customer_sent=1, customer_claimed_at=NULL WHERE invoice_id=? AND customer_sent=2",
                             (invoice_id,),
                         )
                 except Exception:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "UPDATE wolvpay_notifications SET customer_sent=0 WHERE invoice_id=? AND customer_sent=2",
+                            "UPDATE wolvpay_notifications SET customer_sent=0, customer_claimed_at=NULL WHERE invoice_id=? AND customer_sent=2",
                             (invoice_id,),
                         )
                     raise
@@ -7403,8 +7418,9 @@ async def wolvpay_webhook(request):
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
                 claimed = db.execute(
-                    "UPDATE wolvpay_notifications SET admin_sent=2 "
-                    "WHERE invoice_id=? AND admin_sent=0 "
+                    "UPDATE wolvpay_notifications SET admin_sent=2, admin_claimed_at=CURRENT_TIMESTAMP "
+                    "WHERE invoice_id=? AND (admin_sent=0 OR "
+                    "(admin_sent=2 AND admin_claimed_at < datetime('now','-5 minutes'))) "
                     "AND image_status NOT IN ('SENDING','SENT')",
                     (invoice_id,),
                 )
@@ -7421,13 +7437,13 @@ async def wolvpay_webhook(request):
                     )
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "UPDATE wolvpay_notifications SET admin_sent=1 WHERE invoice_id=? AND admin_sent=2",
+                            "UPDATE wolvpay_notifications SET admin_sent=1, admin_claimed_at=NULL WHERE invoice_id=? AND admin_sent=2",
                             (invoice_id,),
                         )
                 except Exception:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "UPDATE wolvpay_notifications SET admin_sent=0 WHERE invoice_id=? AND admin_sent=2",
+                            "UPDATE wolvpay_notifications SET admin_sent=0, admin_claimed_at=NULL WHERE invoice_id=? AND admin_sent=2",
                             (invoice_id,),
                         )
                     raise
