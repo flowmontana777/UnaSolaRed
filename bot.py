@@ -3339,9 +3339,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 InlineKeyboardButton("🧾 Mis facturas", callback_data="profile_invoices"),
             ],
             [
+                InlineKeyboardButton("📦 Mis pedidos", callback_data="profile_orders"),
                 InlineKeyboardButton("🔄 Movimientos", callback_data="profile_movements"),
-                InlineKeyboardButton("📋 Mis solicitudes", callback_data="ssn_status"),
             ],
+            [InlineKeyboardButton("📋 Mis solicitudes", callback_data="ssn_status")],
             [InlineKeyboardButton("👤 Comprar Perfiles", callback_data="tool_profiles")],
             [InlineKeyboardButton("📞𝐀𝐥𝐪𝐮𝐢𝐥𝐚𝐫 𝐋𝐢𝐧𝐞𝐚 𝐃𝐚𝐲𝐥𝐞𝐫", callback_data="tool_dayler", style="success")],
             [InlineKeyboardButton("🗂️ 𝐏𝐚𝐠𝐢𝐧𝐚 𝐛𝐮𝐲 𝐂𝐂", callback_data="tool_pages", style="primary")],
@@ -3358,6 +3359,103 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"💰 SALDO DISPONIBLE: US${balance}\n\n"
             "Administra tu cuenta o selecciona uno de los servicios disponibles.",
             reply_markup=profile_keyboard,
+        )
+        return
+
+    if choice == "profile_orders":
+        user = update.effective_user
+        orders = []
+        try:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                delivery_table_exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
+                ).fetchone() is not None
+                delivered_ids = set()
+                if delivery_table_exists:
+                    delivered_ids = {
+                        str(row[0]) for row in db.execute(
+                            "SELECT invoice_id FROM invoice_delivery_status WHERE telegram_id=?",
+                            (user.id,),
+                        ).fetchall()
+                    }
+
+                service_names = {
+                    "bill_invoices": "Pago de servicios",
+                    "dayler_invoices": "Línea Dayler",
+                    "pyp_invoices": "Método PyP",
+                    "demo_bot_invoices": "Servicio digital",
+                    "pages_invoices": "Páginas web",
+                    "icloud_invoices": "iCloud",
+                    "loans_invoices": "Préstamos",
+                    "edit_upload_invoices": "Edición de documentos",
+                    "ssn_assistance_invoices": "Asistencia de perfil",
+                    "wallet_topup_invoices": "Recarga de saldo",
+                    "bank_statement_invoices": "Extracto bancario",
+                }
+                for table_name in INVOICE_TABLES:
+                    exists = db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                        (table_name,),
+                    ).fetchone()
+                    if not exists:
+                        continue
+                    columns = {row[1] for row in db.execute("PRAGMA table_info(" + table_name + ")")}
+                    if not {"invoice_id", "telegram_id", "amount", "status"}.issubset(columns):
+                        continue
+                    date_column = "created_at" if "created_at" in columns else "NULL"
+                    extra_column = "request_status" if "request_status" in columns else "NULL"
+                    rows = db.execute(
+                        "SELECT invoice_id, amount, status, " + date_column + ", " + extra_column +
+                        " FROM " + table_name + " WHERE telegram_id=?",
+                        (user.id,),
+                    ).fetchall()
+                    for invoice_id, amount, payment_status, created_at, request_status in rows:
+                        payment_status = str(payment_status or "UNKNOWN").upper()
+                        service_status = str(request_status or "").upper()
+                        if payment_status in ("CANCELLED", "CANCELED", "REJECTED", "EXPIRED"):
+                            state = {
+                                "CANCELLED": "❌ Cancelado", "CANCELED": "❌ Cancelado",
+                                "REJECTED": "⛔ Rechazado", "EXPIRED": "⌛ Expirado",
+                            }[payment_status]
+                        elif payment_status == "PENDING":
+                            state = "🟡 Pendiente de pago"
+                        elif service_status == "COMPLETED" or str(invoice_id) in delivered_ids:
+                            state = "🟢 Completado"
+                        elif service_status == "PROCESSING":
+                            state = "🔵 En proceso"
+                        elif payment_status == "PAID":
+                            state = "🔵 Pago confirmado · preparando pedido"
+                        else:
+                            state = "ℹ️ " + payment_status.replace("_", " ").title()
+                        orders.append((
+                            str(created_at or ""), service_names.get(table_name, "Servicio UnaRed"),
+                            str(invoice_id), str(amount), state
+                        ))
+            orders.sort(key=lambda item: item[0], reverse=True)
+            orders = orders[:10]
+        except sqlite3.Error:
+            logger.exception("No se pudieron consultar los pedidos del cliente %s.", user.id)
+            await query.message.reply_text("⚠️ No pudimos cargar tus pedidos en este momento.")
+            return
+
+        order_lines = [
+            f"📦 {service}\n"
+            f"💵 Importe: USD {amount}\n"
+            f"📍 Estado: {state}\n"
+            f"🧾 Factura: {invoice_id}"
+            + (f"\n🕒 {created_at}" if created_at else "")
+            for created_at, service, invoice_id, amount, state in orders
+        ]
+        await query.message.reply_text(
+            "💚 UNARED | MIS PEDIDOS\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            + ("\n\n".join(order_lines) if order_lines else "Todavía no tienes pedidos registrados.")
+            + "\n\n🔄 Consulta esta sección nuevamente para ver los cambios de estado.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🔄 Actualizar pedidos", callback_data="profile_orders")],
+                [InlineKeyboardButton("👤 Volver a Mi Perfil", callback_data="my_profile")],
+                [InlineKeyboardButton("⬅️ Menú principal", callback_data="menu_home")],
+            ]),
         )
         return
 
