@@ -1401,8 +1401,8 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
     paid_label = "◉ PAGADAS SIN ENTREGA" if paid_without_delivery is None else f"◉ PAGADAS SIN ENTREGA · {paid_without_delivery}"
     review_label = "⚠ REVISIÓN / REINTENTO" if delivery_review_count is None else f"⚠ REVISIÓN / REINTENTO · {delivery_review_count}"
     health_label = (
-        "⚠ SYSTEM HEALTH · " + str(health_alert_count) + " ALERTAS" if health_alert_count
-        else ("⌁ SYSTEM HEALTH / DIAGNÓSTICO" if health_alert_count is None else "✓ SYSTEM HEALTH · OK")
+        "⚠ DIAGNÓSTICO · " + str(health_alert_count) + " ALERTAS" if health_alert_count
+        else ("⌁ DIAGNÓSTICO" if health_alert_count is None else "✓ DIAGNÓSTICO · OK")
     )
     return InlineKeyboardMarkup([
         [
@@ -1417,10 +1417,10 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
         [InlineKeyboardButton(review_label, callback_data="admin_delivery_reviews", style="danger")],
         [InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger")],
         [InlineKeyboardButton(health_label, callback_data="admin_system_health", style="danger" if health_alert_count else None)],
-        [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts")],
+        [InlineKeyboardButton("⌁ CENTRO ALERTAS", callback_data="admin_system_health_alerts")],
         [InlineKeyboardButton("🚨 COLA PRIORITARIA", callback_data="admin_alert_priority", style="danger")],
-        [InlineKeyboardButton("▧ CONCILIACIÓN DE FACTURAS", callback_data="admin_invoice_reconciliation")],
-        [InlineKeyboardButton("▤ HISTORIAL DE NOTIFICACIONES", callback_data="admin_notification_history")],
+        [InlineKeyboardButton("▧ CONCILIAR FACTURAS", callback_data="admin_invoice_reconciliation")],
+        [InlineKeyboardButton("▤ HISTORIAL DE AVISOS", callback_data="admin_notification_history")],
     ])
 
 
@@ -2591,7 +2591,7 @@ async def admin_alert_priority(update: Update, context: ContextTypes.DEFAULT_TYP
 
     keyboard_rows.extend([
         [InlineKeyboardButton("↻ ACTUALIZAR COLA", callback_data="admin_alert_priority")],
-        [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts")],
+        [InlineKeyboardButton("⌁ CENTRO ALERTAS", callback_data="admin_system_health_alerts")],
         [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
     ])
     await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
