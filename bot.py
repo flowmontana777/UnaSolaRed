@@ -2158,7 +2158,9 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             )
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute(
-                    "UPDATE wolvpay_notifications SET image_status='SENT' WHERE invoice_id=? AND image_status='SENDING'",
+                    """UPDATE wolvpay_notifications
+                       SET image_status='SENT', customer_sent=1, admin_sent=1
+                       WHERE invoice_id=? AND image_status='SENDING'""",
                     (invoice_id,),
                 )
             await query.message.reply_text(
