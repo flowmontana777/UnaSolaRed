@@ -872,6 +872,58 @@ async def ask_for_details(query, context, service):
 INVOICE_TABLES = ("bill_invoices", "dayler_invoices", "pyp_invoices", "demo_bot_invoices", "pages_invoices", "icloud_invoices", "loans_invoices", "edit_upload_invoices", "ssn_assistance_invoices", "wallet_topup_invoices", "bank_statement_invoices")
 
 
+def ensure_invoice_delivery_schema(db):
+    """Migra el registro de entregas conservando todos los registros históricos."""
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS invoice_delivery_status (
+            invoice_id TEXT PRIMARY KEY,
+            telegram_id INTEGER NOT NULL,
+            delivered_by INTEGER NOT NULL,
+            delivered_at TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'SENT',
+            attempted_at TEXT,
+            last_error TEXT
+        )
+    """)
+    columns = {row[1] for row in db.execute("PRAGMA table_info(invoice_delivery_status)")}
+    if "status" not in columns:
+        db.execute("ALTER TABLE invoice_delivery_status ADD COLUMN status TEXT NOT NULL DEFAULT 'SENT'")
+    if "attempted_at" not in columns:
+        db.execute("ALTER TABLE invoice_delivery_status ADD COLUMN attempted_at TEXT")
+    if "last_error" not in columns:
+        db.execute("ALTER TABLE invoice_delivery_status ADD COLUMN last_error TEXT")
+    db.execute("""
+        CREATE TRIGGER IF NOT EXISTS trg_invoice_delivery_reserve
+        AFTER INSERT ON invoice_delivery_status
+        WHEN NEW.status='SENT' AND NEW.delivered_at <> ''
+        BEGIN
+            UPDATE invoice_delivery_status
+            SET status='SENDING', attempted_at=NEW.delivered_at, delivered_at='', last_error=NULL
+            WHERE invoice_id=NEW.invoice_id;
+        END
+    """)
+
+
+def update_invoice_delivery_status(invoice_id, status, error=None):
+    """Registra el resultado de Telegram sin borrar evidencia del intento."""
+    status = str(status).upper()
+    if status not in ("SENT", "FAILED", "REVIEW", "SENDING"):
+        raise ValueError("Estado de entrega no permitido.")
+    now = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
+    safe_error = str(error)[:500] if error else None
+    with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+        db.execute("PRAGMA busy_timeout=30000")
+        ensure_invoice_delivery_schema(db)
+        db.execute(
+            """UPDATE invoice_delivery_status
+               SET status=?,
+                   delivered_at=CASE WHEN ?='SENT' THEN ? ELSE delivered_at END,
+                   last_error=?
+               WHERE invoice_id=?""",
+            (status, status, now, safe_error, str(invoice_id)),
+        )
+
+
 def ensure_order_tracking_columns(db):
     """Prepara fechas de seguimiento sin alterar facturas ni estados existentes."""
     for table_name in INVOICE_TABLES:
@@ -2137,12 +2189,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     await query.message.reply_text("⚠️ La factura BOT SSN no existe o no tiene el pago confirmado.")
                     return
                 telegram_id = int(row[0])
-                db.execute("""CREATE TABLE IF NOT EXISTS invoice_delivery_status (
-                    invoice_id TEXT PRIMARY KEY,
-                    telegram_id INTEGER NOT NULL,
-                    delivered_by INTEGER NOT NULL,
-                    delivered_at TEXT NOT NULL
-                )""")
+                ensure_invoice_delivery_schema(db)
                 cursor = db.execute(
                     "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
                     (invoice_id, telegram_id, int(update.effective_user.id), datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")),
@@ -2165,6 +2212,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 ]]),
                 disable_web_page_preview=True,
             )
+            update_invoice_delivery_status(invoice_id, "SENT")
             customer_delivery_sent = True
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ Orientación SSN entregada: {label}.")
@@ -2173,8 +2221,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 try:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
-                            (invoice_id, int(update.effective_user.id)),
+                            "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
+                            (invoice_id,),
                         )
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar el estado de entrega SSN %s tras un fallo.", invoice_id)
@@ -2263,12 +2311,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     await query.message.reply_text(f"⚠️ La factura BOT {product.upper()} no existe o no tiene el pago confirmado.")
                     return
                 telegram_id = int(row[0])
-                db.execute("""CREATE TABLE IF NOT EXISTS invoice_delivery_status (
-                    invoice_id TEXT PRIMARY KEY,
-                    telegram_id INTEGER NOT NULL,
-                    delivered_by INTEGER NOT NULL,
-                    delivered_at TEXT NOT NULL
-                )""")
+                ensure_invoice_delivery_schema(db)
                 cursor = db.execute("INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)", (invoice_id, telegram_id, int(update.effective_user.id), datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")))
                 if cursor.rowcount != 1:
                     await query.message.reply_text("ℹ️ Esta factura ya estaba marcada como ENTREGADA.")
@@ -2289,6 +2332,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 ]]),
                 disable_web_page_preview=True,
             )
+            update_invoice_delivery_status(invoice_id, "SENT")
             customer_delivery_sent = True
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ BOT {product.upper()} entregado correctamente mediante {label}.")
@@ -2297,8 +2341,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 try:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
-                            (invoice_id, int(update.effective_user.id)),
+                            "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
+                            (invoice_id,),
                         )
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar el estado de entrega BOT %s tras un fallo.", invoice_id)
@@ -3947,6 +3991,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 ensure_order_tracking_columns(db)
+                ensure_invoice_delivery_schema(db)
                 delivery_table_exists = db.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
                 ).fetchone() is not None
@@ -3958,7 +4003,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     if {"invoice_id", "telegram_id"}.issubset(delivery_columns):
                         delivered_ids = {
                             str(row[0]) for row in db.execute(
-                                "SELECT invoice_id FROM invoice_delivery_status WHERE telegram_id=?",
+                                "SELECT invoice_id FROM invoice_delivery_status WHERE telegram_id=? AND status='SENT'",
                                 (user.id,),
                             ).fetchall()
                         }
@@ -6712,12 +6757,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                     context.user_data.pop("invoice_delivery_request", None)
                     await update.message.reply_text("⚠️ La factura ya no está disponible o el pago no figura como confirmado.")
                     return
-                db.execute("""CREATE TABLE IF NOT EXISTS invoice_delivery_status (
-                    invoice_id TEXT PRIMARY KEY,
-                    telegram_id INTEGER NOT NULL,
-                    delivered_by INTEGER NOT NULL,
-                    delivered_at TEXT NOT NULL
-                )""")
+                ensure_invoice_delivery_schema(db)
                 cursor = db.execute(
                     "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
                     (
@@ -6745,6 +6785,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 ),
                 disable_web_page_preview=True,
             )
+            update_invoice_delivery_status(invoice_id, "SENT")
             customer_delivery_sent = True
             context.user_data.pop("invoice_delivery_request", None)
             await update.message.reply_text(f"✅ Entrega enviada al cliente. Factura: {invoice_id}")
@@ -6753,8 +6794,8 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 try:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
-                            "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
-                            (invoice_id, int(update.effective_user.id)),
+                            "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
+                            (invoice_id,),
                         )
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar la entrega %s tras un fallo de envío.", invoice_id)
@@ -6791,12 +6832,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                     context.user_data.pop("bot_check_delivery_request", None)
                     await update.message.reply_text("⚠️ La factura BOT CHECK ya no está disponible o no tiene el pago confirmado.")
                     return
-                db.execute("""CREATE TABLE IF NOT EXISTS invoice_delivery_status (
-                    invoice_id TEXT PRIMARY KEY,
-                    telegram_id INTEGER NOT NULL,
-                    delivered_by INTEGER NOT NULL,
-                    delivered_at TEXT NOT NULL
-                )""")
+                ensure_invoice_delivery_schema(db)
                 cursor = db.execute(
                     "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
                     (invoice_id, telegram_id, int(update.effective_user.id),
@@ -6825,10 +6861,11 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             except Exception:
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     db.execute(
-                        "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
-                        (invoice_id, int(update.effective_user.id)),
+                        "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
+                        (invoice_id,),
                     )
                 raise
+            update_invoice_delivery_status(invoice_id, "SENT")
             context.user_data.pop("bot_check_delivery_request", None)
             await update.message.reply_text(
                 f"✅ BOT BIN · Opción {choice} enviada al cliente. Factura: {invoice_id}"
@@ -6867,12 +6904,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                     context.user_data.pop("bot_license_delivery_request", None)
                     await update.message.reply_text("⚠️ La factura BOT LICENCIA ya no está disponible o no tiene el pago confirmado.")
                     return
-                db.execute("""CREATE TABLE IF NOT EXISTS invoice_delivery_status (
-                    invoice_id TEXT PRIMARY KEY,
-                    telegram_id INTEGER NOT NULL,
-                    delivered_by INTEGER NOT NULL,
-                    delivered_at TEXT NOT NULL
-                )""")
+                ensure_invoice_delivery_schema(db)
                 cursor = db.execute(
                     "INSERT OR IGNORE INTO invoice_delivery_status (invoice_id, telegram_id, delivered_by, delivered_at) VALUES (?, ?, ?, ?)",
                     (invoice_id, telegram_id, int(update.effective_user.id),
@@ -6901,10 +6933,11 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             except Exception:
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     db.execute(
-                        "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
-                        (invoice_id, int(update.effective_user.id)),
+                        "UPDATE invoice_delivery_status SET status='REVIEW', last_error='Fallo durante el envío; revisar antes de reenviar.' WHERE invoice_id=?",
+                        (invoice_id,),
                     )
                 raise
+            update_invoice_delivery_status(invoice_id, "SENT")
             context.user_data.pop("bot_license_delivery_request", None)
             await update.message.reply_text(
                 f"✅ BOT LICENCIA · Opción {choice} enviada al cliente. Factura: {invoice_id}"
