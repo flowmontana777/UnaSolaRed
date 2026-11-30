@@ -7197,38 +7197,69 @@ async def wolvpay_webhook(request):
                         "INSERT OR IGNORE INTO wolvpay_status_notifications (invoice_id, provider_status) VALUES (?, ?)",
                         (invoice_id, provider_status),
                     )
-                    state = db.execute(
-                        "SELECT customer_sent, admin_sent FROM wolvpay_status_notifications "
-                        "WHERE invoice_id=? AND provider_status=?",
-                        (invoice_id, provider_status),
-                    ).fetchone()
+
+                # EXPIRED solo cierra facturas que aún siguen pendientes;
+                # nunca sobrescribe un pago ya acreditado o confirmado manualmente.
+                if provider_status == "EXPIRED":
+                    expired_tables = {
+                        "dayler": "dayler_invoices", "pyp": "pyp_invoices",
+                        "pages": "pages_invoices", "icloud": "icloud_invoices",
+                        "demo": "demo_bot_invoices", "bill": "bill_invoices",
+                        "bank_statement": "bank_statement_invoices",
+                        "edit_upload": "edit_upload_invoices",
+                        "ssn_assistance": "ssn_assistance_invoices",
+                        "wallet_topup": "wallet_topup_invoices",
+                        "loans": "loans_invoices",
+                    }
+                    expired_table = expired_tables.get(invoice_type)
+                    if expired_table:
+                        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                            db.execute(
+                                f"UPDATE {expired_table} SET status='EXPIRED' "
+                                "WHERE invoice_id=? AND status='PENDING'",
+                                (invoice_id,),
+                            )
 
                 application = request.app["telegram_application"]
-                if not state[0]:
-                    await application.bot.send_message(
-                        chat_id=int(telegram_id),
-                        text=f"{customer_title}\n\n{customer_detail}\n\n🧾 Factura: {invoice_id}",
-                        disable_web_page_preview=True,
-                    )
+                for target, flag_column, chat_id, message_text in (
+                    ("customer", "customer_sent", int(telegram_id),
+                     f"{customer_title}\n\n{customer_detail}\n\n🧾 Factura: {invoice_id}"),
+                    ("admin", "admin_sent", int(BOT_OWNER_ID),
+                     f"{admin_title}\n\n{admin_detail}\n\nCliente Telegram ID: {telegram_id}\nFactura: {invoice_id}"),
+                ):
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                        db.execute(
-                            "UPDATE wolvpay_status_notifications SET customer_sent=1 "
-                            "WHERE invoice_id=? AND provider_status=?",
+                        db.execute("BEGIN IMMEDIATE")
+                        claimed = db.execute(
+                            f"UPDATE wolvpay_status_notifications SET {flag_column}=2 "
+                            f"WHERE invoice_id=? AND provider_status=? AND {flag_column}=0",
                             (invoice_id, provider_status),
                         )
-                if not state[1]:
-                    admin_bot = application.bot_data.get("admin_bot") or application.bot
-                    await admin_bot.send_message(
-                        chat_id=int(BOT_OWNER_ID),
-                        text=f"{admin_title}\n\n{admin_detail}\n\n"
-                             f"Cliente Telegram ID: {telegram_id}\nFactura: {invoice_id}",
-                    )
-                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                        db.execute(
-                            "UPDATE wolvpay_status_notifications SET admin_sent=1 "
-                            "WHERE invoice_id=? AND provider_status=?",
-                            (invoice_id, provider_status),
+                        db.commit()
+                    if claimed.rowcount != 1:
+                        continue
+                    try:
+                        sender = application.bot if target == "customer" else (
+                            application.bot_data.get("admin_bot") or application.bot
                         )
+                        await sender.send_message(
+                            chat_id=chat_id,
+                            text=message_text,
+                            disable_web_page_preview=True,
+                        )
+                        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                            db.execute(
+                                f"UPDATE wolvpay_status_notifications SET {flag_column}=1 "
+                                f"WHERE invoice_id=? AND provider_status=? AND {flag_column}=2",
+                                (invoice_id, provider_status),
+                            )
+                    except Exception:
+                        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                            db.execute(
+                                f"UPDATE wolvpay_status_notifications SET {flag_column}=0 "
+                                f"WHERE invoice_id=? AND provider_status=? AND {flag_column}=2",
+                                (invoice_id, provider_status),
+                            )
+                        raise
             except Exception:
                 logger.exception("Could not notify intermediate WolvPay status %s for %s.", provider_status, invoice_id)
                 return web.Response(status=500, text="Intermediate payment notification failed.")
