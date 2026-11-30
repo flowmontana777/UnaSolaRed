@@ -1593,10 +1593,67 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
             await message.reply_text("⚠️ No se pudo cargar la cola de entregas. Revisa los registros de Railway.")
 
 
+def get_admin_delivery_alert_counts():
+    """Cuenta facturas pagadas sin entrega y entregas en revisión; solo lectura."""
+    deliverable_tables = (
+        "bill_invoices", "dayler_invoices", "pyp_invoices", "demo_bot_invoices",
+        "pages_invoices", "icloud_invoices", "loans_invoices",
+        "edit_upload_invoices", "bank_statement_invoices",
+    )
+    paid_without_delivery = 0
+    review_count = 0
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=10) as db:
+            db.execute("PRAGMA busy_timeout=10000")
+            delivery_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
+            ).fetchone()
+            if delivery_exists:
+                review_count = int(db.execute(
+                    "SELECT COUNT(*) FROM invoice_delivery_status WHERE status IN ('REVIEW','FAILED')"
+                ).fetchone()[0] or 0)
+            for table_name in deliverable_tables:
+                exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                    (table_name,),
+                ).fetchone()
+                if not exists:
+                    continue
+                columns = {row[1] for row in db.execute("PRAGMA table_info(" + table_name + ")")}
+                if not {"invoice_id", "status"}.issubset(columns):
+                    continue
+                if delivery_exists:
+                    count = db.execute(
+                        "SELECT COUNT(*) FROM " + table_name +
+                        " WHERE UPPER(TRIM(COALESCE(status,'')))='PAID' "
+                        "AND NOT EXISTS (SELECT 1 FROM invoice_delivery_status d "
+                        "WHERE d.invoice_id=" + table_name + ".invoice_id)"
+                    ).fetchone()[0]
+                else:
+                    count = db.execute(
+                        "SELECT COUNT(*) FROM " + table_name +
+                        " WHERE UPPER(TRIM(COALESCE(status,'')))='PAID'"
+                    ).fetchone()[0]
+                paid_without_delivery += int(count or 0)
+    except (sqlite3.Error, TypeError, ValueError):
+        logger.exception("No se pudieron calcular los avisos de entrega del panel.")
+        return None, None
+    return paid_without_delivery, review_count
+
+
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user):
         await update.effective_message.reply_text("⛔ Panel privado.")
         return
+
+    paid_without_delivery, delivery_review_count = get_admin_delivery_alert_counts()
+    if paid_without_delivery is None or delivery_review_count is None:
+        delivery_alert_line = "▸ DELIVERY ALERTS: NO DISPONIBLES · REVISAR LOGS"
+    else:
+        delivery_alert_line = (
+            f"▸ PAGADAS SIN ENTREGA: {paid_without_delivery}  ·  "
+            f"EN REVISIÓN: {delivery_review_count}"
+        )
 
     caption = (
         "╔══════════════════════╗\n"
@@ -1605,7 +1662,9 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "▸ SYSTEM: ONLINE   ▸ ACCESS: ROOT\n"
         "▸ MODE: RETRO TERMINAL / CYBERPUNK\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "CONSOLA PRIVADA DE CONTROL\n\n"
+        "CONSOLA PRIVADA DE CONTROL\n"
+        + delivery_alert_line + "\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
         "Selecciona un módulo para gestionar clientes, "
         "supervisar actividad y controlar facturación."
     )
