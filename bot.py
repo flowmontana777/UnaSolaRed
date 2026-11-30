@@ -835,6 +835,38 @@ def ensure_order_tracking_columns(db):
         )
 
 
+
+async def notify_order_status_once(bot, invoice_id, telegram_id, status, message_text):
+    """Envía una sola notificación por factura y estado, incluso ante callbacks repetidos."""
+    invoice_id = str(invoice_id)
+    status = str(status).upper()
+    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS order_status_notifications (
+                invoice_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                telegram_id INTEGER NOT NULL,
+                sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (invoice_id, status)
+            )
+        """)
+        cursor = db.execute(
+            "INSERT OR IGNORE INTO order_status_notifications (invoice_id, status, telegram_id) VALUES (?, ?, ?)",
+            (invoice_id, status, int(telegram_id)),
+        )
+        if cursor.rowcount != 1:
+            return False
+    try:
+        await bot.send_message(chat_id=int(telegram_id), text=message_text, disable_web_page_preview=True)
+        return True
+    except Exception:
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute(
+                "DELETE FROM order_status_notifications WHERE invoice_id=? AND status=? AND telegram_id=?",
+                (invoice_id, status, int(telegram_id)),
+            )
+        raise
+
 def wolvpay_delivery_keyboard(invoice_id, table_name):
     """Build the correct next-step form after a payment has been confirmed."""
     if table_name == "wallet_topup_invoices":
@@ -1666,22 +1698,38 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             if current_status == "COMPLETED":
                 await query.message.reply_text("ℹ️ Esta solicitud ya fue completada.")
                 return
+            transitioned = False
+            invoice_id = None
             if action == "profile_req_process":
-                db.execute(
-                    "UPDATE ssn_profile_requests SET status='PROCESSING', updated_at=CURRENT_TIMESTAMP WHERE request_id=?",
+                cursor = db.execute(
+                    "UPDATE ssn_profile_requests SET status='PROCESSING', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status IN ('PENDING','PAID')",
                     (request_id,),
                 )
+                transitioned = cursor.rowcount == 1
+                invoice_row = db.execute(
+                    "SELECT invoice_id FROM ssn_profile_requests WHERE request_id=?",
+                    (request_id,),
+                ).fetchone()
+                invoice_id = str(invoice_row[0]) if invoice_row and invoice_row[0] else f"PROFILE-REQUEST-{request_id}"
                 db.execute(
-                    "UPDATE ssn_assistance_invoices SET request_status='PROCESSING' WHERE invoice_id=(SELECT invoice_id FROM ssn_profile_requests WHERE request_id=?)",
+                    "UPDATE ssn_assistance_invoices SET request_status='PROCESSING' WHERE invoice_id=(SELECT invoice_id FROM ssn_profile_requests WHERE request_id=?) AND request_status IN ('PENDING','PAID')",
                     (request_id,),
                 )
         if action == "profile_req_process":
-            main_bot = context.application.bot_data.get("main_bot") or context.application.bot
-            await main_bot.send_message(
-                chat_id=telegram_id,
-                text="⌛️ UNARED | SOLICITUD EN PROCESO\n\nTu solicitud de actualización de dirección está siendo revisada.",
-            )
-            await query.message.reply_text(f"⌛️ Solicitud #{request_id} marcada EN PROCESO.")
+            if transitioned:
+                main_bot = context.application.bot_data.get("main_bot") or context.application.bot
+                try:
+                    await notify_order_status_once(
+                        main_bot, invoice_id, telegram_id, "PROCESSING",
+                        "⌛️ UNARED | SOLICITUD EN PROCESO\\n\\nTu solicitud de actualización de dirección está siendo revisada. Te avisaremos cuando esté completada.",
+                    )
+                except Exception:
+                    logger.exception("No se pudo notificar el inicio de la solicitud %s.", request_id)
+                    await query.message.reply_text("⚠️ La solicitud se marcó en proceso, pero no se pudo enviar el aviso.")
+                    return
+                await query.message.reply_text(f"⌛️ Solicitud #{request_id} marcada EN PROCESO.")
+            else:
+                await query.message.reply_text(f"ℹ️ La solicitud #{request_id} ya estaba en proceso o cambió de estado.")
         else:
             context.user_data["profile_request_reply_id"] = request_id
             await query.message.reply_text(
@@ -1693,44 +1741,55 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     if query.data.startswith("ssn_process:") or query.data.startswith("ssn_complete:"):
         action, invoice_id = query.data.split(":", 1)
+        target_status = "PROCESSING" if action == "ssn_process" else "COMPLETED"
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
             row = db.execute(
                 "SELECT telegram_id, status, request_status FROM ssn_assistance_invoices WHERE invoice_id=?",
                 (invoice_id,),
             ).fetchone()
-            if not row or str(row[1]).upper() != "PAID":
+            if not row or str(row[1] or "").upper() != "PAID":
                 await query.message.reply_text("⚠️ La solicitud no existe o WolvPay aún no confirma el pago.")
                 return
             telegram_id, _, current_request_status = row
-            if action == "ssn_process":
-                db.execute(
-                    "UPDATE ssn_assistance_invoices SET request_status='PROCESSING' WHERE invoice_id=? AND request_status IN ('PAID','PROCESSING')",
+            current_request_status = str(current_request_status or "PAID").upper()
+            if current_request_status == target_status:
+                await query.message.reply_text(
+                    "ℹ️ Esta solicitud ya está " + ("EN PROCESO." if target_status == "PROCESSING" else "COMPLETADA.")
+                )
+                return
+            if target_status == "PROCESSING":
+                cursor = db.execute(
+                    "UPDATE ssn_assistance_invoices SET request_status='PROCESSING' WHERE invoice_id=? AND request_status IN ('PAID','PENDING')",
                     (invoice_id,),
                 )
                 customer_text = (
-                    "⌛️ UNARED | SOLICITUD EN PROCESO\n\n"
-                    "Tu pago fue confirmado. "
-                    "⌛️."
+                    "⌛️ UNARED | SOLICITUD EN PROCESO\\n\\n"
+                    "Tu pago fue confirmado y nuestro equipo está trabajando en tu solicitud. "
+                    "Te avisaremos cuando esté completada."
                 )
                 keyboard = InlineKeyboardMarkup([[
                     InlineKeyboardButton("✅ Marcar como completada", callback_data=f"ssn_complete:{invoice_id}")
                 ]])
             else:
-                db.execute(
-                    "UPDATE ssn_assistance_invoices SET request_status='COMPLETED' WHERE invoice_id=? AND request_status IN ('PAID','PROCESSING')",
+                cursor = db.execute(
+                    "UPDATE ssn_assistance_invoices SET request_status='COMPLETED' WHERE invoice_id=? AND request_status IN ('PAID','PROCESSING','PENDING')",
                     (invoice_id,),
                 )
                 customer_text = (
-                    "✅ UNARED | SOLICITUD COMPLETADA\n\n"
+                    "✅ UNARED | SOLICITUD COMPLETADA\\n\\n"
                     "Tu solicitud de orientación fue completada. Para recuperar tu SSN, utiliza los canales oficiales de la SSA: "
                     "https://t.me/ForestSearch4_bot?start=r_5864523026"
                 )
                 keyboard = None
+            transitioned = cursor.rowcount == 1
+        if not transitioned:
+            await query.message.reply_text("ℹ️ La solicitud ya cambió de estado. Actualiza el panel para ver su estado actual.")
+            return
         try:
             main_bot = context.application.bot_data.get("main_bot") or context.application.bot
-            await main_bot.send_message(chat_id=int(telegram_id), text=customer_text, disable_web_page_preview=True)
+            await notify_order_status_once(main_bot, invoice_id, int(telegram_id), target_status, customer_text)
             await query.message.reply_text(
-                "✅ Estado actualizado: " + ("EN PROCESO" if action == "ssn_process" else "COMPLETADA") + f"\nFactura: {invoice_id}"
+                "✅ Estado actualizado: " + ("EN PROCESO" if target_status == "PROCESSING" else "COMPLETADA") + f"\\nFactura: {invoice_id}"
             )
             await query.message.edit_reply_markup(reply_markup=keyboard)
         except Exception:
