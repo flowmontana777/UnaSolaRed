@@ -3127,6 +3127,27 @@ async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                 "first_seen": current.get("first_seen", ""),
                                 "last_seen": row[2] or current.get("last_seen", ""),
                             }
+
+                # Conserva la búsqueda histórica de clientes que solo tienen facturas.
+                if tid not in matches:
+                    for table in INVOICE_TABLES:
+                        exists = db.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+                        ).fetchone()
+                        if not exists:
+                            continue
+                        cols = {c[1] for c in db.execute(f"PRAGMA table_info({table})")}
+                        if "telegram_id" in cols:
+                            invoice_row = db.execute(
+                                f"SELECT telegram_id FROM {table} WHERE telegram_id=? LIMIT 1",
+                                (tid,),
+                            ).fetchone()
+                            if invoice_row:
+                                matches[tid] = {
+                                    "username": "", "name": "Cliente con factura",
+                                    "first_seen": "", "last_seen": "",
+                                }
+                                break
             else:
                 term = raw_query.lstrip("@").strip()
                 if len(term) < 2:
