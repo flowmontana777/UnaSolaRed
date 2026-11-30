@@ -88,7 +88,7 @@ class WolvPayConfirmationResendTests(unittest.TestCase):
         handler = next(
             node for node in TREE.body
             if isinstance(node, ast.AsyncFunctionDef)
-            and node.name == "admin_invoice_action"
+            and node.name == "admin_bot_callbacks"
         )
         source = ast.get_source_segment(BOT_PATH.read_text(encoding="utf-8"), handler)
         self.assertNotIn("SET image_status='FAILED', image_claimed_at=NULL", source)
