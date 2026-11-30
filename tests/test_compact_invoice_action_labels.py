@@ -1,0 +1,32 @@
+import unittest
+from pathlib import Path
+
+
+SOURCE = (Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="utf-8")
+
+
+class CompactInvoiceActionLabelTests(unittest.TestCase):
+    def test_invoice_payment_buttons_use_compact_label_and_keep_urls(self):
+        self.assertIn('"🔐 PAGAR FACTURA"', SOURCE)
+        self.assertNotIn('"🔐 Abrir factura y pagar"', SOURCE)
+        self.assertIn('url=invoice_url', SOURCE)
+        self.assertIn('callback_data=f"iv:{invoice_id}"', SOURCE)
+        self.assertIn('callback_data=f"ip:{invoice_id}"', SOURCE)
+
+    def test_admin_invoice_actions_keep_the_original_callbacks(self):
+        self.assertIn('"👤 FICHA"', SOURCE)
+        self.assertIn('callback_data=f"view_customer:{int(telegram_id)}"', SOURCE)
+        self.assertIn('"🔎 VERIFICAR PAGO"', SOURCE)
+        self.assertIn('callback_data=f"av:{invoice_id}"', SOURCE)
+        self.assertIn('callback_data=f"ap:{invoice_id}"', SOURCE)
+        self.assertIn('callback_data=f"notify_customer:{int(telegram_id)}"', SOURCE)
+
+    def test_completion_and_support_buttons_are_shortened(self):
+        self.assertIn('"✅ COMPLETAR"', SOURCE)
+        self.assertIn('callback_data=f"ssn_complete:{invoice_id}"', SOURCE)
+        self.assertIn('"📩 CONTACTAR SOPORTE"', SOURCE)
+        self.assertIn('url="https://t.me/flowmontana777"', SOURCE)
+
+
+if __name__ == "__main__":
+    unittest.main()
