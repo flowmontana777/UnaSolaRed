@@ -4,14 +4,14 @@ on:
   push:
     branches: ["**"]
     paths:
-      - "bot.py"
+      - "*.py"
+      - "**/*.py"
       - ".github/workflows/python-check.yml"
-      - "tests/**"
   pull_request:
     paths:
-      - "bot.py"
+      - "*.py"
+      - "**/*.py"
       - ".github/workflows/python-check.yml"
-      - "tests/**"
   workflow_dispatch:
 
 jobs:
@@ -24,7 +24,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Compile bot.py
-        run: python -m py_compile bot.py
-      - name: Run delivery identity regression tests
+      - name: Compile all Python modules
+        run: python -m compileall -q .
+      - name: Run Python regression tests
         run: python -m unittest discover -s tests -v
