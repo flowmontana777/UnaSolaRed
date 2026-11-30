@@ -10,7 +10,7 @@ import sqlite3
 import uuid
 from io import BytesIO, StringIO
 from decimal import Decimal, InvalidOperation
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 
@@ -2139,15 +2139,13 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-def record_admin_customer_notification(telegram_id, admin_id, status, delivery_mode="", error=None):
-    """Guarda el resultado final de una notificación administrativa al cliente."""
-    safe_status = str(status or "").upper()
-    if safe_status not in {"SENT", "FAILED"}:
-        raise ValueError("Estado de notificación no permitido.")
-    now = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
-    safe_error = str(error)[:500] if error else None
+def begin_admin_customer_notification(telegram_id, admin_id):
+    """Reserva atómicamente un aviso y evita dobles envíos recientes al mismo cliente."""
+    now = datetime.now(ZoneInfo("America/Santo_Domingo"))
+    now_text = now.isoformat(timespec="seconds")
     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
         db.execute("PRAGMA busy_timeout=20000")
+        db.execute("BEGIN IMMEDIATE")
         db.execute("""
             CREATE TABLE IF NOT EXISTS admin_customer_notifications (
                 notification_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2159,13 +2157,47 @@ def record_admin_customer_notification(telegram_id, admin_id, status, delivery_m
                 created_at TEXT NOT NULL
             )
         """)
-        db.execute(
+        latest = db.execute(
+            """SELECT status, created_at FROM admin_customer_notifications
+               WHERE telegram_id=? AND status IN ('SENDING', 'SENT')
+               ORDER BY notification_id DESC LIMIT 1""",
+            (int(telegram_id),),
+        ).fetchone()
+        if latest:
+            try:
+                last_at = datetime.fromisoformat(str(latest[1]))
+                cooldown = timedelta(seconds=300 if latest[0] == "SENDING" else 60)
+                if now - last_at < cooldown:
+                    db.rollback()
+                    return None
+            except (TypeError, ValueError):
+                # Una fecha antigua/ilegible no debe bloquear indefinidamente al cliente.
+                pass
+        cursor = db.execute(
             """INSERT INTO admin_customer_notifications
                (telegram_id, admin_id, status, delivery_mode, error, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (int(telegram_id), int(admin_id) if admin_id is not None else None,
-             safe_status, str(delivery_mode or "")[:80], safe_error, now),
+               VALUES (?, ?, 'SENDING', '', NULL, ?)""",
+            (int(telegram_id), int(admin_id) if admin_id is not None else None, now_text),
         )
+        return int(cursor.lastrowid)
+
+
+def finish_admin_customer_notification(notification_id, status, delivery_mode="", error=None):
+    """Cierra la reserva con el resultado confirmado por Telegram."""
+    safe_status = str(status or "").upper()
+    if safe_status not in {"SENT", "FAILED"}:
+        raise ValueError("Estado final de notificación no permitido.")
+    safe_error = str(error)[:500] if error else None
+    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+        db.execute("PRAGMA busy_timeout=20000")
+        cursor = db.execute(
+            """UPDATE admin_customer_notifications
+               SET status=?, delivery_mode=?, error=?
+               WHERE notification_id=? AND status='SENDING'""",
+            (safe_status, str(delivery_mode or "")[:80], safe_error, int(notification_id)),
+        )
+        if cursor.rowcount != 1:
+            raise RuntimeError("No se pudo cerrar la reserva de notificación.")
 
 
 async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_TYPE, telegram_id: int):
@@ -4164,11 +4196,22 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         telegram_id = None
         delivery_mode = ""
         photo_error_summary = None
+        notification_id = None
         try:
             telegram_id = int(query.data.split(":", 1)[1])
             main_bot = context.application.bot_data.get("main_bot")
             if not main_bot:
                 raise RuntimeError("No está disponible la conexión con el bot principal.")
+
+            notification_id = begin_admin_customer_notification(
+                telegram_id, update.effective_user.id
+            )
+            if notification_id is None:
+                await query.message.reply_text(
+                    "⏳ Este cliente recibió una notificación hace poco o ya hay un envío en curso. "
+                    "Espera un momento antes de volver a intentarlo."
+                )
+                return
 
             customer_keyboard = InlineKeyboardMarkup([[
                 InlineKeyboardButton("📩 Contactar a Flow Montana", url="https://t.me/flowmontana777")
@@ -4209,9 +4252,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 delivery_mode = "solo texto (imagen no disponible)"
 
             try:
-                record_admin_customer_notification(
-                    telegram_id, update.effective_user.id, "SENT",
-                    delivery_mode, photo_error_summary
+                finish_admin_customer_notification(
+                    notification_id, "SENT", delivery_mode, photo_error_summary
                 )
             except Exception:
                 logger.exception("La notificación se envió a %s, pero no se pudo guardar su auditoría.", telegram_id)
@@ -4222,10 +4264,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         except (ValueError, IndexError):
             await query.message.reply_text("⚠️ ID de cliente no válido.")
         except Exception as exc:
-            if telegram_id is not None:
+            if notification_id is not None:
                 try:
-                    record_admin_customer_notification(
-                        telegram_id, update.effective_user.id, "FAILED",
+                    finish_admin_customer_notification(
+                        notification_id, "FAILED",
                         delivery_mode or "sin confirmar", str(exc)
                     )
                 except Exception:
