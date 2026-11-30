@@ -2018,30 +2018,30 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 raise RuntimeError("El bot principal no está disponible para entregar el pedido.")
             try:
                 if is_Forest_demo:
-                        await main_bot.send_message(
-                            chat_id=telegram_id,
-                            text=(
-                                f"🎉💚 ¡{demo_product_label} ENTREGADO! 💚🎉\n\n"
-                                "✅ Tu pago fue procesado y tu compra está lista.\n"
-                                f"🧾 Factura: {invoice_id}\n\n"
-                                "🌐 Pulsa el botón de abajo para abrir.\n"
-                                "🚀 ¡Gracias por confiar en UnaRed!"
-                            ),
-                            reply_markup=InlineKeyboardMarkup([[
-                                InlineKeyboardButton("🌐 Abri", url="https://t.me/Ghostcallotp_bot")
-                            ]]),
-                            disable_web_page_preview=True,
-                        )
-                    else:
-                        await main_bot.send_message(
-                            chat_id=telegram_id,
-                            text=(
-                                "🎉💚 ¡SERVICIO ENTREGADO! 💚🎉\n\n"
-                                f"🧾 Factura: {invoice_id}\n"
-                                "✅ Tu servicio ha sido marcado como entregado.\n\n"
-                                "🤝 Gracias por elegir UnaRed. ¡Estamos para servirte!"
-                            ),
-                        )
+                    await main_bot.send_message(
+                        chat_id=telegram_id,
+                        text=(
+                            f"🎉💚 ¡{demo_product_label} ENTREGADO! 💚🎉\n\n"
+                            "✅ Tu pago fue procesado y tu compra está lista.\n"
+                            f"🧾 Factura: {invoice_id}\n\n"
+                            "🌐 Pulsa el botón de abajo para abrir.\n"
+                            "🚀 ¡Gracias por confiar en UnaRed!"
+                        ),
+                        reply_markup=InlineKeyboardMarkup([[
+                            InlineKeyboardButton("🌐 Abri", url="https://t.me/Ghostcallotp_bot")
+                        ]]),
+                        disable_web_page_preview=True,
+                    )
+                else:
+                    await main_bot.send_message(
+                        chat_id=telegram_id,
+                        text=(
+                            "🎉💚 ¡SERVICIO ENTREGADO! 💚🎉\n\n"
+                            f"🧾 Factura: {invoice_id}\n"
+                            "✅ Tu servicio ha sido marcado como entregado.\n\n"
+                            "🤝 Gracias por elegir UnaRed. ¡Estamos para servirte!"
+                        ),
+                    )
             except Exception:
                 try:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
