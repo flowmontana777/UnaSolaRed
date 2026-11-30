@@ -95,23 +95,30 @@ def customer_action_rows(telegram_id, display_name=None, username=None):
     customer_id = int(telegram_id)
     clean_username = str(username or "").strip().lstrip("@")
     actions = []
-    profile_url = (
-        f"https://t.me/{clean_username}"
-        if clean_username
-        else f"tg://user?id={customer_id}"
-    )
-    actions.append([
-        InlineKeyboardButton(
-            "👤 IR AL PERFIL",
-            url=profile_url,
-            style="primary",
-        ),
-        InlineKeyboardButton(
-            "🔔 MANDAR ALERTA",
-            callback_data=f"notify_customer:{customer_id}",
-            style="success",
-        ),
-    ])
+    # Telegram rechaza en algunos casos tg://user?id para botones de bots
+    # (BUTTON_USER_INVALID). El enlace público por username sí es estable.
+    if clean_username:
+        actions.append([
+            InlineKeyboardButton(
+                "👤 IR AL PERFIL",
+                url=f"https://t.me/{clean_username}",
+                style="primary",
+            ),
+            InlineKeyboardButton(
+                "🔔 MANDAR ALERTA",
+                callback_data=f"notify_customer:{customer_id}",
+                style="success",
+            ),
+        ])
+    else:
+        # Sin username no existe un enlace público fiable al perfil.
+        actions.append([
+            InlineKeyboardButton(
+                "🔔 MANDAR ALERTA",
+                callback_data=f"notify_customer:{customer_id}",
+                style="success",
+            ),
+        ])
     actions.append([
         InlineKeyboardButton(
             "▣ Ver ficha",
@@ -1671,11 +1678,20 @@ async def present_admin_text_report(update: Update, report: str, keyboard):
         if "message is not modified" in str(exc).lower():
             return
         logger.info("No se pudo editar el reporte; se enviará como mensaje nuevo: %s", exc)
-        await message.reply_text(
-            report,
-            reply_markup=keyboard,
-            disable_web_page_preview=True,
-        )
+        try:
+            await message.reply_text(
+                report,
+                reply_markup=keyboard,
+                disable_web_page_preview=True,
+            )
+        except Exception:
+            # Si Telegram también rechaza el teclado, no repetir el mismo fallo:
+            # entregar el reporte en texto y conservar el error en los logs.
+            logger.exception("No se pudo enviar el teclado del reporte administrativo; se enviará sin botones.")
+            await message.reply_text(
+                report,
+                disable_web_page_preview=True,
+            )
 
 
 async def present_admin_billing_report(update: Update, report: str, keyboard):
