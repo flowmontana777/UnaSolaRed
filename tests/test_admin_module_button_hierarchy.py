@@ -43,7 +43,25 @@ class AdminModuleButtonHierarchyTests(unittest.TestCase):
             "\n\ndef copy_id_keyboard("
         )
         self.assertNotIn('style="primary"', actions)
-        self.assertIn('style="success"', actions)
+        self.assertNotIn('style="success"', actions)
+        self.assertIn('callback_data=f"notify_customer:{customer_id}"', actions)
+
+
+    def test_refresh_buttons_do_not_compete_with_primary_actions(self):
+        for label in (
+            "↻ REINTENTAR FACTURACIÓN",
+            "↻ ACTUALIZAR FACTURACIÓN",
+            "↻  ACTUALIZAR ACTIVIDAD",
+            "↻  ACTUALIZAR ESTADÍSTICAS",
+            "↻  ACTUALIZAR DETALLE",
+            "↻ NUEVO DIAGNÓSTICO",
+            "↻ EJECUTAR DIAGNÓSTICO",
+        ):
+            with self.subTest(label=label):
+                index = self.source.index(label)
+                snippet = self.source[index:index + 180]
+                self.assertNotIn('style="success"', snippet)
+
 
 
 if __name__ == "__main__":
