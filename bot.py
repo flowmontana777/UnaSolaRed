@@ -5953,6 +5953,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             return
         invoice_id = str(invoice_delivery_request["invoice_id"])
         telegram_id = int(invoice_delivery_request["telegram_id"])
+        customer_delivery_sent = False
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
@@ -6012,17 +6013,19 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 ),
                 disable_web_page_preview=True,
             )
+            customer_delivery_sent = True
             context.user_data.pop("invoice_delivery_request", None)
             await update.message.reply_text(f"✅ Entrega enviada al cliente. Factura: {invoice_id}")
         except Exception:
-            try:
-                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                    db.execute(
-                        "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
-                        (invoice_id, int(update.effective_user.id)),
-                    )
-            except sqlite3.Error:
-                logger.exception("No se pudo liberar la entrega %s tras un fallo de envío.", invoice_id)
+            if not customer_delivery_sent:
+                try:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "DELETE FROM invoice_delivery_status WHERE invoice_id=? AND delivered_by=?",
+                            (invoice_id, int(update.effective_user.id)),
+                        )
+                except sqlite3.Error:
+                    logger.exception("No se pudo liberar la entrega %s tras un fallo de envío.", invoice_id)
             logger.exception("No se pudo enviar la entrega personalizada de la factura %s.", invoice_id)
             await update.message.reply_text("⚠️ No se pudo enviar la entrega. El pedido sigue disponible para reintentar.")
         return
