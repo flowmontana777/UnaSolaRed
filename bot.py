@@ -3425,7 +3425,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         balance = wallet_row[0] if wallet_row else "0.00"
         profile_keyboard = InlineKeyboardMarkup([
             [
-                InlineKeyboardButton("➕ Recargar saldo", callback_data="wallet_topup_start"),
+                InlineKeyboardButton("➕ Recargar saldo", callback_data="wallet_topup_start", style="success"),
                 InlineKeyboardButton("🧾 Mis facturas", callback_data="profile_invoices"),
             ],
             [
@@ -3433,21 +3433,30 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 InlineKeyboardButton("🔄 Movimientos", callback_data="profile_movements"),
             ],
             [InlineKeyboardButton("📋 Mis solicitudes", callback_data="ssn_status")],
-            [InlineKeyboardButton("👤 Comprar Perfiles", callback_data="tool_profiles")],
-            [InlineKeyboardButton("📞𝐀𝐥𝐪𝐮𝐢𝐥𝐚𝐫 𝐋𝐢𝐧𝐞𝐚 𝐃𝐚𝐲𝐥𝐞𝐫", callback_data="tool_dayler", style="success")],
-            [InlineKeyboardButton("🗂️ 𝐏𝐚𝐠𝐢𝐧𝐚 𝐛𝐮𝐲 𝐂𝐂", callback_data="tool_pages", style="primary")],
-            [InlineKeyboardButton("🪪 SSN", callback_data="profile_ssn_info")],
-            [InlineKeyboardButton("🪪 LICENCIA", callback_data="profile_license_info")],
+            [
+                InlineKeyboardButton("👤 Comprar perfiles", callback_data="tool_profiles"),
+                InlineKeyboardButton("📞 Alquilar línea Dayler", callback_data="tool_dayler", style="success"),
+            ],
+            [InlineKeyboardButton("🗂️ Páginas web", callback_data="tool_pages", style="primary")],
+            [
+                InlineKeyboardButton("🪪 SSN", callback_data="profile_ssn_info"),
+                InlineKeyboardButton("🪪 Licencia", callback_data="profile_license_info"),
+            ],
             [InlineKeyboardButton("⬅️ Volver al menú principal", callback_data="menu_home")],
         ])
         await query.message.reply_text(
             "💚 UNARED | MI PERFIL\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
-            f"👤 Nombre: {user.full_name or 'No disponible'}\n"
-            f"🔗 Usuario: @{user.username if user.username else 'Sin username'}\n"
-            f"🆔 Telegram ID: {user.id}\n\n"
-            f"💰 SALDO DISPONIBLE: US${balance}\n\n"
-            "Administra tu cuenta o selecciona uno de los servicios disponibles.",
+            "👤 INFORMACIÓN DE LA CUENTA\n"
+            f"Nombre: {user.full_name or 'No disponible'}\n"
+            f"Usuario: @{user.username if user.username else 'Sin username'}\n"
+            f"ID: {user.id}\n\n"
+            "💰 SALDO DISPONIBLE\n"
+            f"US${balance}\n\n"
+            "📂 GESTIÓN DE CUENTA\n"
+            "Consulta tus facturas, pedidos, movimientos y solicitudes.\n\n"
+            "🛍️ SERVICIOS\n"
+            "Accede a los servicios disponibles desde los botones.",
             reply_markup=profile_keyboard,
         )
         return
