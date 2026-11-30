@@ -1747,13 +1747,13 @@ async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE
         "ATTENTION REQUIRED" if errors else "PARTIAL / CHECK WARNINGS"
     )
     report = (
-        "⌁ SYSTEM HEALTH // DIAGNÓSTICO\\n\\n"
-        f"▸ ESTADO: {overall}\\n"
-        f"▸ ERRORES: {errors}  ·  AVISOS: {warnings}\\n"
-        "━━━━━━━━━━━━━━━━━━━━━━━━\\n"
-        + "\\n".join(checks)
-        + "\\n\\n▸ MODO: SOLO LECTURA"
-        + "\\n▸ ÚLTIMA REVISIÓN: "
+        "⌁ SYSTEM HEALTH // DIAGNÓSTICO\n\n"
+        f"▸ ESTADO: {overall}\n"
+        f"▸ ERRORES: {errors}  ·  AVISOS: {warnings}\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        + "\n".join(checks)
+        + "\n\n▸ MODO: SOLO LECTURA"
+        + "\n▸ ÚLTIMA REVISIÓN: "
         + datetime.now(ZoneInfo("America/Santo_Domingo")).strftime("%Y-%m-%d %H:%M:%S")
     )
     keyboard = InlineKeyboardMarkup([
