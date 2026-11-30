@@ -7377,7 +7377,7 @@ async def wolvpay_webhook(request):
     # esos mensajes durante la ventana entre send_photo y el commit final.
     manual_confirmation_in_progress = str(notification_state[2] or "").upper() in ("SENDING", "SENT")
     try:
-        if not manual_confirmation_in_progress and not notification_state[0]:
+        if not manual_confirmation_in_progress and int(notification_state[0] or 0) != 1:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
                 claimed = db.execute(
@@ -7414,7 +7414,7 @@ async def wolvpay_webhook(request):
                         )
                     raise
 
-        if not manual_confirmation_in_progress and not notification_state[1]:
+        if not manual_confirmation_in_progress and int(notification_state[1] or 0) != 1:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
                 claimed = db.execute(
