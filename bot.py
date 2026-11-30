@@ -2227,7 +2227,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar el estado de entrega SSN %s tras un fallo.", invoice_id)
             logger.exception("No se pudo completar la orientación SSN para %s.", invoice_id)
-            await query.message.reply_text("⚠️ No se pudo completar la orientación SSN. Puedes intentarlo nuevamente.")
+            await query.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
         return
 
     if query.data.startswith("deliver_choice:license:"):
@@ -2347,7 +2347,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar el estado de entrega BOT %s tras un fallo.", invoice_id)
             logger.exception("No se pudo completar la entrega BOT %s para %s.", product.upper(), invoice_id)
-            await query.message.reply_text("⚠️ No se pudo completar la entrega. Puedes intentarlo nuevamente.")
+            await query.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
         return
 
     if query.data.startswith("delivered:"):
@@ -6800,7 +6800,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar la entrega %s tras un fallo de envío.", invoice_id)
             logger.exception("No se pudo enviar la entrega personalizada de la factura %s.", invoice_id)
-            await update.message.reply_text("⚠️ No se pudo enviar la entrega. El pedido sigue disponible para reintentar.")
+            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
         return
 
     bot_check_request = context.user_data.get("bot_check_delivery_request")
@@ -6872,7 +6872,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             )
         except Exception:
             logger.exception("No se pudo entregar BOT CHECK %s.", invoice_id)
-            await update.message.reply_text("⚠️ No se pudo enviar el enlace. Puedes intentarlo nuevamente.")
+            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
         return
 
     bot_license_request = context.user_data.get("bot_license_delivery_request")
@@ -6944,7 +6944,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             )
         except Exception:
             logger.exception("No se pudo entregar BOT LICENCIA %s.", invoice_id)
-            await update.message.reply_text("⚠️ No se pudo enviar el enlace. Puedes intentarlo nuevamente.")
+            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.")
         return
 
     license_request_id = context.user_data.get("license_request_reply_id")
