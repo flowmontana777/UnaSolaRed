@@ -46,3 +46,22 @@ def get_customer_registration_counts(db, owner_id):
         (owner_id,),
     ).fetchone()[0]
     return int(total), int(today), int(week)
+
+
+
+def backfill_customer_timestamps(db):
+    """Backfill only legacy customer rows that are missing registration timestamps."""
+    cursor = db.execute(
+        """UPDATE unared_customers
+           SET first_seen=CASE
+                   WHEN first_seen IS NULL OR first_seen='' THEN CURRENT_TIMESTAMP
+                   ELSE first_seen
+               END,
+               last_seen=CASE
+                   WHEN last_seen IS NULL OR last_seen='' THEN CURRENT_TIMESTAMP
+                   ELSE last_seen
+               END
+           WHERE first_seen IS NULL OR first_seen=''
+              OR last_seen IS NULL OR last_seen=''"""
+    )
+    return max(0, int(cursor.rowcount))
