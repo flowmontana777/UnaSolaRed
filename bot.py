@@ -3110,7 +3110,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute(
-                    "UPDATE " + table_name + " SET status='PAID' WHERE invoice_id=? AND telegram_id=? AND status='PENDING'",
+                    "UPDATE " + table_name + " SET status='PAID' "
+                    "WHERE invoice_id=? AND telegram_id=? AND status IN ('PENDING', 'EXPIRED')",
                     (invoice_id, update.effective_user.id),
                 )
                 if table_name == "ssn_assistance_invoices":
