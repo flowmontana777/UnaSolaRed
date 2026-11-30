@@ -1250,6 +1250,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     invoice_count = 0
     paid_count = 0
     paid_total = Decimal("0")
+    invoice_status_counts = {}
     recent_activity = []
 
     try:
@@ -1305,8 +1306,10 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                     "SELECT status, " + amount_field + " FROM " + table + " WHERE telegram_id=?",
                     (telegram_id,)
                 ).fetchall():
+                    state = str(status or "UNKNOWN").strip().upper()
                     invoice_count += 1
-                    if str(status or "").strip().upper() == "PAID":
+                    invoice_status_counts[state] = invoice_status_counts.get(state, 0) + 1
+                    if state == "PAID":
                         paid_count += 1
                         try:
                             value = Decimal(str(amount or "0"))
@@ -1331,18 +1334,33 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         f"• {label or key or 'Interacción'} — {created_at or 'Fecha no disponible'}"
         for username, name, label, key, created_at in recent_activity
     ]
+    status_labels = {
+        "PAID": "Pagadas",
+        "PENDING": "Pendientes",
+        "EXPIRED": "Expiradas",
+        "UNDERPAID": "Pago incompleto",
+        "CANCELLED": "Canceladas",
+        "FAILED": "Fallidas",
+    }
+    status_lines = [
+        f"• {status_labels.get(state, state.title())}: {count}"
+        for state, count in sorted(invoice_status_counts.items())
+    ]
     report = (
-        "👤 FICHA DEL CLIENTE\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        "👤 FICHA INDIVIDUAL DEL CLIENTE\n"
+        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        "▸ PERFIL\n"
         f"Nombre: {customer['name'] or 'Sin nombre'}\n"
         f"Usuario: @{customer['username'].lstrip('@') if customer['username'] else 'Sin username'}\n"
         f"Telegram ID: {telegram_id}\n"
         f"Primer registro: {customer['first_seen'] or 'No disponible'}\n"
         f"Última actividad: {customer['last_seen'] or 'No disponible'}\n\n"
-        "▸ HISTORIAL DE FACTURACIÓN\n"
+        "▸ RESUMEN DE FACTURACIÓN\n"
         f"Facturas registradas: {invoice_count}\n"
         f"Facturas pagadas: {paid_count}\n"
-        f"Importe pagado registrado: USD {paid_total:,.2f}\n\n"
-        "▸ ACTIVIDAD RECIENTE\n"
+        f"Importe pagado: USD {paid_total:,.2f}\n"
+        + ("\n".join(status_lines) if status_lines else "• Sin facturas registradas") +
+        "\n\n▸ ACTIVIDAD RECIENTE\n"
         + ("\n".join(activity_lines) if activity_lines else "• Sin actividad registrada")
     )
     keyboard = InlineKeyboardMarkup(
@@ -1351,7 +1369,6 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
            [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")]]
     )
     await present_admin_text_report(update, report, keyboard)
-
 
 async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
