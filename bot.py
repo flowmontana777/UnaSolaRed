@@ -6876,16 +6876,14 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             return
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
             row = db.execute("SELECT telegram_id, status FROM license_requests WHERE request_id=?", (license_request_id,)).fetchone()
-            if not row or str(row[1]).upper() == "COMPLETED":
-                context.user_data.pop("license_request_reply_id", None)
-                await update.message.reply_text("⚠️ La solicitud LICENCIA no existe o ya fue respondida.")
+            if not row or str(row[1]).upper() in ("COMPLETED", "PROCESSING"):
+                await update.message.reply_text("⚠️ La solicitud LICENCIA no existe, ya fue respondida o está en proceso de envío.")
                 return
             telegram_id = int(row[0])
             db.execute(
-                "UPDATE license_requests SET status='COMPLETED', admin_response=?, updated_at=CURRENT_TIMESTAMP WHERE request_id=?",
+                "UPDATE license_requests SET status='PROCESSING', admin_response=?, updated_at=CURRENT_TIMESTAMP WHERE request_id=?",
                 (response_text, license_request_id),
             )
-        context.user_data.pop("license_request_reply_id", None)
         main_bot = context.application.bot_data.get("main_bot") or context.application.bot
         try:
             await main_bot.send_message(
@@ -6896,10 +6894,21 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                     f"📋 Solicitud: #{license_request_id}\nEstado: COMPLETADA"
                 ),
             )
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute(
+                    "UPDATE license_requests SET status='COMPLETED', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='PROCESSING'",
+                    (license_request_id,),
+                )
+            context.user_data.pop("license_request_reply_id", None)
             await update.message.reply_text(f"✅ Respuesta confirmada y enviada. Solicitud LICENCIA #{license_request_id} completada.")
         except Exception:
             logger.exception("No se pudo enviar la respuesta LICENCIA %s.", license_request_id)
-            await update.message.reply_text("⚠️ La respuesta quedó guardada, pero no se pudo entregar al cliente.")
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute(
+                    "UPDATE license_requests SET status='PENDING', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='PROCESSING'",
+                    (license_request_id,),
+                )
+            await update.message.reply_text("⚠️ No se pudo entregar al cliente. La solicitud volvió a pendiente; puedes reenviar la respuesta.")
         return
 
     request_id = context.user_data.get("profile_request_reply_id")
@@ -6918,23 +6927,17 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             "SELECT telegram_id, status FROM ssn_profile_requests WHERE request_id=?",
             (request_id,),
         ).fetchone()
-        if not row or str(row[1]).upper() == "COMPLETED":
-            context.user_data.pop("profile_request_reply_id", None)
-            await update.message.reply_text("⚠️ La solicitud no existe o ya fue completada.")
+        if not row or str(row[1]).upper() in ("COMPLETED", "PROCESSING"):
+            await update.message.reply_text("⚠️ La solicitud no existe, ya fue completada o está en proceso de envío.")
             return
         telegram_id = int(row[0])
         db.execute(
             """UPDATE ssn_profile_requests
-               SET status='COMPLETED', admin_response=?, updated_at=CURRENT_TIMESTAMP
+               SET status='PROCESSING', admin_response=?, updated_at=CURRENT_TIMESTAMP
                WHERE request_id=?""",
             (response_text, request_id),
         )
-        db.execute(
-            "UPDATE ssn_assistance_invoices SET request_status='COMPLETED' WHERE invoice_id=(SELECT invoice_id FROM ssn_profile_requests WHERE request_id=?)",
-            (request_id,),
-        )
 
-    context.user_data.pop("profile_request_reply_id", None)
     main_bot = context.application.bot_data.get("main_bot") or context.application.bot
     try:
         await main_bot.send_message(
@@ -6946,13 +6949,32 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 f"📋 Solicitud: #{request_id}\nEstado: COMPLETADA"
             ),
         )
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute(
+                "UPDATE ssn_profile_requests SET status='COMPLETED', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='PROCESSING'",
+                (request_id,),
+            )
+            db.execute(
+                "UPDATE ssn_assistance_invoices SET request_status='COMPLETED' WHERE invoice_id=(SELECT invoice_id FROM ssn_profile_requests WHERE request_id=?)",
+                (request_id,),
+            )
+        context.user_data.pop("profile_request_reply_id", None)
         await update.message.reply_text(
             f"✅ Respuesta enviada al cliente. Solicitud #{request_id} marcada como completada."
         )
     except Exception:
         logger.exception("No se pudo enviar la respuesta de la solicitud %s al cliente.", request_id)
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute(
+                "UPDATE ssn_profile_requests SET status='PENDING', updated_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='PROCESSING'",
+                (request_id,),
+            )
+            db.execute(
+                "UPDATE ssn_assistance_invoices SET request_status='PENDING' WHERE invoice_id=(SELECT invoice_id FROM ssn_profile_requests WHERE request_id=?)",
+                (request_id,),
+            )
         await update.message.reply_text(
-            "⚠️ La respuesta quedó guardada, pero no se pudo entregar al cliente. Revisa que haya iniciado el bot."
+            "⚠️ No se pudo entregar al cliente. La solicitud volvió a pendiente; puedes reenviar la respuesta."
         )
 
 
