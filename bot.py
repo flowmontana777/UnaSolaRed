@@ -3400,6 +3400,46 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 FROM unared_interactions WHERE telegram_id != ?
                 ORDER BY rowid DESC LIMIT 10""", (int(BOT_OWNER_ID),)).fetchall()
 
+        # La sección de facturación de Estadísticas comparte la misma fuente oficial
+        # que el módulo Facturación: API de WolvPay, no los conteos locales de SQLite.
+        wolvpay_stats_text = ""
+        try:
+            official_invoices = await fetch_wolvpay_invoice_statistics()
+            official_counts = {}
+            official_income = Decimal("0")
+            official_pending = {"AWAITING_SELECTION", "AWAITING_PAYMENT", "CONFIRMING_PAYMENT"}
+            for invoice in official_invoices:
+                state = str(invoice.get("status") or "UNKNOWN").strip().upper()
+                official_counts[state] = official_counts.get(state, 0) + 1
+                if state == "PAID":
+                    try:
+                        amount = Decimal(str(invoice.get("amount") or "0"))
+                        if amount.is_finite() and amount >= 0:
+                            official_income += amount
+                    except (InvalidOperation, ValueError, TypeError):
+                        logger.warning("Importe inválido en estadísticas oficiales de WolvPay.")
+            official_pending_count = sum(
+                official_counts.get(state, 0) for state in official_pending
+            )
+            official_expired = official_counts.get("EXPIRED", 0)
+            official_underpaid = official_counts.get("UNDERPAID", 0)
+            wolvpay_stats_text = (
+                "💳 FACTURACIÓN WOLVPAY (FUENTE OFICIAL)\n"
+                f"• Facturas creadas: {len(official_invoices)}\n"
+                f"• Pendientes: {official_pending_count}\n"
+                f"• Pagos confirmados: {official_counts.get('PAID', 0)}\n"
+                f"• Expiradas: {official_expired}\n"
+                f"• Pago incompleto: {official_underpaid}\n"
+                f"• Ingresos confirmados: USD {official_income:,.2f}"
+            )
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, TypeError, RuntimeError) as exc:
+            logger.exception("No se pudieron cargar las cifras oficiales de WolvPay en Estadísticas.")
+            wolvpay_stats_text = (
+                "💳 FACTURACIÓN WOLVPAY\n"
+                "⚠️ Datos oficiales no disponibles. Abre Facturación o reintenta cuando vuelva la conexión.\n"
+                "No se muestran cifras locales como si fueran cifras oficiales."
+            )
+
         top_text = "\n".join(
             f"  • {label}: {count} clics" for label, count in top_buttons
         ) or "  • Todavía no hay clics registrados."
@@ -3429,15 +3469,7 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{top_text}\n\n"
             "🕘 ACTIVIDAD RECIENTE\n"
             f"{recent_text}\n\n"
-            "💳 FACTURACIÓN Y PAGOS\n"
-            f"• Facturas creadas: {invoices}\n"
-            f"• Pendientes: {pending}\n"
-            f"• Pagos confirmados: {paid}\n"
-            f"• Ingresos: USD {income:,.2f}\n"
-            + "• Otros estados: " + (
-                ", ".join(f"{key}: {value}" for key, value in sorted(other_states.items()))
-                or "ninguno"
-            ) + "\n━━━━━━━━━━━━━━━━━━"
+            + wolvpay_stats_text + "\n━━━━━━━━━━━━━━━━━━"
         )
         keyboard_rows = []
         seen_customer_ids = set()
