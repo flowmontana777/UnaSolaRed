@@ -197,7 +197,7 @@ async def notify_invoice_pending(
         invoice_keyboard = InlineKeyboardMarkup([
             [
                 InlineKeyboardButton("🔎 Verificar pago", callback_data=f"av:{invoice_id}"),
-                InlineKeyboardButton("✅ Ya pagó", callback_data=f"ap:{invoice_id}"),
+                InlineKeyboardButton("✅ Pagado (manual)", callback_data=f"ap:{invoice_id}"),
             ],
             [
                 InlineKeyboardButton("👤 Ver perfil del cliente", callback_data=f"view_customer:{int(telegram_id)}"),
@@ -3178,7 +3178,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 notification_bot = admin_bot or context.application.bot
                 username = "@" + update.effective_user.username if update.effective_user.username else "Sin username público"
                 await notification_bot.send_message(
-                    chat_id=int(BOT_OWNER_ID),
+                    chat_id=int(ADMIN_CHAT_ID),
                     text=(
                         "🔔 CLIENTE INDICA QUE YA PAGÓ | UNARED\n\n"
                         f"👤 Cliente: {update.effective_user.full_name} ({username})\n"
@@ -3188,6 +3188,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         f"🧾 Factura WolvPay: {invoice_id}\n"
                         "⌛ Estado: pendiente de verificación. Este aviso no confirma el pago."
                     ),
+                    reply_markup=InlineKeyboardMarkup([
+                        [
+                            InlineKeyboardButton("🔎 Verificar pago WolvPay", callback_data=f"av:{invoice_id}"),
+                            InlineKeyboardButton("✅ Pagado (manual)", callback_data=f"ap:{invoice_id}"),
+                        ],
+                        [InlineKeyboardButton("👤 Ver perfil del cliente", callback_data=f"view_customer:{int(telegram_id)}")],
+                        [InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}")],
+                    ]),
                 )
                 await query.message.reply_text("📩 Avisamos al equipo de UnaRed. Tu factura sigue pendiente hasta que WolvPay confirme el pago.")
                 return
