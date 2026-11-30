@@ -1939,49 +1939,53 @@ def get_invoice_reconciliation_snapshot(limit=20):
 
 
 async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Muestra conciliación por servicio sin modificar facturas, saldos ni entregas."""
+    """Conciliación administrativa paginada y filtrable; solo lectura."""
     if not is_admin(update.effective_user):
         return
+    query = update.callback_query
+    parts = str(query.data if query else "").split(":")
+    filter_key = parts[1].upper() if len(parts) > 1 else "ALL"
     try:
-        summary, cases = get_invoice_reconciliation_snapshot(limit=20)
-        lines = [
-            "▤ CONCILIACIÓN DE FACTURAS / SOLO LECTURA",
-            "",
-            f"Pagadas examinadas: {summary['paid']}",
-            f"Con registro SENT no ambiguo: {summary['delivered']}",
-            f"Sin registro de entrega: {summary['without_delivery']}",
-            f"IDs o registros ambiguos: {summary['ambiguous']}",
-            f"Cliente no coincide con factura pagada: {summary['customer_mismatch']}",
-            f"Registros de entrega sin factura pagada coincidente: {summary['unmatched_delivery_records']}",
-            "",
-            "CASOS QUE REQUIEREN REVISIÓN",
+        page = max(1, int(parts[2])) if len(parts) > 2 else 1
+    except (TypeError, ValueError):
+        page = 1
+    filters = {"ALL": None, "AMBIGUOUS": {"AMBIGUOUS_ID", "AMBIGUOUS_DELIVERY"},
+               "MISMATCH": {"CUSTOMER_MISMATCH"}, "UNMATCHED": {"UNMATCHED_DELIVERY_RECORD"},
+               "MISSING": {"NO_DELIVERY_RECORD"}}
+    if filter_key not in filters:
+        filter_key = "ALL"
+    try:
+        summary, cases = get_invoice_reconciliation_snapshot(limit=5000)
+        selected = [x for x in cases if filters[filter_key] is None or x["status"] in filters[filter_key]]
+        page_size = 8
+        total_pages = max(1, (len(selected) + page_size - 1) // page_size)
+        page = min(page, total_pages)
+        visible = selected[(page - 1) * page_size:page * page_size]
+        lines = ["▤ CONCILIACIÓN DE FACTURAS / SOLO LECTURA", "",
+                 f"Pagadas: {summary['paid']} · Entregadas: {summary['delivered']}",
+                 f"Sin entrega: {summary['without_delivery']} · Ambiguas: {summary['ambiguous']}",
+                 f"Cliente distinto: {summary['customer_mismatch']} · Sin factura: {summary['unmatched_delivery_records']}",
+                 "", f"FILTRO: {filter_key} · CASOS: {len(selected)} · PÁGINA: {page}/{total_pages}", ""]
+        if not visible:
+            lines.append("✓ No hay casos para este filtro.")
+        for item in visible:
+            lines.append(f"• {item['table']} · Factura {item['invoice_id'] or 'SIN ID'} · Cliente {item['telegram_id'] or 'NO IDENTIFICADO'} · {item['status']}")
+        lines.extend(["", "Los casos requieren revisión manual. No se modifican registros ni se envían mensajes."])
+        buttons = [
+            [InlineKeyboardButton("TODOS", callback_data="admin_invoice_reconciliation:ALL:1"), InlineKeyboardButton("AMBIGUOS", callback_data="admin_invoice_reconciliation:AMBIGUOUS:1")],
+            [InlineKeyboardButton("CLIENTE DISTINTO", callback_data="admin_invoice_reconciliation:MISMATCH:1"), InlineKeyboardButton("SIN FACTURA", callback_data="admin_invoice_reconciliation:UNMATCHED:1")],
+            [InlineKeyboardButton("SIN ENTREGA", callback_data="admin_invoice_reconciliation:MISSING:1")],
         ]
-        if not cases:
-            lines.append("No hay facturas pagadas en las tablas consultadas.")
-        for item in cases:
-            if item["status"] in ("SENT_RECORD",):
-                continue
-            lines.append(
-                f"• {item['table']} · Factura {item['invoice_id'] or 'SIN ID'}"
-                f" · Cliente {item['telegram_id'] or 'NO IDENTIFICADO'}"
-                f" · {item['status']}"
-            )
-        lines.append("")
-        lines.append("Los estados ambiguos no se consideran entregados ni autorizan reenvíos.")
-        lines.append("La consulta no modifica registros ni envía mensajes.")
-        await present_admin_text_report(
-            update, admin_terminal_report("\\n".join(lines)),
-            InlineKeyboardMarkup([[
-                InlineKeyboardButton("↻ ACTUALIZAR", callback_data="admin_invoice_reconciliation"),
-                InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home"),
-            ]]),
-        )
+        nav = []
+        if page > 1: nav.append(InlineKeyboardButton("‹ ANTERIOR", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page-1}"))
+        if page < total_pages: nav.append(InlineKeyboardButton("SIGUIENTE ›", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page+1}"))
+        if nav: buttons.append(nav)
+        buttons.append([InlineKeyboardButton("↻ ACTUALIZAR", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page}"), InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")])
+        await present_admin_text_report(update, admin_terminal_report("\\n".join(lines)), InlineKeyboardMarkup(buttons))
     except (sqlite3.Error, OSError, TypeError, ValueError):
         logger.exception("No se pudo generar la conciliación de facturas.")
         if update.effective_message:
-            await update.effective_message.reply_text(
-                "⚠️ No se pudo consultar la conciliación. No se modificó ningún registro."
-            )
+            await update.effective_message.reply_text("⚠️ No se pudo consultar la conciliación. No se modificó ningún registro.")
 
 
 def _admin_health_history_path():
@@ -4136,7 +4140,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         "admin_home", "admin_stats", "admin_stats_more", "admin_alert_priority", "admin_invoice_reconciliation", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
-    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:", "admin_notification_history:")):
+    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:", "admin_notification_history:", "admin_invoice_reconciliation:")):
         await query.answer()
         if query.data != "admin_search_prompt":
             context.user_data.pop("admin_customer_search_pending", None)
