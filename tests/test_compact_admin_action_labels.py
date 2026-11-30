@@ -30,7 +30,7 @@ class CompactAdminActionLabelTests(unittest.TestCase):
             '"↻ EJECUTAR"',
             '"⇩ EXPORTAR CSV"',
             '"▥ ESTADÍSTICAS"',
-            '"▤ MÁS ESTADÍSTICAS"',
+            '"▤  MÁS ESTADÍSTICAS"',
         ):
             with self.subTest(label=label):
                 self.assertIn(label, SOURCE)
