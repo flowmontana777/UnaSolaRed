@@ -2773,6 +2773,40 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         + (f" — Detalle: {str(error)[:100]}" if error else "")
         for state, mode, created_at, error in recent_notifications
     ]
+
+    # Cronología unificada: combina eventos ya consultados sin escribir en la BD.
+    timeline_events = []
+    for created_at, table_name, invoice_id, state, amount_label in recent_invoices:
+        timeline_events.append((
+            created_at, "FACTURA",
+            f"{service_labels.get(table_name, table_name)} #{invoice_id} · "
+            f"{status_labels.get(state, state.title())} · {amount_label}"
+        ))
+    for invoice_id, state, delivered_at, attempted_at, error in recent_delivery_states:
+        event_date = delivered_at or attempted_at or ""
+        detail = f"Entrega factura #{invoice_id} · {delivery_state_labels.get(str(state or '').upper(), str(state or 'DESCONOCIDO').upper())}"
+        if error:
+            detail += f" · {str(error)[:70]}"
+        timeline_events.append((event_date, "ENTREGA", detail))
+    for invoice_id, state, attempted_at, finished_at, error in recent_deliveries:
+        detail = f"Intento factura #{invoice_id} · {delivery_labels.get(str(state or '').upper(), str(state or 'DESCONOCIDO').upper())}"
+        if error:
+            detail += f" · {str(error)[:70]}"
+        timeline_events.append((attempted_at or finished_at or "", "INTENTO", detail))
+    for state, mode, created_at, error in recent_notifications:
+        detail = f"Aviso administrativo · {notification_labels.get(str(state or '').upper(), str(state or 'DESCONOCIDO').upper())} · {mode or 'sin modalidad'}"
+        if error:
+            detail += f" · {str(error)[:70]}"
+        timeline_events.append((created_at or "", "AVISO", detail))
+    for username, name, label, key, created_at in recent_activity:
+        timeline_events.append((created_at or "", "ACTIVIDAD", label or key or "Interacción"))
+    timeline_lines = [
+        f"• {event_date or 'Fecha N/D'} · [{event_type}] {detail}"
+        for event_date, event_type, detail in sorted(
+            timeline_events, key=lambda item: item[0], reverse=True
+        )[:8]
+    ]
+
     report = (
         "👤 FICHA INDIVIDUAL DEL CLIENTE\n"
         "━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -2782,7 +2816,9 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         f"Telegram ID: {telegram_id}\n"
         f"Primer registro: {customer['first_seen'] or 'No disponible'}\n"
         f"Última actividad: {customer['last_seen'] or 'No disponible'}\n\n"
-        "▸ RESUMEN DE FACTURACIÓN\n"
+        "▸ CRONOLOGÍA GENERAL (ÚLTIMOS 8 EVENTOS)\n"
+        + ("\n".join(timeline_lines) if timeline_lines else "• Sin eventos cronológicos registrados") +
+        "\n\n▸ RESUMEN DE FACTURACIÓN\n"
         f"Facturas registradas: {invoice_count}\n"
         f"Facturas pagadas: {paid_count}\n"
         f"Importe pagado: USD {paid_total:,.2f}\n"
