@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
-from database_config import resolve_database_path
+from database_config import resolve_database_path, database_storage_status
 from admin_routing import resolve_admin_route
 from customer_tracking import should_track_customer
 from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes
@@ -2737,6 +2737,10 @@ async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE
             warnings += 1
         component_states[label] = state
         checks.append(f"{'✓' if state == 'OK' else '⚠' if state == 'WARN' else '✕'} {label}: {detail}")
+
+    # Verifica la configuración de persistencia sin modificar el almacenamiento.
+    storage_state, storage_detail = database_storage_status(database_path=DATABASE_PATH)
+    add_check("PERSISTENCIA SQLITE", storage_state, storage_detail)
 
     # SQLite se abre en modo read-only; quick_check y sqlite_master no escriben datos.
     try:
