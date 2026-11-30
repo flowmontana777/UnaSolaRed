@@ -5074,23 +5074,28 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         invoice_status = None
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                for candidate in INVOICE_TABLES:
-                    exists = db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (candidate,)
-                    ).fetchone()
-                    if not exists:
-                        continue
-                    found = db.execute(
-                        "SELECT telegram_id, status FROM " + candidate + " WHERE invoice_id=?",
-                        (invoice_id,),
-                    ).fetchone()
-                    if found:
-                        table_name = candidate
-                        telegram_id, invoice_status = found
-                        break
-                if not table_name or str(invoice_status).upper() != "PAID":
+                db.execute("BEGIN IMMEDIATE")
+                resolved, resolve_error = resolve_invoice_source(db, invoice_id)
+                if not resolved:
+                    message = (
+                        "⛔ El ID de factura está duplicado. No se aprobará ni rechazará ninguna notificación "
+                        "hasta resolver qué cliente y servicio corresponden."
+                        if resolve_error == "AMBIGUOUS"
+                        else "⚠️ No se encontró una factura pagada válida para aprobar."
+                    )
+                    db.rollback()
+                    await query.message.reply_text(message)
+                    return
+                table_name, invoice_identity = resolved
+                invoice_row = db.execute(
+                    "SELECT telegram_id, status FROM " + table_name + " WHERE invoice_id=?",
+                    (invoice_id,),
+                ).fetchone()
+                if not invoice_row or str(invoice_row[1] or "").upper() != "PAID":
+                    db.rollback()
                     await query.message.reply_text("⚠️ No se encontró una factura pagada válida para aprobar.")
                     return
+                telegram_id, invoice_status = invoice_row
                 db.execute("""CREATE TABLE IF NOT EXISTS wolvpay_notifications (
                     invoice_id TEXT PRIMARY KEY,
                     customer_sent INTEGER NOT NULL DEFAULT 0,
