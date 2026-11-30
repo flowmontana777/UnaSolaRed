@@ -1307,13 +1307,15 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     caption = (
-        "🟩 UNARED // ADMIN CORE\n"
+        "╔══════════════════════╗\n"
+        "║  UNARED // ADMIN OS  ║\n"
+        "╚══════════════════════╝\n"
+        "▸ SYSTEM: ONLINE   ▸ ACCESS: ROOT\n"
+        "▸ MODE: RETRO TERMINAL / CYBERPUNK\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "CONSOLA DE CONTROL PRIVADA\n"
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
-        "ESTADO: OPERATIVO  •  ACCESO: PROPIETARIO\n\n"
-        "Selecciona un módulo para administrar clientes, "
-        "supervisar actividad y revisar facturación."
+        "CONSOLA PRIVADA DE CONTROL\n\n"
+        "Selecciona un módulo para gestionar clientes, "
+        "supervisar actividad y controlar facturación."
     )
     keyboard = admin_dashboard_keyboard()
     query = update.callback_query
@@ -1645,19 +1647,23 @@ async def fetch_wolvpay_invoice_statistics():
 
 
 def admin_terminal_report(report: str) -> str:
-    """Aplica una cabecera uniforme de consola a las secciones administrativas."""
+    """Aplica la identidad Retro Terminal + Cyberpunk a cada módulo administrativo."""
     lines = str(report or "").splitlines()
     if not lines:
-        return "🟩 UNARED // ADMIN CORE\n━━━━━━━━━━━━━━━━━━━━"
+        return (
+            "╔ UNARED // ADMIN CORE ═══════════╗\n"
+            "▸ SYSTEM: ONLINE  ·  ACCESS: ROOT\n"
+            "╚════════════════════════════════╝"
+        )
     section = lines[0].strip()
     body = "\n".join(lines[1:]).lstrip()
     return (
-        "🟩 UNARED // ADMIN CORE\n"
-        f"▸ {section}\n"
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
+        "╔ UNARED // ADMIN CORE ═══════════╗\n"
+        "▸ SYSTEM: ONLINE  ·  ACCESS: ROOT\n"
+        f"▸ MODULE: {section}\n"
+        "╚════════════════════════════════╝\n\n"
         + body
     )
-
 
 async def present_admin_text_report(update: Update, report: str, keyboard):
     """Presenta reportes con cabecera Retro Terminal en texto o sobre la portada."""
