@@ -206,7 +206,7 @@ async def notify_invoice_pending(
                 InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}"),
             ],
         ])
-        admin_bot = application.bot_data.get("admin_bot")
+        admin_bot = application.bot_data.get("admin_bot") or application.bot
         if admin_bot:
             try:
                 await admin_bot.send_photo(
@@ -6565,11 +6565,17 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     chat_id=int(BOT_OWNER_ID), text=admin_text, reply_markup=admin_keyboard
                 )
             except Exception:
-                logger.exception("No se pudo notificar al administrador la solicitud %s.", request_id)
-                await loading.edit_text(
-                    "⌛️ Tu solicitud quedó registrada, pero el aviso al administrador falló. "
-                    "No vuelvas a enviarla; el equipo revisará el registro."
-                )
+                logger.exception("Admin Bot no pudo enviar la solicitud %s; se intentará con el bot principal.", request_id)
+                try:
+                    await context.application.bot.send_message(
+                        chat_id=int(BOT_OWNER_ID), text=admin_text, reply_markup=admin_keyboard
+                    )
+                except Exception:
+                    logger.exception("Tampoco se pudo enviar la solicitud %s mediante el bot principal.", request_id)
+                    await loading.edit_text(
+                        "⌛️ Tu solicitud quedó registrada, pero el aviso al administrador falló. "
+                        "No vuelvas a enviarla; el equipo revisará el registro."
+                    )
         except (sqlite3.Error, InvalidOperation, ValueError):
             logger.exception("No se pudo registrar la solicitud de actualización de perfil.")
             context.user_data.pop("waiting_profile_update", None)
