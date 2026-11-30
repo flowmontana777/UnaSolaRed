@@ -9709,6 +9709,11 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     user = update.effective_user
+    # Las respuestas administrativas de solicitudes siguen funcionando, pero
+    # nunca se registran como clientes ni como actividad del público.
+    if is_admin(user) and context.user_data.get("license_request_reply_id"):
+        await receive_admin_profile_reply(update, context)
+        return
     if not should_track_customer(
         update.effective_chat.type,
         user.id if user else None,
@@ -9719,10 +9724,6 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # Registrar la actividad sin guardar el contenido del mensaje del cliente.
     log_customer_interaction(user, "message_received")
-
-    if is_admin(update.effective_user) and context.user_data.get("license_request_reply_id"):
-        await receive_admin_profile_reply(update, context)
-        return
 
     if context.user_data.get("waiting_license_request"):
         raw_form = (update.message.text or "").strip()
