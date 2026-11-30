@@ -3541,7 +3541,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     await update.effective_message.reply_photo(
-        photo="https://i.ibb.co/XfdhR6bS/photo-2026-11-09-01-28-36.jpg",
+        photo="https://i.ibb.co/gbvtNSKm/Green-digital-code-terminal-display-659366ea-2-K.jpg",
         caption=welcome,
         reply_markup=main_menu(update.effective_user),
     )
@@ -3967,7 +3967,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         await query.answer()
         await query.message.reply_photo(
-            photo="https://i.ibb.co/XfdhR6bS/photo-2026-11-09-01-28-36.jpg",
+            photo="https://i.ibb.co/gbvtNSKm/Green-digital-code-terminal-display-659366ea-2-K.jpg",
             caption=welcome,
             reply_markup=main_menu(update.effective_user),
         )
