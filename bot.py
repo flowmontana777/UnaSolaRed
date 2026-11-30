@@ -49,7 +49,7 @@ WOLVPAY_API_URL = "https://wolvpay.com/api/v1"
 DATABASE_PATH = os.getenv("DATABASE_PATH", "unared_payments.sqlite3")
 
 GROUP_LINK = "https://t.me/+slI1SJL6HIQ4Nzcx"
-ADMIN_PANEL_PHOTO_URL = "https://i.ibb.co/PvB4jdJT/E1-ED4248-C0-F3-45-C2-A875-5165-EF2-D4504.png"
+ADMIN_PANEL_PHOTO_URL = "https://i.ibb.co/mFzByN0p/Transform-this-image-into-a-1e85576e-2-K.jpg"
 # Enlace directo de la imagen aprobada para las alertas a clientes.
 CUSTOMER_ALERT_IMAGE_URL = "https://i.ibb.co/sJqnfCPG/50-FDEC59-BC9-A-40-EC-9-AF8-E19-B16-C4931-C.png"
 
