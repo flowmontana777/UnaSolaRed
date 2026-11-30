@@ -1573,10 +1573,19 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reverse=True,
         )[:12]
         total = len(customers)
-        lines = [
-            f"• {data['name'] or 'Cliente'} | @{data['username'] or 'sin_usuario'}"
-            for tid, data in ordered
-        ]
+        lines = []
+        for index, (tid, data) in enumerate(ordered, start=1):
+            display_name = (data["name"] or "Cliente").strip()
+            username = data["username"].strip().lstrip("@")
+            profile_state = "● CON USERNAME" if username else "○ SIN USERNAME"
+            last_seen = data.get("last_seen") or "Sin actividad registrada"
+            lines.append(
+                f"╭─ [{index:02d}] {display_name[:42]}\n"
+                f"│  {profile_state}\n"
+                f"│  @{username if username else 'no_disponible'}\n"
+                f"╰─ ÚLTIMA ACTIVIDAD: {last_seen}"
+            )
+
         buttons = []
         for tid, data in ordered:
             buttons.extend(customer_action_rows(
@@ -1584,13 +1593,16 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 data["name"] or data["username"] or str(tid),
                 data["username"],
             ))
-        buttons.append([InlineKeyboardButton("↻  ACTUALIZAR CLIENTES", callback_data="admin_customers", style="success")])
+        buttons.append([InlineKeyboardButton("↻  ACTUALIZAR LISTA", callback_data="admin_customers", style="success")])
         buttons.append([InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")])
 
         report = (
-            "👥 UNARED | CLIENTES\n━━━━━━━━━━━━━━━━━━\n\n"
-            f"Total de clientes únicos: {total}\nÚltimos 12 clientes:\n"
-            + ("\n".join(lines) if lines else "Todavía no hay clientes registrados.")
+            "👥 UNARED // DIRECTORIO DE CLIENTES\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"▸ TOTAL REGISTRADOS: {total}\n"
+            "▸ MOSTRANDO: ÚLTIMOS 12\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            + ("\n\n".join(lines) if lines else "Todavía no hay clientes registrados.")
         )
         await present_admin_text_report(
             update,
