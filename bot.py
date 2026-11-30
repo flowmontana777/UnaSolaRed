@@ -7205,7 +7205,7 @@ async def wolvpay_webhook(request):
                 if not state[0]:
                     await application.bot.send_message(
                         chat_id=int(telegram_id),
-                        text=f"{customer_title}\\n\\n{customer_detail}\\n\\n🧾 Factura: {invoice_id}",
+                        text=f"{customer_title}\n\n{customer_detail}\n\n🧾 Factura: {invoice_id}",
                         disable_web_page_preview=True,
                     )
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
@@ -7218,8 +7218,8 @@ async def wolvpay_webhook(request):
                     admin_bot = application.bot_data.get("admin_bot") or application.bot
                     await admin_bot.send_message(
                         chat_id=int(BOT_OWNER_ID),
-                        text=f"{admin_title}\\n\\n{admin_detail}\\n\\n"
-                             f"Cliente Telegram ID: {telegram_id}\\nFactura: {invoice_id}",
+                        text=f"{admin_title}\n\n{admin_detail}\n\n"
+                             f"Cliente Telegram ID: {telegram_id}\nFactura: {invoice_id}",
                     )
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
