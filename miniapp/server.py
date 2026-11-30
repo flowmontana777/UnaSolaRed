@@ -20,8 +20,10 @@ def validate_telegram_init_data(init_data: str, bot_token: str, max_age: int = 8
         return None
 
     try:
-        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
+        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True, max_num_fields=64)
         values = dict(pairs)
+        if len(values) != len(pairs):
+            return None
         received_hash = values.pop("hash", "")
         if not received_hash or len(received_hash) != 64:
             return None
@@ -44,7 +46,7 @@ def validate_telegram_init_data(init_data: str, bot_token: str, max_age: int = 8
             return None
 
         user = json.loads(values.get("user", "{}"))
-        if not isinstance(user, dict) or not isinstance(user.get("id"), int):
+        if not isinstance(user, dict) or not isinstance(user.get("id"), int) or isinstance(user.get("id"), bool):
             return None
         return user
     except (ValueError, TypeError, json.JSONDecodeError):
@@ -62,8 +64,10 @@ async def miniapp_auth(request: web.Request):
 
     try:
         payload = await request.json()
-    except (ValueError, json.JSONDecodeError):
+    except (ValueError, json.JSONDecodeError, web.HTTPException):
         return web.json_response({"ok": False, "error": "Invalid JSON."}, status=400)
+    if not isinstance(payload, dict):
+        return web.json_response({"ok": False, "error": "Invalid JSON payload."}, status=400)
 
     user = validate_telegram_init_data(str(payload.get("initData", "")), bot_token)
     if not user:
