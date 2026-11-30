@@ -3759,49 +3759,45 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "⌕ BUSCAR CLIENTE",
             callback_data="admin_search_prompt",
         )])
-        # Filtros separados: más espacio horizontal para leer cada etiqueta completa.
-        buttons.append([InlineKeyboardButton(
-            f"{'● ' if customer_filter == 'all' else ''}TODOS ({all_total})",
-            callback_data="admin_customers_filter:all:1",
-            style="success" if customer_filter == "all" else None,
-        )])
-        buttons.append([InlineKeyboardButton(
-            f"{'● ' if customer_filter == 'username' else ''}CON USERNAME ({username_total})",
-            callback_data="admin_customers_filter:username:1",
-            style="success" if customer_filter == "username" else None,
-        )])
-        buttons.append([InlineKeyboardButton(
-            f"{'● ' if customer_filter == 'no_username' else ''}SIN USERNAME ({no_username_total})",
-            callback_data="admin_customers_filter:no_username:1",
-            style="success" if customer_filter == "no_username" else None,
-        )])
-        purchased_total = sum(1 for data in customers.values() if int(data.get("paid_count", 0)) > 0)
-        registered_total = all_total - purchased_total
-        attention_total = sum(
-            1 for data in customers.values()
-            if int(data.get("delivery_attention_count", 0)) > 0
-        )
-        followup_total = sum(
-            1 for data in customers.values()
-            if int(data.get("delivery_attention_count", 0)) == 0
-            and int(data.get("paid_count", 0)) > 0
-        )
-        normal_total = max(0, all_total - attention_total - followup_total)
-        buttons.append([InlineKeyboardButton(
-            f"{'● ' if customer_filter == 'purchased' else ''}CON COMPRAS ({purchased_total})",
-            callback_data="admin_customers_filter:purchased:1",
-            style="success" if customer_filter == "purchased" else None,
-        )])
-        buttons.append([InlineKeyboardButton(
-            f"{'● ' if customer_filter == 'registered' else ''}SIN COMPRAS ({registered_total})",
-            callback_data="admin_customers_filter:registered:1",
-            style="success" if customer_filter == "registered" else None,
-        )])
-        buttons.append([InlineKeyboardButton(
-            f"{'● ' if customer_filter == 'attention' else ''}⚠ ENTREGAS CON ATENCIÓN ({attention_total})",
-            callback_data="admin_customers_filter:attention:1",
-            style="danger" if customer_filter == "attention" else None,
-        )])
+        # Filtros compactos en dos columnas; el filtro de atención conserva el rojo.
+        buttons.extend([
+            [
+                InlineKeyboardButton(
+                    f"{'● ' if customer_filter == 'all' else ''}TODOS ({all_total})",
+                    callback_data="admin_customers_filter:all:1",
+                    style="success" if customer_filter == "all" else None,
+                ),
+                InlineKeyboardButton(
+                    f"{'● ' if customer_filter == 'username' else ''}USERNAME ({username_total})",
+                    callback_data="admin_customers_filter:username:1",
+                    style="success" if customer_filter == "username" else None,
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    f"{'● ' if customer_filter == 'no_username' else ''}SIN USERNAME ({no_username_total})",
+                    callback_data="admin_customers_filter:no_username:1",
+                    style="success" if customer_filter == "no_username" else None,
+                ),
+                InlineKeyboardButton(
+                    f"{'● ' if customer_filter == 'purchased' else ''}COMPRAS ({purchased_total})",
+                    callback_data="admin_customers_filter:purchased:1",
+                    style="success" if customer_filter == "purchased" else None,
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    f"{'● ' if customer_filter == 'registered' else ''}SIN COMPRAS ({registered_total})",
+                    callback_data="admin_customers_filter:registered:1",
+                    style="success" if customer_filter == "registered" else None,
+                ),
+                InlineKeyboardButton(
+                    f"{'● ' if customer_filter == 'attention' else ''}⚠ ATENCIÓN ({attention_total})",
+                    callback_data="admin_customers_filter:attention:1",
+                    style="danger" if customer_filter == "attention" else None,
+                ),
+            ],
+        ])
 
         navigation = []
         if page > 1:
@@ -3821,7 +3817,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             callback_data=f"admin_customers_filter:{customer_filter}:{page}",
         )])
         buttons.append([InlineKeyboardButton(
-            "⇩  EXPORTAR CLIENTES (CSV)",
+            "⇩ EXPORTAR CSV",
             callback_data=f"admin_export_customers:{customer_filter}",
         )])
         buttons.append([InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home")])
