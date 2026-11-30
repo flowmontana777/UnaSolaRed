@@ -1378,6 +1378,7 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
         [InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger")],
         [InlineKeyboardButton(health_label, callback_data="admin_system_health", style="danger" if health_alert_count else "primary")],
         [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="primary")],
+        [InlineKeyboardButton("▤ HISTORIAL DE NOTIFICACIONES", callback_data="admin_notification_history", style="primary")],
     ])
 
 
@@ -1809,6 +1810,93 @@ def _save_admin_health_history(overall, errors, warnings, details, checked_at):
             "(SELECT id FROM admin_health_history ORDER BY id DESC LIMIT 50)"
         )
         db.commit()
+
+
+async def admin_notification_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Muestra el registro global de notificaciones administrativas en páginas; solo lectura."""
+    if not is_admin(update.effective_user):
+        return
+    query = update.callback_query
+    try:
+        raw_page = str(query.data).split(":", 1)[1] if query and ":" in str(query.data) else "1"
+        page = max(1, int(raw_page))
+    except (TypeError, ValueError):
+        page = 1
+    page_size = 8
+    total = 0
+    rows = []
+    read_error = None
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=15) as db:
+            db.execute("PRAGMA busy_timeout=15000")
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_customer_notifications'"
+            ).fetchone()
+            if exists:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(admin_customer_notifications)")}
+                required = {"notification_id", "telegram_id", "status", "delivery_mode", "created_at"}
+                if not required.issubset(columns):
+                    raise sqlite3.OperationalError("El esquema del historial no contiene las columnas esperadas.")
+                admin_col = "admin_id" if "admin_id" in columns else "NULL"
+                error_col = "error" if "error" in columns else "NULL"
+                total = int(db.execute("SELECT COUNT(*) FROM admin_customer_notifications").fetchone()[0])
+                page_count = max(1, (total + page_size - 1) // page_size)
+                page = min(page, page_count)
+                rows = db.execute(
+                    "SELECT notification_id, telegram_id, " + admin_col + ", status, delivery_mode, " +
+                    error_col + ", created_at FROM admin_customer_notifications "
+                    "ORDER BY notification_id DESC LIMIT ? OFFSET ?",
+                    (page_size, (page - 1) * page_size),
+                ).fetchall()
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("No se pudo leer el historial global de notificaciones.")
+        read_error = "No se pudo leer el registro. Revisa los logs de Railway."
+
+    if read_error:
+        body = "⚠️ " + read_error
+    elif not total:
+        body = "Todavía no hay notificaciones registradas. Los próximos avisos enviados desde el panel aparecerán aquí."
+    else:
+        status_labels = {"SENT": "✓ ENVIADA", "FAILED": "✕ FALLIDA"}
+        lines = []
+        for notification_id, telegram_id, admin_id, status, mode, error, created_at in rows:
+            safe_error = " ".join(str(error).split())[:100] if error else ""
+            lines.append(
+                f"#{notification_id} · {status_labels.get(str(status).upper(), str(status).upper())}\n"
+                f"Cliente: {telegram_id} · Admin: {admin_id if admin_id is not None else 'N/D'}\n"
+                f"Modo: {mode or 'N/D'} · Fecha: {created_at or 'N/D'}"
+                + (f"\nDetalle: {safe_error}" if safe_error else "")
+            )
+        body = "\n\n".join(lines)
+
+    page_count = max(1, (total + page_size - 1) // page_size)
+    report = (
+        "▤ UNARED // HISTORIAL DE NOTIFICACIONES\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"REGISTROS: {total} · PÁGINA: {page}/{page_count}\n\n"
+        + body
+        + "\n\n▸ Registro administrativo · solo lectura"
+    )
+    keyboard_rows = []
+    if not read_error:
+        for notification_id, telegram_id, admin_id, status, mode, error, created_at in rows:
+            keyboard_rows.append([
+                InlineKeyboardButton(
+                    f"👤 ABRIR CLIENTE · {telegram_id}",
+                    callback_data=f"view_customer:{telegram_id}",
+                    style="primary",
+                )
+            ])
+    nav = []
+    if page > 1:
+        nav.append(InlineKeyboardButton("‹ ANTERIOR", callback_data=f"admin_notification_history:{page - 1}", style="primary"))
+    if page < page_count:
+        nav.append(InlineKeyboardButton("SIGUIENTE ›", callback_data=f"admin_notification_history:{page + 1}", style="primary"))
+    if nav:
+        keyboard_rows.append(nav)
+    keyboard_rows.append([InlineKeyboardButton("↻ ACTUALIZAR", callback_data=f"admin_notification_history:{page}", style="success")])
+    keyboard_rows.append([InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")])
+    await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
 
 
 async def admin_system_health_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -3098,10 +3186,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
-        "admin_home", "admin_stats", "admin_stats_more", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts",
+        "admin_home", "admin_stats", "admin_stats_more", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
-    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:")):
+    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:", "admin_notification_history:")):
         await query.answer()
         if query.data != "admin_search_prompt":
             context.user_data.pop("admin_customer_search_pending", None)
@@ -3111,6 +3199,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_system_health": admin_system_health,
                 "admin_system_health_history": admin_system_health_history,
                 "admin_system_health_alerts": admin_system_health_alerts,
+                "admin_notification_history": admin_notification_history,
                 "admin_stats": admin_stats,
                 "admin_stats_more": admin_stats_more,
                 "admin_customers": admin_customers,
@@ -3159,6 +3248,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "admin_customers" if str(query.data).startswith(("admin_customers:", "admin_customers_filter:"))
                     else "admin_delivery_reviews" if str(query.data).startswith("admin_delivery_reviews:")
                     else "admin_paid_undelivered" if str(query.data).startswith("admin_paid_undelivered:")
+                    else "admin_notification_history" if str(query.data).startswith("admin_notification_history:")
                     else query.data
                 )
                 await admin_routes[route_key](update, context)
