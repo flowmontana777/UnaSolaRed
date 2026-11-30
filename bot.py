@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
+from database_config import resolve_database_path
 
 import aiohttp
 from aiohttp import web
@@ -47,7 +48,7 @@ BOT_OWNER_ID = "5864523026"
 WOLVPAY_API_KEY = os.getenv("WOLVPAY_API_KEY")
 WOLVPAY_WEBHOOK_SECRET = os.getenv("WOLVPAY_WEBHOOK_SECRET")
 WOLVPAY_API_URL = "https://wolvpay.com/api/v1"
-DATABASE_PATH = os.getenv("DATABASE_PATH") or "unared_payments.sqlite3"
+DATABASE_PATH = resolve_database_path()
 
 GROUP_LINK = "https://t.me/+slI1SJL6HIQ4Nzcx"
 ADMIN_PANEL_PHOTO_URL = "https://i.ibb.co/mFzByN0p/Transform-this-image-into-a-1e85576e-2-K.jpg"
@@ -78,6 +79,23 @@ def verify_database_integrity():
         logger.critical("SQLite integrity check failed for %s: %s", DATABASE_PATH, integrity)
         raise RuntimeError("La base de datos SQLite no superó la comprobación de integridad.")
     logger.info("SQLite integrity check passed for %s.", DATABASE_PATH)
+
+def configure_database_storage():
+    """Activa WAL y tiempos de espera para mejorar la convivencia de conexiones SQLite."""
+    with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+        db.execute("PRAGMA busy_timeout=30000")
+        journal_mode = db.execute("PRAGMA journal_mode=WAL").fetchone()
+        db.execute("PRAGMA synchronous=NORMAL")
+    mode = str(journal_mode[0] if journal_mode else "unknown").lower()
+    logger.info("SQLite storage ready at %s (journal_mode=%s).", DATABASE_PATH, mode)
+    if os.getenv("RAILWAY_ENVIRONMENT") and not (
+        os.getenv("DATABASE_PATH") or os.getenv("RAILWAY_VOLUME_MOUNT_PATH")
+    ):
+        logger.warning(
+            "Railway is running without DATABASE_PATH or RAILWAY_VOLUME_MOUNT_PATH; "
+            "SQLite may be stored on ephemeral service disk. Configure a Railway Volume "
+            "and set DATABASE_PATH=/mount/path/unared_payments.sqlite3."
+        )
 
 
 def customer_profile_button(telegram_id, display_name=None, username=None):
@@ -10973,6 +10991,7 @@ def build_main_application():
 async def main():
     ensure_database_directory()
     verify_database_integrity()
+    configure_database_storage()
 
     if not TOKEN:
         raise RuntimeError("Falta configurar TELEGRAM_BOT_TOKEN en Railway.")
