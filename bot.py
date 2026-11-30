@@ -1642,6 +1642,11 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 style="success" if customer_filter == "username" else "primary",
             ),
         ]
+        buttons.append([InlineKeyboardButton(
+            "⌕  BUSCAR POR NOMBRE / USERNAME / ID",
+            callback_data="admin_search_prompt",
+            style="success",
+        )])
         buttons.append(filter_buttons)
         buttons.append([
             InlineKeyboardButton(
@@ -2105,9 +2110,11 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
     if query.data in {
         "admin_home", "admin_stats", "admin_stats_more",
         "admin_customers", "admin_billing", "admin_activity",
-        "admin_search_help",
+        "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:")):
         await query.answer()
+        if query.data != "admin_search_prompt":
+            context.user_data.pop("admin_customer_search_pending", None)
         try:
             admin_routes = {
                 "admin_home": admin_panel,
@@ -2117,7 +2124,24 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_billing": admin_billing,
                 "admin_activity": admin_activity,
             }
-            if query.data == "admin_search_help":
+            if query.data == "admin_search_prompt":
+                context.user_data["admin_customer_search_pending"] = True
+                await query.message.reply_text(
+                    admin_terminal_report(
+                        "⌕ BÚSQUEDA DE CLIENTES\n\n"
+                        "Escribe el nombre, @username o Telegram ID del cliente.\n"
+                        "Ejemplos: Flow Montana · @usuario · 123456789\n\n"
+                        "La búsqueda se ejecuta solo en este chat administrativo."
+                    ),
+                    reply_markup=InlineKeyboardMarkup([[
+                        InlineKeyboardButton("✕ CANCELAR", callback_data="admin_search_cancel", style="primary"),
+                        InlineKeyboardButton("⌂ PANEL", callback_data="admin_home", style="primary"),
+                    ]]),
+                )
+            elif query.data == "admin_search_cancel":
+                context.user_data.pop("admin_customer_search_pending", None)
+                await query.message.reply_text("⌕ Búsqueda cancelada.")
+            elif query.data == "admin_search_help":
                 await query.message.reply_text(
                     admin_terminal_report(
                         "⌕ BUSCAR CLIENTE\n\n"
@@ -3304,7 +3328,9 @@ async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await message.reply_text("⛔ Acceso denegado.")
         return
 
-    raw_query = " ".join(context.args or []).strip()
+    raw_query = str(context.user_data.pop("admin_customer_search_query", "") or "").strip()
+    if not raw_query:
+        raw_query = " ".join(context.args or []).strip()
     if not raw_query:
         await message.reply_text(
             admin_terminal_report(
@@ -6873,6 +6899,19 @@ async def channel_music_ingest(update: Update, context: ContextTypes.DEFAULT_TYP
 
 async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user):
+        return
+
+    if context.user_data.pop("admin_customer_search_pending", False):
+        search_text = (update.message.text or "").strip() if update.message else ""
+        if not search_text:
+            await update.effective_message.reply_text("⚠️ Envía un nombre, @username o Telegram ID válido.")
+            return
+        if len(search_text) > 100:
+            context.user_data["admin_customer_search_pending"] = True
+            await update.effective_message.reply_text("⚠️ La búsqueda admite un máximo de 100 caracteres. Envía un término más corto.")
+            return
+        context.user_data["admin_customer_search_query"] = search_text
+        await find_customer(update, context)
         return
 
     invoice_delivery_request = context.user_data.get("invoice_delivery_request")
