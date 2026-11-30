@@ -47,12 +47,20 @@ if __name__ == "__main__":
 
 
 class CustomerLatestInteractionIdentityTests(unittest.TestCase):
-    def test_customer_directory_selects_profile_from_latest_interaction_row(self):
+    def test_customer_directory_and_export_share_latest_interaction_identity(self):
         source = Path("bot.py").read_text(encoding="utf-8")
-        start = source.index("async def admin_customers(")
-        end = source.index("\n\nasync def ", start + 10)
-        handler = source[start:end]
-        self.assertIn("latest.rowid = (", handler)
-        self.assertIn("ORDER BY candidate.created_at DESC", handler)
-        self.assertIn("candidate.rowid DESC", handler)
-        self.assertNotIn("MAX(created_at)", handler)
+        helper_start = source.index("def fetch_latest_customer_interaction_rows(")
+        helper_end = source.index("\n\nasync def export_admin_customers(", helper_start)
+        helper = source[helper_start:helper_end]
+        for fragment in (
+            "latest.rowid = (",
+            "candidate.created_at DESC",
+            "candidate.rowid DESC",
+        ):
+            self.assertIn(fragment, helper)
+        self.assertNotIn("MAX(created_at)", helper)
+
+        for function_name in ("export_admin_customers", "admin_customers"):
+            start = source.index(f"async def {function_name}(")
+            end = source.index("\n\nasync def ", start + 10)
+            self.assertIn("fetch_latest_customer_interaction_rows(", source[start:end])
