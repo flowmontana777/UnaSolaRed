@@ -2116,7 +2116,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     )
                 if verified_by_wolvpay:
                     db.execute(
-                        "UPDATE " + table_name + " SET status='PAID' WHERE invoice_id=? AND status IN ('PENDING','PAID')",
+                        "UPDATE " + table_name + " SET status='PAID' WHERE invoice_id=? AND status IN ('PENDING','EXPIRED','PAID')",
                         (invoice_id,),
                     )
                 else:
@@ -2134,6 +2134,12 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     return
                 if table_name == "wallet_topup_invoices":
                     credit_wallet_topup(db, invoice_id, telegram_id, expected_amount)
+                elif table_name == "ssn_assistance_invoices":
+                    db.execute(
+                        "UPDATE ssn_assistance_invoices SET request_status='PAID' "
+                        "WHERE invoice_id=? AND request_status IN ('WAITING_PAYMENT','EXPIRED')",
+                        (invoice_id,),
+                    )
                 claimed = db.execute(
                     """UPDATE wolvpay_notifications
                        SET approval_status='APPROVED', image_status='SENDING', image_claimed_at=CURRENT_TIMESTAMP,
@@ -7168,6 +7174,8 @@ async def wolvpay_webhook(request):
             return web.Response(status=400, text="Invoice verification mismatch.")
 
         if provider_status != "PAID":
+            if str(current_status or "").upper() == "PAID":
+                return web.Response(status=200, text="Invoice already paid locally; stale intermediate status ignored.")
             intermediate_statuses = {
                 "CONFIRMING_PAYMENT": (
                     "⌛️ PAGO EN CONFIRMACIÓN | UNARED",
