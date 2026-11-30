@@ -808,6 +808,33 @@ async def ask_for_details(query, context, service):
 INVOICE_TABLES = ("bill_invoices", "dayler_invoices", "pyp_invoices", "demo_bot_invoices", "pages_invoices", "icloud_invoices", "loans_invoices", "edit_upload_invoices", "ssn_assistance_invoices", "wallet_topup_invoices", "bank_statement_invoices")
 
 
+def ensure_order_tracking_columns(db):
+    """Prepara fechas de seguimiento sin alterar facturas ni estados existentes."""
+    for table_name in INVOICE_TABLES:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            (table_name,),
+        ).fetchone()
+        if not exists:
+            continue
+        columns = {row[1] for row in db.execute("PRAGMA table_info(" + table_name + ")")}
+        if "invoice_id" not in columns:
+            continue
+        if "created_at" not in columns:
+            db.execute(
+                "ALTER TABLE " + table_name + " ADD COLUMN created_at TEXT NOT NULL DEFAULT ''"
+            )
+        trigger_name = "trg_" + table_name + "_created_at"
+        db.execute(
+            "CREATE TRIGGER IF NOT EXISTS " + trigger_name +
+            " AFTER INSERT ON " + table_name +
+            " WHEN NEW.created_at IS NULL OR NEW.created_at = ''"
+            " BEGIN UPDATE " + table_name +
+            " SET created_at = datetime('now', '-4 hours')"
+            " WHERE invoice_id = NEW.invoice_id; END"
+        )
+
+
 def wolvpay_delivery_keyboard(invoice_id, table_name):
     """Build the correct next-step form after a payment has been confirmed."""
     if table_name == "wallet_topup_invoices":
@@ -3367,17 +3394,22 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         orders = []
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                ensure_order_tracking_columns(db)
                 delivery_table_exists = db.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
                 ).fetchone() is not None
                 delivered_ids = set()
                 if delivery_table_exists:
-                    delivered_ids = {
-                        str(row[0]) for row in db.execute(
-                            "SELECT invoice_id FROM invoice_delivery_status WHERE telegram_id=?",
-                            (user.id,),
-                        ).fetchall()
+                    delivery_columns = {
+                        row[1] for row in db.execute("PRAGMA table_info(invoice_delivery_status)")
                     }
+                    if {"invoice_id", "telegram_id"}.issubset(delivery_columns):
+                        delivered_ids = {
+                            str(row[0]) for row in db.execute(
+                                "SELECT invoice_id FROM invoice_delivery_status WHERE telegram_id=?",
+                                (user.id,),
+                            ).fetchall()
+                        }
 
                 service_names = {
                     "bill_invoices": "Pago de servicios",
@@ -3419,9 +3451,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             }[payment_status]
                         elif payment_status == "PENDING":
                             state = "🟡 Pendiente de pago"
-                        elif service_status == "COMPLETED" or str(invoice_id) in delivered_ids:
+                        elif service_status == "COMPLETED" or payment_status == "COMPLETED" or str(invoice_id) in delivered_ids:
                             state = "🟢 Completado"
-                        elif service_status == "PROCESSING":
+                        elif service_status == "PROCESSING" or payment_status == "PROCESSING":
                             state = "🔵 En proceso"
                         elif payment_status == "PAID":
                             state = "🔵 Pago confirmado · preparando pedido"
@@ -3443,7 +3475,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"💵 Importe: USD {amount}\n"
             f"📍 Estado: {state}\n"
             f"🧾 Factura: {invoice_id}"
-            + (f"\n🕒 {created_at}" if created_at else "")
+            + f"\n🕒 {created_at if created_at else 'Fecha no registrada'}"
             for created_at, service, invoice_id, amount, state in orders
         ]
         await query.message.reply_text(
