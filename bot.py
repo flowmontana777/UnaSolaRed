@@ -4260,13 +4260,12 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     (notification_id,),
                 ).fetchone()
             if not row:
-                await query.answer("Este registro ya no existe.", show_alert=True)
+                await query.message.reply_text("⚠️ Este registro ya no existe.")
                 return
             telegram_id, status, created_at, error = row
             if str(status).upper() != "FAILED":
-                await query.answer(
-                    "Este aviso ya no figura como fallido. Actualiza el historial.",
-                    show_alert=True,
+                await query.message.reply_text(
+                    "⚠️ Este aviso ya no figura como fallido. Actualiza el historial."
                 )
                 return
             safe_error = " ".join(str(error or "Sin detalle").split())[:220]
@@ -4294,17 +4293,16 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     style="primary",
                 )],
             ])
-            await query.answer()
             await query.message.reply_text(
                 admin_terminal_report(confirm_text),
                 reply_markup=keyboard,
                 disable_web_page_preview=True,
             )
         except (ValueError, IndexError):
-            await query.answer("Identificador de notificación no válido.", show_alert=True)
+            await query.message.reply_text("⚠️ Identificador de notificación no válido.")
         except sqlite3.Error:
             logger.exception("No se pudo validar el reintento de notificación.")
-            await query.answer("No se pudo validar el registro. Revisa Railway.", show_alert=True)
+            await query.message.reply_text("⚠️ No se pudo validar el registro. Revisa Railway.")
         return
     if query.data.startswith("notify_customer:"):
         telegram_id = None
