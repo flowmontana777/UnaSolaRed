@@ -7289,7 +7289,7 @@ async def wolvpay_webhook(request):
                 (invoice_id,),
             )
             notification_state = db.execute(
-                "SELECT customer_sent, admin_sent FROM wolvpay_notifications WHERE invoice_id = ?",
+                "SELECT customer_sent, admin_sent, image_status FROM wolvpay_notifications WHERE invoice_id = ?",
                 (invoice_id,),
             ).fetchone()
     except sqlite3.Error:
@@ -7324,39 +7324,77 @@ async def wolvpay_webhook(request):
         "Estado: PAGADO (verificado con WolvPay)."
     )
 
+    # Una confirmación manual que ya está enviando (o envió) la imagen es
+    # propietaria de los avisos al cliente/admin. Evita que el webhook duplique
+    # esos mensajes durante la ventana entre send_photo y el commit final.
+    manual_confirmation_in_progress = str(notification_state[2] or "").upper() in ("SENDING", "SENT")
     try:
-        if not notification_state[0]:
-            await application.bot.send_message(
-                chat_id=int(telegram_id),
-                text=customer_text,
-                reply_markup=(
-                    InlineKeyboardMarkup([[InlineKeyboardButton("📋 Ver estado de mi solicitud", callback_data="ssn_status")]])
-                    if invoice_type == "ssn_assistance" else
-                    InlineKeyboardMarkup([[InlineKeyboardButton("👤 Ver mi perfil", callback_data="ssn_status")]])
-                    if invoice_type == "wallet_topup" else None
-                ),
-                disable_web_page_preview=True,
-            )
-            with sqlite3.connect(DATABASE_PATH) as db:
-                db.execute(
-                    "UPDATE wolvpay_notifications SET customer_sent = 1 WHERE invoice_id = ?",
+        if not manual_confirmation_in_progress and not notification_state[0]:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("BEGIN IMMEDIATE")
+                claimed = db.execute(
+                    "UPDATE wolvpay_notifications SET customer_sent=2 "
+                    "WHERE invoice_id=? AND customer_sent=0",
                     (invoice_id,),
                 )
+                db.commit()
+            if claimed.rowcount == 1:
+                try:
+                    await application.bot.send_message(
+                        chat_id=int(telegram_id),
+                        text=customer_text,
+                        reply_markup=(
+                            InlineKeyboardMarkup([[InlineKeyboardButton("📋 Ver estado de mi solicitud", callback_data="ssn_status")]])
+                            if invoice_type == "ssn_assistance" else
+                            InlineKeyboardMarkup([[InlineKeyboardButton("👤 Ver mi perfil", callback_data="ssn_status")]])
+                            if invoice_type == "wallet_topup" else None
+                        ),
+                        disable_web_page_preview=True,
+                    )
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "UPDATE wolvpay_notifications SET customer_sent=1 WHERE invoice_id=? AND customer_sent=2",
+                            (invoice_id,),
+                        )
+                except Exception:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "UPDATE wolvpay_notifications SET customer_sent=0 WHERE invoice_id=? AND customer_sent=2",
+                            (invoice_id,),
+                        )
+                    raise
 
-        if not notification_state[1]:
-            admin_bot = application.bot_data["admin_bot"]
-            review_keyboard = wolvpay_delivery_keyboard(invoice_id, table_name)
-            await admin_bot.send_photo(
-                chat_id=int(BOT_OWNER_ID),
-                photo=payment_image_url,
-                caption=admin_text,
-                reply_markup=review_keyboard,
-            )
-            with sqlite3.connect(DATABASE_PATH) as db:
-                db.execute(
-                    "UPDATE wolvpay_notifications SET admin_sent = 1 WHERE invoice_id = ?",
+        if not manual_confirmation_in_progress and not notification_state[1]:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("BEGIN IMMEDIATE")
+                claimed = db.execute(
+                    "UPDATE wolvpay_notifications SET admin_sent=2 "
+                    "WHERE invoice_id=? AND admin_sent=0",
                     (invoice_id,),
                 )
+                db.commit()
+            if claimed.rowcount == 1:
+                try:
+                    admin_bot = application.bot_data["admin_bot"]
+                    review_keyboard = wolvpay_delivery_keyboard(invoice_id, table_name)
+                    await admin_bot.send_photo(
+                        chat_id=int(BOT_OWNER_ID),
+                        photo=payment_image_url,
+                        caption=admin_text,
+                        reply_markup=review_keyboard,
+                    )
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "UPDATE wolvpay_notifications SET admin_sent=1 WHERE invoice_id=? AND admin_sent=2",
+                            (invoice_id,),
+                        )
+                except Exception:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        db.execute(
+                            "UPDATE wolvpay_notifications SET admin_sent=0 WHERE invoice_id=? AND admin_sent=2",
+                            (invoice_id,),
+                        )
+                    raise
 
     except Exception:
         logger.exception("Payment confirmed; notification retry is pending for %s", invoice_id)
