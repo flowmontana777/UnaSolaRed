@@ -21,6 +21,7 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     CopyTextButton,
+    InputMediaPhoto,
     ReplyKeyboardMarkup,
     KeyboardButton,
 )
@@ -1128,25 +1129,41 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text("⛔ Panel privado.")
         return
     caption = (
-        "🟩 UNARED // ADMIN CORE\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "CONSOLA DE CONTROL PRIVADA\n"
-        "━━━━━━━━━━━━━━━━━━━━\n\n"
-        "ESTADO: OPERATIVO  •  ACCESO: PROPIETARIO\n\n"
+        "🟩 UNARED // ADMIN CORE\\n"
+        "━━━━━━━━━━━━━━━━━━━━\\n"
+        "CONSOLA DE CONTROL PRIVADA\\n"
+        "━━━━━━━━━━━━━━━━━━━━\\n\\n"
+        "ESTADO: OPERATIVO  •  ACCESO: PROPIETARIO\\n\\n"
         "Selecciona un módulo para administrar clientes, "
         "supervisar actividad y revisar facturación."
     )
+    keyboard = admin_dashboard_keyboard()
+
+    # Al volver desde una sección, reemplaza la foto del mensaje del panel
+    # existente. Así Telegram deja de mostrar la portada anterior.
+    query = update.callback_query
+    message = query.message if query else None
+    if message and message.photo:
+        try:
+            await message.edit_media(
+                media=InputMediaPhoto(media=ADMIN_PANEL_PHOTO_URL, caption=caption),
+                reply_markup=keyboard,
+            )
+            return
+        except Exception:
+            logger.exception("No se pudo reemplazar la imagen del panel existente; se enviará una nueva.")
+
     try:
         await update.effective_message.reply_photo(
             photo=ADMIN_PANEL_PHOTO_URL,
             caption=caption,
-            reply_markup=admin_dashboard_keyboard(),
+            reply_markup=keyboard,
         )
     except Exception:
         logger.exception("No se pudo cargar la portada del panel administrativo.")
         await update.effective_message.reply_text(
-            caption + "\n\n⚠️ Portada no disponible; los controles siguen activos.",
-            reply_markup=admin_dashboard_keyboard(),
+            caption + "\\n\\n⚠️ Portada no disponible; los controles siguen activos.",
+            reply_markup=keyboard,
         )
 
 
