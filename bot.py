@@ -2847,7 +2847,7 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
     """Exporta el directorio de clientes como CSV, en modo solo lectura."""
     if not is_admin(update.effective_user):
         return
-    if customer_filter not in {"all", "username", "no_username", "purchased", "registered"}:
+    if customer_filter not in {"all", "username", "no_username", "purchased", "registered", "attention"}:
         customer_filter = "all"
 
     customers = {}
@@ -2945,6 +2945,11 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
             ordered = [(tid, data) for tid, data in ordered if int(data.get("paid_count", 0)) > 0]
         elif customer_filter == "registered":
             ordered = [(tid, data) for tid, data in ordered if int(data.get("paid_count", 0)) == 0]
+        elif customer_filter == "attention":
+            ordered = [
+                (tid, data) for tid, data in ordered
+                if int(data.get("delivery_attention_count", 0)) > 0
+            ]
 
         if not ordered:
             await update.effective_message.reply_text("ℹ️ No hay clientes para exportar con ese filtro.")
@@ -2952,7 +2957,11 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
 
         csv_text = StringIO()
         writer = csv.writer(csv_text)
-        writer.writerow(["Telegram ID", "Nombre", "Username", "Primer registro", "Última actividad", "Facturas pagadas"])
+        writer.writerow([
+            "Telegram ID", "Nombre", "Username", "Primer registro", "Última actividad",
+            "Facturas pagadas", "Entregas fallidas", "Entregas en revisión",
+            "Reintentos autorizados", "Entregas que requieren atención",
+        ])
         for tid, data in ordered:
             writer.writerow([
                 tid,
@@ -2961,6 +2970,10 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
                 data.get("first_seen") or "",
                 data.get("last_seen") or "",
                 int(data.get("paid_count", 0)),
+                int(data.get("delivery_counts", {}).get("FAILED", 0)),
+                int(data.get("delivery_counts", {}).get("REVIEW", 0)),
+                int(data.get("delivery_counts", {}).get("RETRY_READY", 0)),
+                int(data.get("delivery_attention_count", 0)),
             ])
 
         filename_time = datetime.now(ZoneInfo("America/Santo_Domingo")).strftime("%Y%m%d_%H%M")
@@ -3075,8 +3088,33 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             paid_counts = get_paid_customer_counts(db)
 
+            delivery_counts = {}
+            delivery_table_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
+            ).fetchone()
+            if delivery_table_exists:
+                delivery_columns = {
+                    column[1] for column in db.execute("PRAGMA table_info(invoice_delivery_status)")
+                }
+                if {"telegram_id", "status"}.issubset(delivery_columns):
+                    for tid, state, count in db.execute(
+                        """SELECT telegram_id, UPPER(TRIM(COALESCE(status, 'UNKNOWN'))), COUNT(*)
+                           FROM invoice_delivery_status
+                           GROUP BY telegram_id, UPPER(TRIM(COALESCE(status, 'UNKNOWN')))"""
+                    ).fetchall():
+                        try:
+                            tid = int(tid)
+                        except (TypeError, ValueError):
+                            continue
+                        delivery_counts.setdefault(tid, {})[str(state)] = int(count or 0)
+
         for tid, data in customers.items():
             data["paid_count"] = paid_counts.get(int(tid), 0)
+            data["delivery_counts"] = delivery_counts.get(int(tid), {})
+            data["delivery_attention_count"] = sum(
+                data["delivery_counts"].get(state, 0)
+                for state in ("FAILED", "REVIEW", "RETRY_READY")
+            )
 
         ordered = sorted(
             customers.items(),
