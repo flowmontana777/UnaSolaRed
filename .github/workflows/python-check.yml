@@ -6,10 +6,12 @@ on:
     paths:
       - "bot.py"
       - ".github/workflows/python-check.yml"
+      - "tests/**"
   pull_request:
     paths:
       - "bot.py"
       - ".github/workflows/python-check.yml"
+      - "tests/**"
   workflow_dispatch:
 
 jobs:
