@@ -2113,6 +2113,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:")):
         await query.answer()
+        if query.data != "admin_search_prompt":
+            context.user_data.pop("admin_customer_search_pending", None)
         try:
             admin_routes = {
                 "admin_home": admin_panel,
@@ -6905,7 +6907,8 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             await update.effective_message.reply_text("⚠️ Envía un nombre, @username o Telegram ID válido.")
             return
         if len(search_text) > 100:
-            await update.effective_message.reply_text("⚠️ La búsqueda admite un máximo de 100 caracteres.")
+            context.user_data["admin_customer_search_pending"] = True
+            await update.effective_message.reply_text("⚠️ La búsqueda admite un máximo de 100 caracteres. Envía un término más corto.")
             return
         context.user_data["admin_customer_search_query"] = search_text
         await find_customer(update, context)
