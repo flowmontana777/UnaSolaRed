@@ -2661,10 +2661,10 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await present_admin_billing_report(
             update,
             report,
-            InlineKeyboardMarkup([[
-                InlineKeyboardButton("↻  REINTENTAR", callback_data="admin_billing", style="success"),
-                InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
-            ]]),
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("↻ REINTENTAR FACTURACIÓN", callback_data="admin_billing", style="success")],
+                [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+            ]),
         )
         return
 
@@ -2734,10 +2734,10 @@ async def admin_billing(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await present_admin_billing_report(
         update,
         report,
-        InlineKeyboardMarkup([[
-            InlineKeyboardButton("↻  ACTUALIZAR FACTURACIÓN", callback_data="admin_billing", style="success"),
-            InlineKeyboardButton("⌂  VOLVER AL PANEL", callback_data="admin_home", style="primary")
-        ]]),
+        InlineKeyboardMarkup([
+            [InlineKeyboardButton("↻ ACTUALIZAR FACTURACIÓN", callback_data="admin_billing", style="success")],
+            [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+        ]),
     )
 
 
