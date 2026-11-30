@@ -1370,6 +1370,9 @@ def admin_dashboard_keyboard():
         [
             InlineKeyboardButton("⌕  BUSCAR CLIENTE", callback_data="admin_search_help", style="primary"),
         ],
+        [
+            InlineKeyboardButton("⚠  ENTREGAS EN REVISIÓN", callback_data="admin_delivery_reviews", style="danger"),
+        ],
     ])
 
 
@@ -1394,6 +1397,89 @@ async def _download_admin_panel_photo():
     photo.name = "unared-admin-panel.jpg"
     photo.seek(0)
     return photo
+
+
+async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Lista las entregas que requieren inspección manual antes de autorizar un reintento."""
+    if not is_admin(update.effective_user):
+        return
+    query = update.callback_query
+    try:
+        raw_page = str(query.data).split(":", 1)[1] if query and ":" in str(query.data) else "1"
+        page = max(1, int(raw_page))
+    except (TypeError, ValueError):
+        page = 1
+    page_size = 10
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+            db.execute("PRAGMA busy_timeout=30000")
+            ensure_invoice_delivery_schema(db)
+            total = db.execute(
+                "SELECT COUNT(*) FROM invoice_delivery_status WHERE status IN ('REVIEW', 'FAILED')"
+            ).fetchone()[0]
+            total_pages = max(1, (int(total) + page_size - 1) // page_size)
+            page = min(page, total_pages)
+            rows = db.execute(
+                """SELECT invoice_id, telegram_id, status, attempted_at, last_error
+                   FROM invoice_delivery_status
+                   WHERE status IN ('REVIEW', 'FAILED')
+                   ORDER BY COALESCE(attempted_at, '') DESC, invoice_id DESC
+                   LIMIT ? OFFSET ?""",
+                (page_size, (page - 1) * page_size),
+            ).fetchall()
+        buttons = []
+        lines = []
+        for invoice_id, telegram_id, status, attempted_at, last_error in rows:
+            invoice_id = str(invoice_id)
+            status = str(status or "REVIEW").upper()
+            lines.append(
+                f"╭─ FACTURA: {invoice_id}\n"
+                f"│  CLIENTE: {telegram_id}\n"
+                f"│  ESTADO: {status}\n"
+                f"│  INTENTO: {attempted_at or 'Sin fecha registrada'}\n"
+                f"╰─ ERROR: {(str(last_error or 'Sin detalle')[:150])}"
+            )
+            buttons.append([InlineKeyboardButton(
+                f"🔎 REVISAR · {invoice_id[:30]}",
+                callback_data=f"delivery_review:{invoice_id}",
+                style="danger",
+            )])
+        navigation = []
+        if page > 1:
+            navigation.append(InlineKeyboardButton(
+                "‹ ANTERIOR", callback_data=f"admin_delivery_reviews:{page - 1}", style="primary"
+            ))
+        if page < total_pages:
+            navigation.append(InlineKeyboardButton(
+                "SIGUIENTE ›", callback_data=f"admin_delivery_reviews:{page + 1}", style="primary"
+            ))
+        if navigation:
+            buttons.append(navigation)
+        buttons.append([InlineKeyboardButton(
+            "↻ ACTUALIZAR LISTA", callback_data=f"admin_delivery_reviews:{page}", style="success"
+        )])
+        buttons.append([InlineKeyboardButton(
+            "⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary"
+        )])
+        start_num = (page - 1) * page_size + 1 if total else 0
+        end_num = min(page * page_size, total)
+        report = (
+            "╔ UNARED // DELIVERY CONTROL ═════╗\n"
+            "▸ SYSTEM: ONLINE  ·  ACCESS: ROOT\n"
+            "▸ MODULE: PENDING DELIVERY REVIEW\n"
+            "╚════════════════════════════════╝\n\n"
+            f"▸ PENDIENTES DE REVISIÓN: {total}\n"
+            f"▸ MOSTRANDO: {start_num}-{end_num} DE {total}\n"
+            f"▸ PÁGINA: {page}/{total_pages}\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            + ("\n\n".join(lines) if lines else "✓ No hay entregas pendientes de revisión.")
+        )
+        await present_admin_text_report(update, report, InlineKeyboardMarkup(buttons))
+    except Exception:
+        logger.exception("No se pudo cargar la cola de entregas en revisión.")
+        message = update.effective_message
+        if message:
+            await message.reply_text("⚠️ No se pudo cargar la cola de entregas. Revisa los registros de Railway.")
 
 
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2424,9 +2510,9 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
         "admin_home", "admin_stats", "admin_stats_more",
-        "admin_customers", "admin_billing", "admin_activity",
+        "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
-    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:")):
+    } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:")):
         await query.answer()
         if query.data != "admin_search_prompt":
             context.user_data.pop("admin_customer_search_pending", None)
@@ -2438,6 +2524,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_customers": admin_customers,
                 "admin_billing": admin_billing,
                 "admin_activity": admin_activity,
+                "admin_delivery_reviews": admin_delivery_reviews,
             }
             if query.data == "admin_export_activity":
                 await export_admin_activity(update, context)
@@ -2475,7 +2562,11 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     ]]),
                 )
             else:
-                route_key = "admin_customers" if str(query.data).startswith(("admin_customers:", "admin_customers_filter:")) else query.data
+                route_key = (
+                    "admin_customers" if str(query.data).startswith(("admin_customers:", "admin_customers_filter:"))
+                    else "admin_delivery_reviews" if str(query.data).startswith("admin_delivery_reviews:")
+                    else query.data
+                )
                 await admin_routes[route_key](update, context)
         except Exception:
             logger.exception("Falló la navegación del panel administrativo: %s", query.data)
