@@ -68,6 +68,38 @@ def backfill_customer_timestamps(db):
 
 
 
+
+def ensure_customer_schema(db):
+    """Create and migrate the customer table once during application startup."""
+    db.execute(
+        """CREATE TABLE IF NOT EXISTS unared_customers (
+            telegram_id INTEGER PRIMARY KEY,
+            username TEXT NOT NULL DEFAULT '',
+            full_name TEXT NOT NULL DEFAULT '',
+            first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )"""
+    )
+    columns = {
+        column[1] for column in db.execute("PRAGMA table_info(unared_customers)")
+    }
+    if "telegram_id" not in columns:
+        return False
+    for column, definition in (
+        ("username", "TEXT NOT NULL DEFAULT ''"),
+        ("full_name", "TEXT NOT NULL DEFAULT ''"),
+        ("first_seen", "TEXT NOT NULL DEFAULT ''"),
+        ("last_seen", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if column not in columns:
+            db.execute(
+                f"ALTER TABLE unared_customers ADD COLUMN {column} {definition}"
+            )
+    backfill_customer_timestamps(db)
+    ensure_customer_indexes(db)
+    return True
+
+
 def ensure_interaction_schema(db):
     """Create and migrate the interaction log once during application startup."""
     db.execute(
