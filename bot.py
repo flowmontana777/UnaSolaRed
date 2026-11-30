@@ -20,6 +20,7 @@ from telegram import (
     Update,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    CopyTextButton,
     ReplyKeyboardMarkup,
     KeyboardButton,
 )
@@ -146,7 +147,7 @@ async def notify_new_customer(application, user):
 
 async def notify_invoice_pending(
     application, telegram_id, invoice_id, amount, service, table_name,
-    send_customer=True, send_admin=True, reminder_number=None, invoice_url=None
+    send_customer=True, send_admin=True, reminder_number=None, invoice_url=None, admin_details=None
 ):
     """Send the pending invoice notification to the customer and the admin."""
     image_url = "https://i.ibb.co/99pb657f/6-D87-B76-C-02-AD-4-AEA-97-EB-DB3409-D6-F803.png"
@@ -163,7 +164,7 @@ async def notify_invoice_pending(
     customer_keyboard = InlineKeyboardMarkup(customer_rows)
     reminder_line = f"🔔 Recordatorio {reminder_number}/3\n\n" if reminder_number else ""
     customer_caption = (
-        "⌛️ PAGO EN ESPERA | UNARED\n\n"
+        "💚 FACTURA CREADA | UNARED\n\n"
         f"{reminder_line}"
         f"🧾 Tu factura de {service} fue creada correctamente.\n"
         "⏳ Estado: Pendiente de pago\n"
@@ -180,6 +181,7 @@ async def notify_invoice_pending(
         f"💵 Importe: USD {amount}\n"
         f"🧾 Factura: {invoice_id}\n"
         "⌛️ Estado: PENDIENTE DE PAGO"
+        + (f"\n\n{admin_details}" if admin_details else "")
     )
     if send_customer:
         try:
@@ -225,31 +227,6 @@ async def notify_invoice_pending(
         else:
             logger.error("Admin Bot no inicializado; no se pudo enviar la factura %s.", invoice_id)
 
-
-
-
-async def schedule_payment_reminder(application, table_name, invoice_id, telegram_id, amount, service, invoice_url=None):
-    """Send exactly three reminders, 30 seconds apart, while the invoice remains pending."""
-    allowed_tables = {"dayler_invoices", "pyp_invoices", "demo_bot_invoices", "pages_invoices", "icloud_invoices", "loans_invoices", "bill_invoices", "edit_upload_invoices", "ssn_assistance_invoices", "wallet_topup_invoices"}
-    if table_name not in allowed_tables:
-        return
-    for attempt in range(1, 4):
-        await asyncio.sleep(30)
-        try:
-            with sqlite3.connect(DATABASE_PATH) as db:
-                row = db.execute(
-                    f"SELECT status FROM {table_name} WHERE invoice_id = ?",
-                    (invoice_id,),
-                ).fetchone()
-            if not row or str(row[0]).upper() != "PENDING":
-                return
-            await notify_invoice_pending(
-                application, telegram_id, invoice_id, amount, service, table_name,
-                send_customer=True, send_admin=False, reminder_number=attempt,
-                invoice_url=invoice_url,
-            )
-        except Exception:
-            logger.exception("No se pudo enviar el recordatorio %s para %s.", attempt, invoice_id)
 
 
 
@@ -3000,8 +2977,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id, "45.00", "BOT EXTRATO BANCARIO", user.username or ""),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, "45", "BOT EXTRATO BANCARIO", "bank_statement_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-            asyncio.create_task(schedule_payment_reminder(context.application, "bank_statement_invoices", invoice_id, user.id, "45", "BOT EXTRATO BANCARIO", invoice_url))
-            await query.message.reply_text(
+                        await query.message.reply_text(
                 f"💚 UNARED | FACTURA\nProducto: BOT EXTRATO BANCARIO\nImporte: US$45\nFactura: {invoice_id}\n\nEl servicio se procesa tras verificar el pago y revisar la autorización.",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
@@ -3083,6 +3059,15 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             admin_bot = context.application.bot_data.get("admin_bot")
             if action == "ip":
+                if table_name == "dayler_invoices":
+                    context.user_data["dayler_step"] = "receipt"
+                    context.user_data["dayler_invoice_id"] = invoice_id
+                    await query.message.reply_text(
+                        "💚 DAYLER | REFERENCIA DE PAGO\n\n"
+                        "Envía el hash o la referencia de la transacción.\n"
+                        "No envíes tu contraseña SIP. La configuración se gestionará de forma segura después de verificar el pago."
+                    )
+                    return
                 notification_bot = admin_bot or context.application.bot
                 username = "@" + update.effective_user.username if update.effective_user.username else "Sin username público"
                 await notification_bot.send_message(
@@ -3879,10 +3864,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id, amount, category, username),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, amount, category, "bill_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-            asyncio.create_task(schedule_payment_reminder(
-                context.application, "bill_invoices", invoice_id, user.id, amount, category, invoice_url
-            ))
-            await query.message.reply_text(
+                        await query.message.reply_text(
                 "💚 UNARED | FACTURA DE PAGO DE SERVICIOS\n\n"
                 f"🛠️ Servicio: {category}\n"
                 f"💵 Importe: USD {amount}\n"
@@ -4144,11 +4126,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 context.application, user.id, invoice_id, "100", "Método PyP",
                 "pyp_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url
             )
-            asyncio.create_task(schedule_payment_reminder(
-                context.application, "pyp_invoices", invoice_id, user.id,
-                "100", "Método PyP", invoice_url
-            ))
-            await query.message.reply_text(
+                        await query.message.reply_text(
                 "💚 UNARED | FACTURA MÉTODO PyP\n\n"
                 "Importe: US$100\n"
                 f"Moneda: {'Bitcoin (BTC)' if coin == 'btc' else 'USDT (TRC20)'}\n"
@@ -4281,19 +4259,25 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                        VALUES (?, ?, ?, ?, 'PENDING')""",
                     (invoice_id, update.effective_user.id, "150.00", username),
                 )
-            await notify_invoice_pending(context.application, update.effective_user.id, invoice_id, "150", "Dayler", "dayler_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-            asyncio.create_task(schedule_payment_reminder(context.application, "dayler_invoices", invoice_id, update.effective_user.id, "150", "Dayler", invoice_url))
+            await notify_invoice_pending(context.application, update.effective_user.id, invoice_id, "150", "Dayler", "dayler_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url, admin_details=f"📞 Usuario SIP solicitado: {username}")
+                        context.user_data["dayler_invoice_id"] = invoice_id
+            coin_labels = {
+                "btc": "Bitcoin (BTC)", "trc20_usdt": "USDT (TRC20)",
+                "ltc": "Litecoin (LTC)", "bch": "Bitcoin Cash (BCH)",
+                "eth": "Ethereum (ETH)", "trx": "TRON (TRX)",
+            }
             await query.message.reply_text(
                 f"💚 UNARED | FACTURA DAYLER\n\n"
                 f"Importe: US$150\n"
-                f"Moneda: {'Bitcoin (BTC)' if coin == 'btc' else 'USDT (TRC20)'}\n"
+                f"Moneda: {coin_labels.get(coin, coin.upper())}\n"
                 f"Factura: {invoice_id}\n\n"
                 "Pulsa el botón para completar el pago. "
                 "La orden se confirmará automáticamente cuando WolvPay valide el pago.",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")]
+                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [InlineKeyboardButton("❌ Cancelar factura", callback_data=f"cancel_invoice:dayler_invoices:{invoice_id}")]
                 ]),
             )
 
@@ -4579,8 +4563,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id, "35.00", product, user.username or ""),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, "35", labels[product], "demo_bot_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-            asyncio.create_task(schedule_payment_reminder(context.application, "demo_bot_invoices", invoice_id, user.id, "35", labels[product], invoice_url))
-            await query.message.reply_text(
+                        await query.message.reply_text(
                 f"💚 UNARED | FACTURA\nProducto: {labels[product]}\nImporte: US$35\nFactura: {invoice_id}\n"
                 "Uso de demostración con datos ficticios únicamente.",
                 reply_markup=InlineKeyboardMarkup([
@@ -4819,8 +4802,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id, str(total), quantity),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "Páginas Web", "pages_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-            asyncio.create_task(schedule_payment_reminder(context.application, "pages_invoices", invoice_id, user.id, str(total), "Páginas Web", invoice_url))
-            await query.message.reply_text(
+                        await query.message.reply_text(
                 "💚 UNARED | FACTURA DE PÁGINAS WEB\n\n"
                 f"📦 Cantidad: {quantity}\n"
                 f"💵 Total: US${total}\n"
@@ -5456,8 +5438,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     db.execute("ALTER TABLE loans_invoices ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1")
                 db.execute("INSERT INTO loans_invoices (invoice_id, telegram_id, amount, quantity, status) VALUES (?, ?, ?, ?, 'PENDING')", (invoice_id, user.id, str(total), quantity))
             await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "Préstamos", "loans_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-            asyncio.create_task(schedule_payment_reminder(context.application, "loans_invoices", invoice_id, user.id, str(total), "Préstamos", invoice_url))
-            await query.message.reply_text(
+                        await query.message.reply_text(
                 "💚 UNARED | FACTURA PRÉSTAMOS\n\n"
                 f"📦 Cantidad: {quantity}\n💵 Total: US${total}\n"
                 f"Factura: {invoice_id}\n\nCompleta el pago desde WolvPay.",
@@ -5514,8 +5495,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     db.execute("ALTER TABLE icloud_invoices ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1")
                 db.execute("INSERT INTO icloud_invoices (invoice_id, telegram_id, amount, quantity, status) VALUES (?, ?, ?, ?, 'PENDING')", (invoice_id, user.id, str(total), quantity))
             await notify_invoice_pending(context.application, user.id, invoice_id, str(total), "iCloud", "icloud_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-            asyncio.create_task(schedule_payment_reminder(context.application, "icloud_invoices", invoice_id, user.id, str(total), "iCloud", invoice_url))
-            await query.message.reply_text(
+                        await query.message.reply_text(
                 "💚 UNARED | FACTURA ICLOUD\n\n"
                 f"📦 Cantidad: {quantity}\n💵 Total: US${total}\n"
                 f"Factura: {invoice_id}\n\nCompleta el pago desde WolvPay.",
@@ -5681,8 +5661,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id, user.id),
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, "250", "Editar y subir papel", "edit_upload_invoices", send_customer=True, send_admin=True, invoice_url=invoice_url)
-            asyncio.create_task(schedule_payment_reminder(context.application, "edit_upload_invoices", invoice_id, user.id, "250", "Editar y subir papel", invoice_url))
-            await query.message.reply_text(
+                        await query.message.reply_text(
                 "💚 UNARED | FACTURA - QUIERO EDITAR Y SUBIR PAPEL\n\n"
                 "💵 Total: US$250\n"
                 f"🧾 Factura: {invoice_id}\n\n"
@@ -6569,7 +6548,15 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "📋 DATOS ENVIADOS:\n"
                 f"{detail}"
             )
-            admin_keyboard = InlineKeyboardMarkup([
+            copy_chunks = [detail[i:i + 256] for i in range(0, len(detail), 256)]
+            copy_rows = [
+                [InlineKeyboardButton(
+                    "📋 Copiar datos" if len(copy_chunks) == 1 else f"📋 Copiar datos {index + 1}/{len(copy_chunks)}",
+                    copy_text=CopyTextButton(text=chunk),
+                )]
+                for index, chunk in enumerate(copy_chunks)
+            ]
+            admin_keyboard = InlineKeyboardMarkup(copy_rows + [
                 [InlineKeyboardButton("⌛️ Marcar en proceso", callback_data=f"profile_req_process:{request_id}")],
                 [InlineKeyboardButton("📨 Responder al cliente", callback_data=f"profile_req_reply:{request_id}")],
             ])
@@ -6877,11 +6864,18 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"🔗 Usuario Telegram: @{user.username or 'Sin usuario'}\n"
             f"🆔 ID Telegram: {user.id}\n"
             f"📞 Usuario SIP solicitado: {context.user_data.get('dayler_username', 'No indicado')}\n"
-            f"🧾 Referencia de pago: {reference}\n"
-            "🟡 Estado: pendiente de verificación manual."
+            f"🧾 Factura WolvPay: {context.user_data.get('dayler_invoice_id', 'No indicada')}\n"
+            f"🔖 Referencia de pago: {reference}\n"
+            "🟡 Estado: pendiente de verificación manual.\n"
+            "🔐 La contraseña SIP no se almacena ni se reenvía por seguridad."
         )
         try:
-            await context.application.bot_data["admin_bot"].send_message(chat_id=int(BOT_OWNER_ID), text=admin_message)
+            admin_bot = context.application.bot_data.get("admin_bot") or context.application.bot
+            try:
+                await admin_bot.send_message(chat_id=int(BOT_OWNER_ID), text=admin_message)
+            except Exception:
+                logger.exception("Admin Bot no pudo recibir la orden Dayler; se intentará con el bot principal.")
+                await context.application.bot.send_message(chat_id=int(BOT_OWNER_ID), text=admin_message)
             context.user_data.clear()
             await update.message.reply_text(
                 "✅ Recibimos tu referencia de pago.\n\n"
