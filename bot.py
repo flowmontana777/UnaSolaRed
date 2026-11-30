@@ -1406,7 +1406,7 @@ async def _download_admin_panel_photo():
 
 
 async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Lista facturas PAID sin reserva de entrega; no modifica pagos ni registros."""
+    """Lista facturas PAID sin entrega y muestra la identidad del cliente; no modifica facturas."""
     if not is_admin(update.effective_user):
         return
     query = update.callback_query
@@ -1416,8 +1416,7 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
     except (TypeError, ValueError):
         page = 1
 
-    # Las recargas de saldo y las solicitudes SSN tienen flujos propios, no son
-    # entregas de catálogo y por eso no entran en esta cola.
+    # Las recargas de saldo y las solicitudes SSN tienen flujos propios.
     deliverable_tables = (
         "bill_invoices", "dayler_invoices", "pyp_invoices", "demo_bot_invoices",
         "pages_invoices", "icloud_invoices", "loans_invoices",
@@ -1449,6 +1448,29 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
                 ).fetchall()
                 for invoice_id, telegram_id, product in rows:
                     pending_rows.append((str(invoice_id), int(telegram_id), str(product or ""), table_name))
+
+            # Recupera nombre y username del registro local de clientes.
+            # La consulta es opcional: si no existe el registro, la factura sigue apareciendo.
+            customer_info = {}
+            customer_table = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
+            ).fetchone()
+            if customer_table:
+                customer_columns = {
+                    row[1] for row in db.execute("PRAGMA table_info(unared_customers)")
+                }
+                if {"telegram_id", "full_name", "username"}.issubset(customer_columns):
+                    for customer_id, full_name, username in db.execute(
+                        "SELECT telegram_id, full_name, username FROM unared_customers"
+                    ).fetchall():
+                        try:
+                            customer_info[int(customer_id)] = {
+                                "name": str(full_name or "").strip(),
+                                "username": str(username or "").strip().lstrip("@"),
+                            }
+                        except (TypeError, ValueError):
+                            continue
+
         pending_rows.sort(key=lambda item: item[0], reverse=True)
         total = len(pending_rows)
         total_pages = max(1, (total + page_size - 1) // page_size)
@@ -1458,17 +1480,28 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
         lines = []
         for invoice_id, telegram_id, product, table_name in visible:
             product_label = product.upper() if product else table_name.replace("_invoices", "").upper()
+            customer = customer_info.get(telegram_id, {})
+            customer_name = customer.get("name") or "Nombre no registrado"
+            username = customer.get("username") or ""
+            username_label = f" · @{username}" if username else " · SIN USERNAME"
             lines.append(
                 f"╭─ FACTURA: {invoice_id}\n"
-                f"│  CLIENTE: {telegram_id}\n"
+                f"│  CLIENTE: {customer_name[:55]}{username_label}\n"
+                f"│  TELEGRAM ID: {telegram_id}\n"
                 f"│  PRODUCTO: {product_label[:50]}\n"
-                f"╰─ ESTADO: PAGADA · SIN ENTREGA REGISTRADA"
+                f"╰─ ESTADO: PAGADA · SIN ENTREGA"
             )
-            buttons.append([InlineKeyboardButton(
-                f"📦 PREPARAR ENTREGA · {invoice_id[:24]}",
-                callback_data=f"delivered:{invoice_id}",
-                style="success",
-            )])
+            buttons.append([
+                InlineKeyboardButton(
+                    "👤 VER CLIENTE",
+                    callback_data=f"view_customer:{telegram_id}",
+                ),
+                InlineKeyboardButton(
+                    f"📦 PREPARAR · {invoice_id[:18]}",
+                    callback_data=f"delivered:{invoice_id}",
+                    style="success",
+                ),
+            ])
         navigation = []
         if page > 1:
             navigation.append(InlineKeyboardButton(
@@ -1496,7 +1529,9 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
             f"▸ PAGADAS SIN ENTREGA: {total}\n"
             f"▸ MOSTRANDO: {start_num}-{end_num} DE {total}\n"
             f"▸ PÁGINA: {page}/{total_pages}\n"
-            "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            "▸ IDENTIDAD: NOMBRE + USERNAME + TELEGRAM ID\n"
+            "▸ ACCIONES: VER CLIENTE / PREPARAR ENTREGA\n\n"
             + ("\n\n".join(lines) if lines else "✓ No hay facturas pagadas pendientes de entrega.")
         )
         await present_admin_text_report(update, report, InlineKeyboardMarkup(buttons))
@@ -1505,7 +1540,6 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
         message = update.effective_message
         if message:
             await message.reply_text("⚠️ No se pudo cargar la cola de pagos sin entrega. Revisa los registros de Railway.")
-
 
 async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Lista las entregas que requieren inspección manual antes de autorizar un reintento."""
