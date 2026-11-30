@@ -946,6 +946,10 @@ def ensure_invoice_delivery_schema(db):
         db.execute("ALTER TABLE invoice_delivery_status ADD COLUMN attempted_at TEXT")
     if "last_error" not in columns:
         db.execute("ALTER TABLE invoice_delivery_status ADD COLUMN last_error TEXT")
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_invoice_delivery_customer_status "
+        "ON invoice_delivery_status(telegram_id, status)"
+    )
     db.execute("""
         CREATE TABLE IF NOT EXISTS invoice_delivery_attempts (
             attempt_id INTEGER PRIMARY KEY AUTOINCREMENT,
