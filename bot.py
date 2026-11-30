@@ -2635,7 +2635,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_customers": admin_customers,
                 "admin_billing": admin_billing,
                 "admin_activity": admin_activity,
-                "admin_delivery_reviews": admin_delivery_reviews,\n                "admin_paid_undelivered": admin_paid_undelivered,
+                "admin_delivery_reviews": admin_delivery_reviews,
+                "admin_paid_undelivered": admin_paid_undelivered,
             }
             if query.data == "admin_export_activity":
                 await export_admin_activity(update, context)
@@ -2675,7 +2676,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             else:
                 route_key = (
                     "admin_customers" if str(query.data).startswith(("admin_customers:", "admin_customers_filter:"))
-                    else "admin_delivery_reviews" if str(query.data).startswith("admin_delivery_reviews:")\n                    else "admin_paid_undelivered" if str(query.data).startswith("admin_paid_undelivered:")
+                    else "admin_delivery_reviews" if str(query.data).startswith("admin_delivery_reviews:")
+                    else "admin_paid_undelivered" if str(query.data).startswith("admin_paid_undelivered:")
                     else query.data
                 )
                 await admin_routes[route_key](update, context)
