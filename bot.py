@@ -216,7 +216,7 @@ async def notify_invoice_pending(
     image_url = "https://i.ibb.co/99pb657f/6-D87-B76-C-02-AD-4-AEA-97-EB-DB3409-D6-F803.png"
     customer_rows = []
     if invoice_url:
-        customer_rows.append([InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)])
+        customer_rows.append([InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)])
     customer_rows.extend([
         [
             InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}"),
@@ -263,7 +263,7 @@ async def notify_invoice_pending(
                 InlineKeyboardButton("✅ Pagado (manual)", callback_data=f"ap:{invoice_id}"),
             ],
             [
-                InlineKeyboardButton("👤 Ver perfil del cliente", callback_data=f"view_customer:{int(telegram_id)}"),
+                InlineKeyboardButton("👤 FICHA", callback_data=f"view_customer:{int(telegram_id)}"),
             ],
             [
                 InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}"),
@@ -4499,7 +4499,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "Te avisaremos cuando esté completada."
                 )
                 keyboard = InlineKeyboardMarkup([[
-                    InlineKeyboardButton("✅ Marcar como completada", callback_data=f"ssn_complete:{invoice_id}")
+                    InlineKeyboardButton("✅ COMPLETAR", callback_data=f"ssn_complete:{invoice_id}")
                 ]])
             else:
                 cursor = db.execute(
@@ -5141,7 +5141,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 delivery_keyboard = wolvpay_delivery_keyboard(invoice_id, table_name)
                 delivery_rows = list(delivery_keyboard.inline_keyboard) if delivery_keyboard else []
                 delivery_rows.extend([
-                    [InlineKeyboardButton("👤 Abrir perfil del cliente", url=f"tg://user?id={int(telegram_id)}")],
+                    [InlineKeyboardButton("👤 FICHA", url=f"tg://user?id={int(telegram_id)}")],
                     [InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}")],
                 ])
                 await query.message.edit_reply_markup(
@@ -5382,7 +5382,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 return
 
             customer_keyboard = InlineKeyboardMarkup([[
-                InlineKeyboardButton("📩 Contactar a Flow Montana", url="https://t.me/flowmontana777")
+                InlineKeyboardButton("📩 CONTACTAR SOPORTE", url="https://t.me/flowmontana777")
             ]])
             caption = (
                 "💚 UNARED | NOTIFICACIÓN IMPORTANTE\\n\\n"
@@ -6353,7 +6353,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(
                 f"💚 UNARED | FACTURA\nProducto: BOT EXTRATO BANCARIO\nImporte: US$45\nFactura: {invoice_id}\n\nEl servicio se procesa tras verificar el pago y revisar la autorización.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
+                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
                     [InlineKeyboardButton("⬅️ Volver", callback_data="tool_bots")],
@@ -6458,10 +6458,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     ),
                     reply_markup=InlineKeyboardMarkup([
                         [
-                            InlineKeyboardButton("🔎 Verificar pago WolvPay", callback_data=f"av:{invoice_id}"),
+                            InlineKeyboardButton("🔎 VERIFICAR PAGO", callback_data=f"av:{invoice_id}"),
                             InlineKeyboardButton("✅ Pagado (manual)", callback_data=f"ap:{invoice_id}"),
                         ],
-                        [InlineKeyboardButton("👤 Ver perfil del cliente", callback_data=f"view_customer:{int(telegram_id)}")],
+                        [InlineKeyboardButton("👤 FICHA", callback_data=f"view_customer:{int(telegram_id)}")],
                         [InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}")],
                     ]),
                 )
@@ -7397,7 +7397,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "🔐 Pulsa «Abrir factura y pagar» para completar el pago.\n"
                 "⚡️ WolvPay confirmará el pago automáticamente.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
+                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
                     [InlineKeyboardButton("⬅️ Volver a Pago de servicios", callback_data="pagos")],
@@ -7659,7 +7659,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Pulsa «Abrir factura y pagar» para completar el pago. "
                 "WolvPay confirmará el pago automáticamente.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
+                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
                     [InlineKeyboardButton("⬅️ Volver a Método PyP", callback_data="tool_pyp")],
@@ -7800,7 +7800,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Pulsa el botón para completar el pago. "
                 "La orden se confirmará automáticamente cuando WolvPay valide el pago.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
+                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
                     [InlineKeyboardButton("❌ Cancelar factura", callback_data=f"cancel_invoice:dayler_invoices:{invoice_id}")]
@@ -8093,7 +8093,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"💚 UNARED | FACTURA\nProducto: {labels[product]}\nImporte: US$35\nFactura: {invoice_id}\n"
                 "Uso de demostración con datos ficticios únicamente.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
+                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
                     [InlineKeyboardButton("⬅️ Volver", callback_data="tool_bots")],
@@ -8336,7 +8336,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"🧾 Factura: {invoice_id}\n\n"
                 "Completa el pago desde WolvPay.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
+                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
                     [InlineKeyboardButton("⬅️ Volver a Herramientas", callback_data="menu_tools")],
@@ -8971,7 +8971,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"📦 Cantidad: {quantity}\n💵 Total: US${total}\n"
                 f"Factura: {invoice_id}\n\nCompleta el pago desde WolvPay.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
+                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
                     [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
@@ -9029,7 +9029,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"📦 Cantidad: {quantity}\n💵 Total: US${total}\n"
                 f"Factura: {invoice_id}\n\nCompleta el pago desde WolvPay.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
+                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
                     [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
@@ -9197,7 +9197,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"🧾 Factura: {invoice_id}\n\n"
                 "Completa el pago desde WolvPay. La confirmación se enviará automáticamente cuando el proveedor verifique el pago.\n",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 Abrir factura y pagar", url=invoice_url)],
+                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
                     [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
                     [InlineKeyboardButton("💬 Contactar a UnaRed", url="https://t.me/flowmontana777")],
