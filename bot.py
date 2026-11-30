@@ -1319,8 +1319,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     message = query.message if query else None
 
-    # Al volver desde un módulo, reutilizar la portada que ya está en Telegram.
-    # Así evitamos descargar la misma imagen en cada navegación del panel.
+    # Si regresamos desde un módulo, reutilizamos la foto del mensaje actual.
     if message and message.photo:
         try:
             await message.edit_caption(caption=caption, reply_markup=keyboard)
@@ -1331,7 +1330,19 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
             logger.warning("No se pudo reutilizar la portada actual del panel: %s", exc)
 
     try:
-        # La imagen se descarga una sola vez por ejecución y se conserva en memoria.
+        # Telegram file_id evita descargar y volver a subir la portada en cada /start o /panel.
+        photo_file_id = context.application.bot_data.get("admin_panel_photo_file_id")
+        if photo_file_id:
+            sent_message = await update.effective_message.reply_photo(
+                photo=photo_file_id,
+                caption=caption,
+                reply_markup=keyboard,
+            )
+            if sent_message.photo:
+                context.application.bot_data["admin_panel_photo_file_id"] = sent_message.photo[-1].file_id
+            return
+
+        # Primera carga de esta ejecución: descargar y subir una sola vez.
         photo_bytes = context.application.bot_data.get("admin_panel_photo_bytes")
         if not photo_bytes:
             downloaded_photo = await _download_admin_panel_photo()
@@ -1341,11 +1352,13 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         photo = BytesIO(photo_bytes)
         photo.name = "unared-admin-panel.jpg"
         photo.seek(0)
-        await update.effective_message.reply_photo(
+        sent_message = await update.effective_message.reply_photo(
             photo=photo,
             caption=caption,
             reply_markup=keyboard,
         )
+        if sent_message.photo:
+            context.application.bot_data["admin_panel_photo_file_id"] = sent_message.photo[-1].file_id
     except Exception:
         logger.exception("No se pudo descargar o enviar la portada del panel administrativo.")
         await update.effective_message.reply_text(
