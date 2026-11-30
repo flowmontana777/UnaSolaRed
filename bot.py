@@ -1633,6 +1633,11 @@ async def admin_paid_undelivered(update: Update, context: ContextTypes.DEFAULT_T
                 callback_data=f"view_customer:{telegram_id}",
             )])
             buttons.append([InlineKeyboardButton(
+                "🔔 MANDAR ALERTA AL CLIENTE",
+                callback_data=f"notify_customer:{telegram_id}",
+                style="success",
+            )])
+            buttons.append([InlineKeyboardButton(
                 "📦 PREPARAR ENTREGA",
                 callback_data=f"delivered:{invoice_id}",
                 style="success",
