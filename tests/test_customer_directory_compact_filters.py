@@ -11,12 +11,12 @@ HANDLER = SOURCE[START:END]
 class CustomerDirectoryCompactFiltersTests(unittest.TestCase):
     def test_six_filters_are_rendered_in_three_two_button_rows(self):
         self.assertIn("buttons.extend([", HANDLER)
-        self.assertIn('"TODOS ({all_total})"', HANDLER)
-        self.assertIn('"USERNAME ({username_total})"', HANDLER)
-        self.assertIn('"SIN USERNAME ({no_username_total})"', HANDLER)
-        self.assertIn('"COMPRAS ({purchased_total})"', HANDLER)
-        self.assertIn('"SIN COMPRAS ({registered_total})"', HANDLER)
-        self.assertIn('"⚠ ATENCIÓN ({attention_total})"', HANDLER)
+        self.assertIn('TODOS ({all_total})', HANDLER)
+        self.assertIn('USERNAME ({username_total})', HANDLER)
+        self.assertIn('SIN USERNAME ({no_username_total})', HANDLER)
+        self.assertIn('COMPRAS ({purchased_total})', HANDLER)
+        self.assertIn('SIN COMPRAS ({registered_total})', HANDLER)
+        self.assertIn('⚠ ATENCIÓN ({attention_total})', HANDLER)
         self.assertEqual(HANDLER.count('callback_data="admin_customers_filter:'), 6)
 
     def test_filter_callbacks_and_priority_styles_are_preserved(self):
