@@ -1964,8 +1964,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 await query.message.reply_text("⚠️ No encontramos esa solicitud.")
                 return
             telegram_id, current_status = int(row[0]), str(row[1]).upper()
-            if current_status == "COMPLETED":
-                await query.message.reply_text("ℹ️ Esta solicitud ya fue completada.")
+            if current_status in ("COMPLETED", "SENDING"):
+                await query.message.reply_text("ℹ️ Esta solicitud ya fue completada o está enviándose.")
                 return
             transitioned = False
             invoice_id = None
