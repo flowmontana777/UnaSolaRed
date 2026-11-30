@@ -5015,17 +5015,15 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             except Exception:
                 logger.exception("No se pudo actualizar el teclado de la factura %s tras confirmar el pago.", invoice_id)
         except Exception:
-            logger.exception("Error procesando la acción administrativa de la factura %s.", invoice_id)
-            try:
-                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                    db.execute(
-                        "UPDATE wolvpay_notifications SET image_status='FAILED', image_claimed_at=NULL WHERE invoice_id=? AND image_status='SENDING'",
-                        (invoice_id,),
-                    )
-            except sqlite3.Error:
-                logger.exception("No se pudo registrar el fallo del envío.")
+            logger.exception(
+                "Resultado ambiguo al procesar la confirmación administrativa de %s; "
+                "se conserva la reserva SENDING para recuperación.",
+                invoice_id,
+            )
             await query.message.reply_text(
-                f"⚠️ No se pudo completar la confirmación de {invoice_id}. Puedes volver a pulsar Verificar pago para reintentar; si el envío anterior sí llegó, podría repetirse."
+                f"⚠️ No se pudo confirmar el resultado del envío de {invoice_id}. "
+                "La reserva se conserva para evitar duplicados. Espera al menos 5 minutos "
+                "antes de volver a pulsar Verificar pago."
             )
         return
     if query.data.startswith("admin_wolvpay_accept:") or query.data.startswith("admin_wolvpay_reject:"):
@@ -5431,14 +5429,12 @@ async def admin_resend_payment_confirmation(update: Update, context: ContextType
                 ),
             )
         except Exception as send_error:
+            # No liberar image_status: el timeout puede ocurrir después de que Telegram
+            # haya aceptado la foto. La reserva SENDING permite recuperar tras 5 minutos.
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute(
-                    "UPDATE wolvpay_notifications SET image_status='FAILED', image_claimed_at=NULL WHERE invoice_id=? AND image_status='SENDING'",
-                    (invoice_id,),
-                )
-                db.execute(
-                    "UPDATE wolvpay_resend_audit SET outcome='FAILED', detail=? WHERE id=? AND outcome='SENDING'",
-                    (str(send_error)[:500], audit_id),
+                    "UPDATE wolvpay_resend_audit SET outcome='UNKNOWN', detail=? WHERE id=? AND outcome='SENDING'",
+                    (("Resultado ambiguo; reserva conservada: " + str(send_error))[:500], audit_id),
                 )
             raise
 
