@@ -1721,7 +1721,8 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "last_seen": max(str(last_seen or ""), str(current.get("last_seen", ""))),
                     }
 
-        paid_counts = get_paid_customer_counts(db)
+            paid_counts = get_paid_customer_counts(db)
+
         for tid, data in customers.items():
             data["paid_count"] = paid_counts.get(int(tid), 0)
 
