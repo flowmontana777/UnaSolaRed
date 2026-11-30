@@ -2006,6 +2006,12 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "marcada como entregada después de que Telegram acepte el envío."
                 )
                 return
+        except Exception:
+            logger.exception("No se pudo preparar el formulario de entrega para %s.", invoice_id)
+            await query.message.reply_text(
+                "⚠️ No se pudo abrir el formulario de entrega. El pago permanece confirmado; inténtalo de nuevo."
+            )
+        return
 
     if query.data.startswith("av:") or query.data.startswith("ap:"):
         action, invoice_id = query.data.split(":", 1)
