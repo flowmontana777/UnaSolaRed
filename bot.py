@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from database_config import resolve_database_path, database_storage_status
 from admin_routing import resolve_admin_route
 from customer_tracking import should_track_customer
-from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes
+from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes, backfill_customer_timestamps
 from customer_tracking import get_customer_registration_counts
 
 import aiohttp
@@ -1297,9 +1297,7 @@ def save_customer(user):
         ):
             if column not in customer_columns:
                 db.execute(f"ALTER TABLE unared_customers ADD COLUMN {column} {definition}")
-        db.execute("""UPDATE unared_customers
-                      SET first_seen=CASE WHEN first_seen IS NULL OR first_seen='' THEN CURRENT_TIMESTAMP ELSE first_seen END,
-                          last_seen=CASE WHEN last_seen IS NULL OR last_seen='' THEN CURRENT_TIMESTAMP ELSE last_seen END""")
+        backfill_customer_timestamps(db)
         ensure_customer_indexes(db)
         cursor = db.execute(
             """INSERT OR IGNORE INTO unared_customers (telegram_id, username, full_name)

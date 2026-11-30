@@ -2,6 +2,7 @@ import sqlite3
 import unittest
 
 from customer_tracking import (
+    backfill_customer_timestamps,
     ensure_customer_indexes,
     ensure_interaction_indexes,
     get_customer_registration_counts,
@@ -48,6 +49,34 @@ class CustomerTrackingTests(unittest.TestCase):
             indexes = {row[1] for row in db.execute("PRAGMA index_list(unared_interactions)")}
             self.assertIn("idx_unared_interactions_customer_created", indexes)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM unared_interactions").fetchone()[0], 1)
+
+
+    def test_customer_timestamp_backfill_updates_only_incomplete_legacy_rows(self):
+        with sqlite3.connect(":memory:") as db:
+            db.execute(
+                "CREATE TABLE unared_customers "
+                "(telegram_id INTEGER PRIMARY KEY, first_seen TEXT, last_seen TEXT)"
+            )
+            db.execute(
+                "INSERT INTO unared_customers VALUES "
+                "(1, '2026-11-29 10:00:00', '2026-11-30 10:00:00'), "
+                "(2, NULL, '2026-11-30 10:00:00'), "
+                "(3, '2026-11-28 10:00:00', '')"
+            )
+            updated = backfill_customer_timestamps(db)
+            self.assertEqual(updated, 2)
+            self.assertEqual(
+                db.execute(
+                    "SELECT first_seen, last_seen FROM unared_customers WHERE telegram_id=1"
+                ).fetchone(),
+                ("2026-11-29 10:00:00", "2026-11-30 10:00:00"),
+            )
+            legacy_rows = db.execute(
+                "SELECT first_seen, last_seen FROM unared_customers WHERE telegram_id IN (2,3)"
+            ).fetchall()
+            self.assertEqual(len(legacy_rows), 2)
+            self.assertTrue(all(first_seen and last_seen for first_seen, last_seen in legacy_rows))
+            self.assertEqual(backfill_customer_timestamps(db), 0)
 
     def test_registration_counts_use_utc_and_exclude_owner(self):
         with sqlite3.connect(":memory:") as db:
