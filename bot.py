@@ -1378,6 +1378,7 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
         [InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger")],
         [InlineKeyboardButton(health_label, callback_data="admin_system_health", style="danger" if health_alert_count else "primary")],
         [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="primary")],
+        [InlineKeyboardButton("🚨 COLA PRIORITARIA", callback_data="admin_alert_priority", style="danger")],
         [InlineKeyboardButton("▤ HISTORIAL DE NOTIFICACIONES", callback_data="admin_notification_history", style="primary")],
     ])
 
@@ -1872,6 +1873,11 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
             style="primary",
         )],
         [InlineKeyboardButton(
+            "🚨 ABRIR COLA PRIORITARIA",
+            callback_data="admin_alert_priority",
+            style="danger",
+        )],
+        [InlineKeyboardButton(
             "↻ ACTUALIZAR CENTRO",
             callback_data="admin_system_health_alerts",
             style="success",
@@ -1882,6 +1888,122 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
             style="primary",
         )],
     ]
+    await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
+
+
+
+
+async def admin_alert_priority(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Ordena los módulos que requieren atención; no modifica facturas ni estados."""
+    if not is_admin(update.effective_user):
+        return
+
+    alerts = []
+    diagnostics = []
+
+    # P1: pagos confirmados que aún no tienen registro de entrega.
+    paid_count, review_count = get_admin_delivery_alert_counts()
+    if paid_count is None or review_count is None:
+        diagnostics.append("• COLA DE ENTREGAS: no se pudo consultar")
+    elif paid_count:
+        alerts.append((
+            1, paid_count, "P1 · CRÍTICA",
+            f"{paid_count} factura(s) pagada(s) sin entrega",
+            "admin_paid_undelivered", "◉ ABRIR PAGADAS SIN ENTREGA",
+        ))
+
+    # P2: fallos de notificación a clientes.
+    failed_count = None
+    try:
+        with sqlite3.connect(f"file:{os.path.abspath(DATABASE_PATH)}?mode=ro", uri=True, timeout=5) as db:
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_customer_notifications'"
+            ).fetchone()
+            if exists:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(admin_customer_notifications)")}
+                if "status" not in columns:
+                    raise sqlite3.OperationalError("Falta la columna status.")
+                failed_count = int(db.execute(
+                    "SELECT COUNT(*) FROM admin_customer_notifications "
+                    "WHERE UPPER(TRIM(status))='FAILED'"
+                ).fetchone()[0] or 0)
+            else:
+                failed_count = 0
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("No se pudo consultar la cola prioritaria de notificaciones.")
+        diagnostics.append("• NOTIFICACIONES: no se pudo consultar")
+
+    if failed_count:
+        alerts.append((
+            2, failed_count, "P2 · ALTA",
+            f"{failed_count} notificación(es) fallida(s)",
+            "admin_notification_history:FAILED:1", "✕ REVISAR AVISOS FALLIDOS",
+        ))
+
+    # P2: entregas que requieren inspección antes de un posible reintento.
+    if review_count:
+        alerts.append((
+            2, review_count, "P2 · ALTA",
+            f"{review_count} entrega(s) en revisión, fallidas o listas para reintento",
+            "admin_delivery_reviews", "⚠ ABRIR REVISIÓN DE ENTREGAS",
+        ))
+
+    # P1/P2: incidencias del último diagnóstico técnico.
+    try:
+        health_count, health_states = _get_admin_health_alert_snapshot()
+        if health_count is None:
+            diagnostics.append("• SYSTEM HEALTH: todavía no hay diagnóstico guardado")
+        elif health_count:
+            errors = sum(1 for _, state, _ in health_states if str(state).upper() == "ERROR")
+            warnings = sum(1 for _, state, _ in health_states if str(state).upper() == "WARN")
+            severity = 1 if errors else 2
+            severity_label = "P1 · CRÍTICA" if errors else "P2 · ALTA"
+            alerts.append((
+                severity, health_count, severity_label,
+                f"SYSTEM HEALTH: {errors} error(es) y {warnings} aviso(s)",
+                "admin_system_health", "⌁ ABRIR SYSTEM HEALTH",
+            ))
+        else:
+            diagnostics.append("• SYSTEM HEALTH: todos los componentes están OK")
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("No se pudo consultar System Health en la cola prioritaria.")
+        diagnostics.append("• SYSTEM HEALTH: no se pudo consultar")
+
+    alerts.sort(key=lambda item: (item[0], -item[1], item[3]))
+    if alerts:
+        lines = []
+        keyboard_rows = []
+        for index, (_, count, severity, description, callback, button_label) in enumerate(alerts, 1):
+            lines.append(
+                f"{index}. {severity}\n"
+                f"   {description}\n"
+                f"   CASOS: {count}"
+            )
+            keyboard_rows.append([
+                InlineKeyboardButton(button_label, callback_data=callback, style="danger")
+            ])
+        body = "\n\n".join(lines)
+    else:
+        body = "✓ No hay alertas operativas activas en las fuentes consultadas."
+        keyboard_rows = []
+
+    report = (
+        "╔ UNARED // PRIORITY QUEUE ═══════╗\n"
+        "▸ ACCESS: ROOT · MODE: READ ONLY\n"
+        "▸ SORT: SEVERITY → CASE COUNT\n"
+        "╚════════════════════════════════╝\n\n"
+        "▸ CASOS QUE REQUIEREN ATENCIÓN\n"
+        + body
+        + ("\n\n▸ DIAGNÓSTICOS / FUENTES NO DISPONIBLES\n" + "\n".join(diagnostics) if diagnostics else "")
+        + "\n\n▸ P1 = atención crítica · P2 = atención alta"
+        + "\n▸ Esta cola solo organiza accesos; no envía avisos ni cambia estados."
+    )
+
+    keyboard_rows.extend([
+        [InlineKeyboardButton("↻ ACTUALIZAR COLA", callback_data="admin_alert_priority", style="success")],
+        [InlineKeyboardButton("⌁ CENTRO DE ALERTAS", callback_data="admin_system_health_alerts", style="primary")],
+        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+    ])
     await present_admin_text_report(update, report, InlineKeyboardMarkup(keyboard_rows))
 
 
@@ -3370,7 +3492,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
-        "admin_home", "admin_stats", "admin_stats_more", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
+        "admin_home", "admin_stats", "admin_stats_more", "admin_alert_priority", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:", "admin_notification_history:")):
@@ -3380,6 +3502,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         try:
             admin_routes = {
                 "admin_home": admin_panel,
+                "admin_alert_priority": admin_alert_priority,
                 "admin_system_health": admin_system_health,
                 "admin_system_health_history": admin_system_health_history,
                 "admin_system_health_alerts": admin_system_health_alerts,
