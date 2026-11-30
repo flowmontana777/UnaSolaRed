@@ -1815,6 +1815,39 @@ def get_admin_health_alert_count():
         return None
 
 
+def get_admin_delivery_status_breakdown():
+    """Devuelve conteos por estado de entrega, solo lectura; None indica que no se pudo consultar."""
+    try:
+        with sqlite3.connect(
+            f"file:{os.path.abspath(DATABASE_PATH)}?mode=ro", uri=True, timeout=5
+        ) as db:
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
+            ).fetchone()
+            if not exists:
+                return {"REVIEW": 0, "FAILED": 0, "RETRY_READY": 0}
+            columns = {row[1] for row in db.execute("PRAGMA table_info(invoice_delivery_status)")}
+            if "status" not in columns:
+                raise sqlite3.OperationalError("Falta la columna status.")
+            counts = {
+                str(state or "").upper(): int(count or 0)
+                for state, count in db.execute(
+                    """SELECT UPPER(TRIM(status)), COUNT(*)
+                       FROM invoice_delivery_status
+                       WHERE UPPER(TRIM(status)) IN ('REVIEW', 'FAILED', 'RETRY_READY')
+                       GROUP BY UPPER(TRIM(status))"""
+                ).fetchall()
+            }
+            return {
+                "REVIEW": counts.get("REVIEW", 0),
+                "FAILED": counts.get("FAILED", 0),
+                "RETRY_READY": counts.get("RETRY_READY", 0),
+            }
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("No se pudo consultar el desglose de estados de entrega.")
+        return None
+
+
 async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Centro consolidado de alertas administrativas; todas las consultas son de solo lectura."""
     if not is_admin(update.effective_user):
@@ -1862,6 +1895,15 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
 
     # Alertas de pagos/entregas: se reutilizan los contadores ya usados por el panel.
     paid_without_delivery, delivery_review_count = get_admin_delivery_alert_counts()
+    delivery_breakdown = get_admin_delivery_status_breakdown()
+    if delivery_breakdown is None:
+        delivery_breakdown_label = "NO DISPONIBLE"
+    else:
+        delivery_breakdown_label = (
+            f"REVISIÓN {delivery_breakdown['REVIEW']} · "
+            f"FALLIDAS {delivery_breakdown['FAILED']} · "
+            f"LISTAS {delivery_breakdown['RETRY_READY']}"
+        )
 
     # Último estado de System Health y eventos de transición.
     health_lines = []
@@ -1918,6 +1960,7 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
         f"• AVISOS SENDING > 5 MIN: {stuck_notification_label}\n"
         f"• PAGOS CONFIRMADOS SIN ENTREGA: {paid_label}\n"
         f"• ENTREGAS EN REVISIÓN / REINTENTO: {review_label}\n"
+        f"  └ {delivery_breakdown_label}\n"
         f"• SYSTEM HEALTH: {health_state}\n\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━\n"
         "▸ ESTADO TÉCNICO DETALLADO\n"
