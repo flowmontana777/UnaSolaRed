@@ -6190,21 +6190,23 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             invoice_record = None
             table_name = None
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                for candidate in INVOICE_TABLES:
-                    exists = db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (candidate,)
-                    ).fetchone()
-                    if not exists:
-                        continue
-                    row = db.execute(
-                        "SELECT telegram_id, amount, status FROM " + candidate + " WHERE invoice_id=?",
-                        (invoice_id,),
-                    ).fetchone()
-                    if row:
-                        table_name, invoice_record = candidate, row
-                        break
+                resolved, resolve_error = resolve_invoice_source(db, invoice_id)
+                if not resolved:
+                    message = (
+                        "⛔ Esta factura tiene un ID duplicado en el sistema. No se procesará "
+                        "hasta que el equipo de UnaRed resuelva la identidad."
+                        if resolve_error == "AMBIGUOUS"
+                        else "⚠️ No encontramos esta factura. Genera una nueva o contacta a UnaRed."
+                    )
+                    await query.message.reply_text(message)
+                    return
+                table_name, invoice_identity = resolved
+                invoice_record = db.execute(
+                    "SELECT telegram_id, amount, status FROM " + table_name + " WHERE invoice_id=?",
+                    (invoice_id,),
+                ).fetchone()
             if not invoice_record:
-                await query.message.reply_text("⚠️ No encontramos esta factura. Genera una nueva o contacta a UnaRed.")
+                await query.message.reply_text("⚠️ La factura cambió mientras se consultaba. Actualiza el menú.")
                 return
             telegram_id, expected_amount, current_status = invoice_record
             if int(telegram_id) != int(update.effective_user.id):
@@ -6310,11 +6312,41 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.message.reply_text("⛔ El importe o la moneda no coinciden con el registro. No se confirmó el pago; contacta a UnaRed.")
                 return
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                db.execute(
+                db.execute("BEGIN IMMEDIATE")
+                latest, latest_error = resolve_invoice_source(db, invoice_id)
+                if (
+                    not latest
+                    or latest[0] != table_name
+                    or int(latest[1].get("telegram_id")) != int(update.effective_user.id)
+                ):
+                    db.rollback()
+                    await query.message.reply_text(
+                        "⛔ La identidad de esta factura cambió o es ambigua. No se modificó el pago; contacta a UnaRed."
+                    )
+                    return
+                latest_row = db.execute(
+                    "SELECT amount, status FROM " + table_name + " WHERE invoice_id=? AND telegram_id=?",
+                    (invoice_id, update.effective_user.id),
+                ).fetchone()
+                if (
+                    not latest_row
+                    or Decimal(str(latest_row[0])) != Decimal(str(expected_amount))
+                    or str(latest_row[1] or "").upper() not in ("PENDING", "EXPIRED")
+                ):
+                    db.rollback()
+                    await query.message.reply_text(
+                        "ℹ️ La factura ya cambió de estado o sus datos no coinciden. No se aplicó otro cambio."
+                    )
+                    return
+                updated = db.execute(
                     "UPDATE " + table_name + " SET status='PAID' "
                     "WHERE invoice_id=? AND telegram_id=? AND status IN ('PENDING', 'EXPIRED')",
                     (invoice_id, update.effective_user.id),
                 )
+                if updated.rowcount != 1:
+                    db.rollback()
+                    await query.message.reply_text("ℹ️ La factura ya fue procesada por otro evento. No se repitió el cambio.")
+                    return
                 if table_name == "ssn_assistance_invoices":
                     db.execute(
                         "UPDATE ssn_assistance_invoices SET request_status='PAID' WHERE invoice_id=? AND request_status='WAITING_PAYMENT'",
@@ -6322,6 +6354,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     )
                 elif table_name == "wallet_topup_invoices":
                     credit_wallet_topup(db, invoice_id, telegram_id, expected_amount)
+                db.commit()
             username = "@" + update.effective_user.username if update.effective_user.username else "Sin username público"
             notification_bot = admin_bot or context.application.bot
             await notification_bot.send_message(
