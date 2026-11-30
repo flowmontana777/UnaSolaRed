@@ -2903,8 +2903,34 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
             db.execute("PRAGMA busy_timeout=30000")
             paid_counts = get_paid_customer_counts(db)
 
+            # Estados de entrega por cliente: consulta opcional y solo lectura.
+            delivery_counts = {}
+            delivery_table_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoice_delivery_status'"
+            ).fetchone()
+            if delivery_table_exists:
+                delivery_columns = {
+                    column[1] for column in db.execute("PRAGMA table_info(invoice_delivery_status)")
+                }
+                if {"telegram_id", "status"}.issubset(delivery_columns):
+                    for tid, state, count in db.execute(
+                        """SELECT telegram_id, UPPER(TRIM(COALESCE(status, 'UNKNOWN'))), COUNT(*)
+                           FROM invoice_delivery_status
+                           GROUP BY telegram_id, UPPER(TRIM(COALESCE(status, 'UNKNOWN')))"""
+                    ).fetchall():
+                        try:
+                            tid = int(tid)
+                        except (TypeError, ValueError):
+                            continue
+                        delivery_counts.setdefault(tid, {})[str(state)] = int(count or 0)
+
         for tid, data in customers.items():
             data["paid_count"] = paid_counts.get(int(tid), 0)
+            data["delivery_counts"] = delivery_counts.get(int(tid), {})
+            data["delivery_attention_count"] = sum(
+                data["delivery_counts"].get(state, 0)
+                for state in ("FAILED", "REVIEW", "RETRY_READY")
+            )
 
         ordered = sorted(
             customers.items(),
@@ -2970,7 +2996,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             elif callback_data.startswith("admin_customers_filter:"):
                 _, customer_filter, raw_page = callback_data.split(":", 2)
                 page = max(1, int(raw_page))
-                if customer_filter not in {"all", "username", "no_username", "purchased", "registered"}:
+                if customer_filter not in {"all", "username", "no_username", "purchased", "registered", "attention"}:
                     customer_filter = "all"
         except (ValueError, IndexError):
             page, customer_filter = 1, "all"
@@ -3066,6 +3092,8 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ordered = [item for item in ordered if int(item[1].get("paid_count", 0)) > 0]
         elif customer_filter == "registered":
             ordered = [item for item in ordered if int(item[1].get("paid_count", 0)) == 0]
+        elif customer_filter == "attention":
+            ordered = [item for item in ordered if int(item[1].get("delivery_attention_count", 0)) > 0]
         total = len(ordered)
         username_total = sum(1 for _, data in customers.items() if str(data.get("username") or "").strip())
         no_username_total = all_total - username_total
@@ -3082,11 +3110,19 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             last_seen = data.get("last_seen") or "Sin actividad registrada"
             paid_count = int(data.get("paid_count", 0))
             purchase_state = f"✓ COMPRADOR · {paid_count} PAGADA(S)" if paid_count else "○ SIN COMPRAS CONFIRMADAS"
+            delivery_counts_for_customer = data.get("delivery_counts", {})
+            attention_count = int(data.get("delivery_attention_count", 0))
+            delivery_state = (
+                f"⚠ ATENCIÓN MANUAL · {attention_count}"
+                if attention_count else
+                f"OK · {sum(delivery_counts_for_customer.values())} REGISTRO(S)"
+            )
             lines.append(
                 f"╭─ [{index:02d}] {display_name[:42]}\n"
                 f"│  ESTADO DE PERFIL: {profile_state}\n"
                 f"│  @{username if username else 'no_disponible'}\n"
                 f"│  FACTURACIÓN: {purchase_state}\n"
+                f"│  ENTREGAS: {delivery_state}\n"
                 f"╰─ ÚLTIMA ACTIVIDAD: {last_seen}"
             )
 
@@ -3130,6 +3166,10 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )])
         purchased_total = sum(1 for data in customers.values() if int(data.get("paid_count", 0)) > 0)
         registered_total = all_total - purchased_total
+        attention_total = sum(
+            1 for data in customers.values()
+            if int(data.get("delivery_attention_count", 0)) > 0
+        )
         buttons.append([InlineKeyboardButton(
             f"{'● ' if customer_filter == 'purchased' else ''}CON COMPRAS ({purchased_total})",
             callback_data="admin_customers_filter:purchased:1",
@@ -3139,6 +3179,11 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{'● ' if customer_filter == 'registered' else ''}SIN COMPRAS ({registered_total})",
             callback_data="admin_customers_filter:registered:1",
             style="success" if customer_filter == "registered" else "primary",
+        )])
+        buttons.append([InlineKeyboardButton(
+            f"{'● ' if customer_filter == 'attention' else ''}⚠ ENTREGAS CON ATENCIÓN ({attention_total})",
+            callback_data="admin_customers_filter:attention:1",
+            style="danger" if customer_filter == "attention" else "primary",
         )])
 
         navigation = []
@@ -3174,7 +3219,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "👥 UNARED // DIRECTORIO DE CLIENTES\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
             f"▸ TOTAL REGISTRADOS: {all_total}\n"
-            f"▸ FILTRO: { {'all': 'TODOS', 'username': 'CON USERNAME', 'no_username': 'SIN USERNAME PÚBLICO', 'purchased': 'CON COMPRAS CONFIRMADAS', 'registered': 'SIN COMPRAS PAGADAS'}[customer_filter] }\n"
+            f"▸ FILTRO: { {'all': 'TODOS', 'username': 'CON USERNAME', 'no_username': 'SIN USERNAME PÚBLICO', 'purchased': 'CON COMPRAS CONFIRMADAS', 'registered': 'SIN COMPRAS PAGADAS', 'attention': 'ENTREGAS CON ATENCIÓN MANUAL'}[customer_filter] }\n"
             f"▸ RESULTADOS: {total}  |  MOSTRANDO: {range_start}-{range_end}\n"
             f"▸ PÁGINA: {page}/{total_pages}\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
