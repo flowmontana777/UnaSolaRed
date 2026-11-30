@@ -1647,6 +1647,72 @@ def get_admin_delivery_alert_counts():
 
 
 
+def _admin_health_history_path():
+    # Separate sidecar: payment database and its tables remain untouched.
+    return os.path.abspath(DATABASE_PATH) + ".health.sqlite3"
+
+
+def _save_admin_health_history(overall, errors, warnings, details, checked_at):
+    """Store a compact technical summary without credentials or customer data."""
+    path = _admin_health_history_path()
+    with sqlite3.connect(path, timeout=5) as db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS admin_health_history ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, checked_at TEXT NOT NULL, "
+            "overall TEXT NOT NULL, errors INTEGER NOT NULL, warnings INTEGER NOT NULL, "
+            "details TEXT NOT NULL)"
+        )
+        db.execute(
+            "INSERT INTO admin_health_history (checked_at, overall, errors, warnings, details) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (checked_at, overall, int(errors), int(warnings), str(details)[:3000]),
+        )
+        db.execute(
+            "DELETE FROM admin_health_history WHERE id NOT IN "
+            "(SELECT id FROM admin_health_history ORDER BY id DESC LIMIT 50)"
+        )
+        db.commit()
+
+
+async def admin_system_health_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Show the latest technical diagnostics; history reads are read-only."""
+    if not is_admin(update.effective_user):
+        return
+    rows = []
+    try:
+        path = _admin_health_history_path()
+        if os.path.isfile(path):
+            with sqlite3.connect("file:" + path + "?mode=ro", uri=True, timeout=5) as db:
+                rows = db.execute(
+                    "SELECT checked_at, overall, errors, warnings "
+                    "FROM admin_health_history ORDER BY id DESC LIMIT 10"
+                ).fetchall()
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("Could not read System Health history.")
+        rows = None
+
+    if rows is None:
+        body = "No se pudo leer el historial técnico. Revisa los registros del servicio."
+    elif not rows:
+        body = "Todavía no hay diagnósticos guardados. Ejecuta SYSTEM HEALTH para crear el primero."
+    else:
+        body = "\n\n".join(
+            f"{when}\n▸ {status} · ERRORES: {errors} · AVISOS: {warnings}"
+            for when, status, errors, warnings in rows
+        )
+
+    report = (
+        "⌁ SYSTEM HEALTH // HISTORIAL\n\n" + body
+        + "\n\n▸ CONSERVACIÓN: ÚLTIMOS 50 REGISTROS"
+    )
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("↻ NUEVO DIAGNÓSTICO", callback_data="admin_system_health", style="success")],
+        [InlineKeyboardButton("⌂ VOLVER AL DIAGNÓSTICO", callback_data="admin_system_health", style="primary")],
+        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
+    ])
+    await present_admin_text_report(update, report, keyboard)
+
+
 async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Diagnóstico administrativo de solo lectura: SQLite, Telegram y WolvPay."""
     if not is_admin(update.effective_user):
@@ -1756,8 +1822,15 @@ async def admin_system_health(update: Update, context: ContextTypes.DEFAULT_TYPE
         + "\n▸ ÚLTIMA REVISIÓN: "
         + datetime.now(ZoneInfo("America/Santo_Domingo")).strftime("%Y-%m-%d %H:%M:%S")
     )
+    checked_at = datetime.now(ZoneInfo("America/Santo_Domingo")).strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        _save_admin_health_history(overall, errors, warnings, "\n".join(checks), checked_at)
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("Could not save System Health history.")
+
     keyboard = InlineKeyboardMarkup([
         [InlineKeyboardButton("↻ EJECUTAR DIAGNÓSTICO", callback_data="admin_system_health", style="success")],
+        [InlineKeyboardButton("▤ VER HISTORIAL", callback_data="admin_system_health_history", style="primary")],
         [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home", style="primary")],
     ])
     await present_admin_text_report(update, report, keyboard)
@@ -2801,7 +2874,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
-        "admin_home", "admin_stats", "admin_stats_more", "admin_system_health",
+        "admin_home", "admin_stats", "admin_stats_more", "admin_system_health", "admin_system_health_history",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:")):
@@ -2812,6 +2885,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             admin_routes = {
                 "admin_home": admin_panel,
                 "admin_system_health": admin_system_health,
+                "admin_system_health_history": admin_system_health_history,
                 "admin_stats": admin_stats,
                 "admin_stats_more": admin_stats_more,
                 "admin_customers": admin_customers,
