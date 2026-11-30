@@ -1572,27 +1572,57 @@ async def admin_delivery_reviews(update: Update, context: ContextTypes.DEFAULT_T
                    LIMIT ? OFFSET ?""",
                 (page_size, (page - 1) * page_size),
             ).fetchall()
+            customer_info = {}
+            customer_table = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
+            ).fetchone()
+            if customer_table:
+                customer_columns = {
+                    row[1] for row in db.execute("PRAGMA table_info(unared_customers)")
+                }
+                if {"telegram_id", "full_name", "username"}.issubset(customer_columns):
+                    for customer_id, full_name, username in db.execute(
+                        "SELECT telegram_id, full_name, username FROM unared_customers"
+                    ).fetchall():
+                        try:
+                            customer_info[int(customer_id)] = {
+                                "name": str(full_name or "").strip(),
+                                "username": str(username or "").strip().lstrip("@"),
+                            }
+                        except (TypeError, ValueError):
+                            continue
         buttons = []
         lines = []
         for invoice_id, telegram_id, status, attempted_at, last_error in rows:
             invoice_id = str(invoice_id)
+            telegram_id = int(telegram_id)
             status = str(status or "REVIEW").upper()
+            customer = customer_info.get(telegram_id, {})
+            customer_name = customer.get("name") or "Nombre no registrado"
+            username = customer.get("username") or ""
+            username_label = f"@{username}" if username else "Sin username público"
             lines.append(
                 f"╭─ FACTURA: {invoice_id}\n"
-                f"│  CLIENTE: {telegram_id}\n"
+                f"│  CLIENTE: {customer_name[:55]}\n"
+                f"│  USERNAME: {username_label}\n"
+                f"│  TELEGRAM ID: {telegram_id}\n"
                 f"│  ESTADO: {status}\n"
                 f"│  INTENTO: {attempted_at or 'Sin fecha registrada'}\n"
                 f"╰─ ERROR: {(str(last_error or 'Sin detalle')[:150])}"
             )
+            buttons.append([InlineKeyboardButton(
+                "👤 ABRIR FICHA DEL CLIENTE",
+                callback_data=f"view_customer:{telegram_id}",
+            )])
             if status == "RETRY_READY":
                 buttons.append([InlineKeyboardButton(
-                    f"📦 ABRIR ENTREGA · {invoice_id[:25]}",
+                    "📦 ABRIR ENTREGA",
                     callback_data=f"delivered:{invoice_id}",
                     style="success",
                 )])
             else:
                 buttons.append([InlineKeyboardButton(
-                    f"🔎 REVISAR · {invoice_id[:30]}",
+                    "🔎 REVISAR ENTREGA",
                     callback_data=f"delivery_review:{invoice_id}",
                     style="danger",
                 )])
