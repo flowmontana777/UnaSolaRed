@@ -3148,9 +3148,17 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 for state in ("FAILED", "REVIEW", "RETRY_READY")
             )
 
+        def customer_priority(item):
+            data = item[1]
+            attention = int(data.get("delivery_attention_count", 0))
+            paid = int(data.get("paid_count", 0))
+            # Primero casos con atención manual; luego compradores; finalmente el resto.
+            tier = 2 if attention > 0 else 1 if paid > 0 else 0
+            return tier, str(data.get("last_seen", ""))
+
         ordered = sorted(
             customers.items(),
-            key=lambda item: item[1].get("last_seen", ""),
+            key=customer_priority,
             reverse=True,
         )
         all_total = len(ordered)
@@ -3187,8 +3195,14 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if attention_count else
                 f"OK · {sum(delivery_counts_for_customer.values())} REGISTRO(S)"
             )
+            priority_label = (
+                "🔴 PRIORIDAD ALTA" if attention_count > 0
+                else "🟡 SEGUIMIENTO" if paid_count > 0
+                else "🟢 NORMAL"
+            )
             lines.append(
                 f"╭─ [{index:02d}] {display_name[:42]}\n"
+                f"│  PRIORIDAD: {priority_label}\n"
                 f"│  ESTADO DE PERFIL: {profile_state}\n"
                 f"│  @{username if username else 'no_disponible'}\n"
                 f"│  FACTURACIÓN: {purchase_state}\n"
