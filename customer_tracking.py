@@ -69,6 +69,17 @@ def backfill_customer_timestamps(db):
 
 
 
+
+def backfill_interaction_timestamps(db):
+    """Backfill only legacy interaction rows missing their event timestamp."""
+    cursor = db.execute(
+        """UPDATE unared_interactions
+           SET created_at=CURRENT_TIMESTAMP
+           WHERE created_at IS NULL OR created_at=''"""
+    )
+    return max(0, int(cursor.rowcount))
+
+
 def ensure_customer_schema(db):
     """Create and migrate the customer table once during application startup."""
     db.execute(
@@ -129,5 +140,6 @@ def ensure_interaction_schema(db):
             db.execute(
                 f"ALTER TABLE unared_interactions ADD COLUMN {column} {definition}"
             )
+    backfill_interaction_timestamps(db)
     ensure_interaction_indexes(db)
     return True
