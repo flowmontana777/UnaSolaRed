@@ -2117,17 +2117,24 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
             "Esta pantalla solo consulta información.",
         ])
 
-        buttons = [
-            [
-                InlineKeyboardButton("TODAS", callback_data="admin_invoice_reconciliation:ALL:1"),
-                InlineKeyboardButton("AMBIGUAS", callback_data="admin_invoice_reconciliation:AMBIGUOUS:1"),
-            ],
-            [
-                InlineKeyboardButton("CLIENTE DISTINTO", callback_data="admin_invoice_reconciliation:MISMATCH:1"),
-                InlineKeyboardButton("SIN FACTURA", callback_data="admin_invoice_reconciliation:UNMATCHED:1"),
-            ],
-            [InlineKeyboardButton("SIN ENTREGA", callback_data="admin_invoice_reconciliation:MISSING:1")],
+        # Filtros en grupos compactos: solo el filtro seleccionado lleva énfasis.
+        filter_buttons = [
+            ("TODAS", "ALL"),
+            ("AMBIGUAS", "AMBIGUOUS"),
+            ("CLIENTE DISTINTO", "MISMATCH"),
+            ("SIN FACTURA", "UNMATCHED"),
+            ("SIN ENTREGA", "MISSING"),
         ]
+        buttons = []
+        for offset in range(0, len(filter_buttons), 2):
+            row = []
+            for label, key in filter_buttons[offset:offset + 2]:
+                row.append(InlineKeyboardButton(
+                    label,
+                    callback_data=f"admin_invoice_reconciliation:{key}:1",
+                    style="success" if filter_key == key else None,
+                ))
+            buttons.append(row)
         nav = []
         if page > 1:
             nav.append(InlineKeyboardButton("‹ ANTERIOR", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page-1}"))
@@ -2135,11 +2142,14 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
             nav.append(InlineKeyboardButton("SIGUIENTE ›", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page+1}"))
         if nav:
             buttons.append(nav)
+        # Exportación separada de la navegación para evitar una fila sobrecargada.
         buttons.append([
             InlineKeyboardButton("▤ EXPORTAR CSV", callback_data=f"admin_invoice_reconciliation_export:{filter_key}"),
         ])
         buttons.append([
             InlineKeyboardButton("↻ ACTUALIZAR", callback_data=f"admin_invoice_reconciliation:{filter_key}:{page}"),
+        ])
+        buttons.append([
             InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home"),
         ])
         await present_admin_text_report(
