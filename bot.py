@@ -950,7 +950,16 @@ def ensure_invoice_delivery_schema(db):
 
 
 def reserve_invoice_delivery(db, invoice_id, telegram_id, delivered_by):
-    """Reserva una entrega nueva o consume una autorización explícita de reintento."""
+    """Reserva solo cuando el ID identifica una única factura pagada en todo el sistema."""
+    resolved, resolve_error = resolve_invoice_source(
+        db, invoice_id, telegram_id=telegram_id, required_status="PAID"
+    )
+    if not resolved:
+        logger.warning(
+            "Entrega bloqueada por identidad de factura no única: invoice_id=%s telegram_id=%s motivo=%s",
+            str(invoice_id)[:120], telegram_id, resolve_error,
+        )
+        return False
     ensure_invoice_delivery_schema(db)
     now = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
     existing = db.execute(
@@ -4437,7 +4446,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 telegram_id = int(row[0])
                 reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
                 if not reserved:
-                    await query.message.reply_text("ℹ️ Esta factura SSN ya estaba marcada como ENTREGADA.")
+                    await query.message.reply_text("⚠️ No se reservó la entrega. Puede estar entregada o tener un ID ambiguo; revisa Conciliación de facturas.")
                     return
             label, url = ssn_resources[choice]
             main_bot = context.application.bot_data.get("main_bot") or context.application.bot
@@ -4566,7 +4575,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 telegram_id = int(row[0])
                 reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
                 if not reserved:
-                    await query.message.reply_text("ℹ️ Esta factura ya estaba marcada como ENTREGADA.")
+                    await query.message.reply_text("⚠️ No se reservó la entrega. Puede estar entregada o tener un ID ambiguo; revisa Conciliación de facturas.")
                     return
             label, url = links[choice]
             main_bot = context.application.bot_data.get("main_bot") or context.application.bot
@@ -9261,7 +9270,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 if not reserved:
                     db.rollback()
                     context.user_data.pop("invoice_delivery_request", None)
-                    await update.message.reply_text("ℹ️ Esta factura ya figura como entregada.")
+                    await update.message.reply_text("⚠️ No se reservó la entrega. Puede estar entregada o tener un ID ambiguo; revisa Conciliación de facturas.")
                     return
                 db.commit()
 
@@ -9337,7 +9346,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
                 if not reserved:
                     context.user_data.pop("bot_check_delivery_request", None)
-                    await update.message.reply_text("ℹ️ Esta factura BOT CHECK ya fue entregada.")
+                    await update.message.reply_text("⚠️ No se reservó la entrega. Puede estar entregada o tener un ID ambiguo; revisa Conciliación de facturas.")
                     return
             main_bot = context.application.bot_data.get("main_bot") or context.application.bot
             try:
@@ -9415,7 +9424,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 reserved = reserve_invoice_delivery(db, invoice_id, telegram_id, update.effective_user.id)
                 if not reserved:
                     context.user_data.pop("bot_license_delivery_request", None)
-                    await update.message.reply_text("ℹ️ Esta factura BOT LICENCIA ya fue entregada.")
+                    await update.message.reply_text("⚠️ No se reservó la entrega. Puede estar entregada o tener un ID ambiguo; revisa Conciliación de facturas.")
                     return
             main_bot = context.application.bot_data.get("main_bot") or context.application.bot
             try:
