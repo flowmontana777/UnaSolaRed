@@ -5503,10 +5503,9 @@ async def admin_resend_payment_confirmation(update: Update, context: ContextType
             db.commit()
 
         main_bot = context.application.bot_data.get("main_bot")
-        if not main_bot:
-            raise RuntimeError("No está disponible UnaRed Bot para enviar al cliente.")
-
         try:
+            if not main_bot:
+                raise RuntimeError("No está disponible UnaRed Bot para enviar al cliente.")
             await main_bot.send_photo(
                 chat_id=int(telegram_id),
                 photo="https://i.ibb.co/ccmC4XsG/86-DE6634-72-C2-4544-9-DB5-351541-A91286.png",
