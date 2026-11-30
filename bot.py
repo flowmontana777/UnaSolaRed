@@ -3432,7 +3432,7 @@ async def admin_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"• Pago incompleto: {official_underpaid}\n"
                 f"• Ingresos confirmados: USD {official_income:,.2f}"
             )
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, TypeError, RuntimeError) as exc:
+        except Exception:
             logger.exception("No se pudieron cargar las cifras oficiales de WolvPay en Estadísticas.")
             wolvpay_stats_text = (
                 "💳 FACTURACIÓN WOLVPAY\n"
