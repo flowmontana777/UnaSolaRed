@@ -3083,10 +3083,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             admin_bot = context.application.bot_data.get("admin_bot")
             if action == "ip":
-                if not admin_bot:
-                    raise RuntimeError("El bot administrativo no está disponible.")
+                notification_bot = admin_bot or context.application.bot
                 username = "@" + update.effective_user.username if update.effective_user.username else "Sin username público"
-                await admin_bot.send_message(
+                await notification_bot.send_message(
                     chat_id=int(BOT_OWNER_ID),
                     text=(
                         "🔔 CLIENTE INDICA QUE YA PAGÓ | UNARED\n\n"
@@ -7301,7 +7300,7 @@ async def wolvpay_webhook(request):
                             f"{'customer_claimed_at' if target == 'customer' else 'admin_claimed_at'}=CURRENT_TIMESTAMP "
                             f"WHERE invoice_id=? AND provider_status=? AND "
                             f"({flag_column}=0 OR ({flag_column}=2 AND "
-                            f"{'customer_claimed_at' if target == 'customer' else 'admin_claimed_at'} < datetime('now','-5 minutes')))",
+                            f"COALESCE({'customer_claimed_at' if target == 'customer' else 'admin_claimed_at'}, '1970-01-01') < datetime('now','-5 minutes')))",
                             (invoice_id, provider_status),
                         )
                         db.commit()
