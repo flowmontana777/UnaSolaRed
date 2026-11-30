@@ -3633,40 +3633,19 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "last_seen": last_seen or ""
                 }
 
-            interactions_exists = db.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_interactions'"
-            ).fetchone()
-            if interactions_exists:
-                interaction_columns = {
-                    column[1] for column in db.execute("PRAGMA table_info(unared_interactions)")
+            # La ficha y la exportación comparten la misma fuente de identidad reciente.
+            for tid, username, name, last_seen in fetch_latest_customer_interaction_rows(
+                db, BOT_OWNER_ID
+            ):
+                tid = int(tid)
+                current = customers.get(tid, {})
+                customers[tid] = {
+                    "username": username or current.get("username", ""),
+                    "name": name or current.get("name", ""),
+                    "last_seen": max(
+                        str(last_seen or ""), str(current.get("last_seen", ""))
+                    ),
                 }
-                if "telegram_id" in interaction_columns:
-                    # Recuperar nombre y username de la misma interacción más reciente.
-                    # El GROUP BY anterior podía mezclar la fecha máxima con un perfil antiguo.
-                    interaction_rows = db.execute(
-                        """SELECT latest.telegram_id, latest.username, latest.full_name, latest.created_at
-                           FROM unared_interactions AS latest
-                           WHERE latest.telegram_id != ?
-                             AND latest.rowid = (
-                                 SELECT candidate.rowid
-                                 FROM unared_interactions AS candidate
-                                 WHERE candidate.telegram_id = latest.telegram_id
-                                 ORDER BY candidate.created_at DESC,
-                                          candidate.rowid DESC
-                                 LIMIT 1
-                             )""",
-                        (int(BOT_OWNER_ID),),
-                    ).fetchall()
-                else:
-                    interaction_rows = []
-                for tid, username, name, last_seen in interaction_rows:
-                    tid = int(tid)
-                    current = customers.get(tid, {})
-                    customers[tid] = {
-                        "username": username or current.get("username", ""),
-                        "name": name or current.get("name", ""),
-                        "last_seen": max(str(last_seen or ""), str(current.get("last_seen", ""))),
-                    }
 
             paid_counts = get_paid_customer_counts(db)
 
