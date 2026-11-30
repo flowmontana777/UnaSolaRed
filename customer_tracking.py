@@ -22,6 +22,12 @@ def ensure_interaction_indexes(db):
         "CREATE INDEX IF NOT EXISTS idx_unared_interactions_customer_created "
         "ON unared_interactions(telegram_id, created_at DESC)"
     )
+    columns = {column[1] for column in db.execute("PRAGMA table_info(unared_interactions)")}
+    if {"button_key", "button_label"}.issubset(columns):
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_unared_interactions_action "
+            "ON unared_interactions(button_key, button_label)"
+        )
 
 
 def get_customer_registration_counts(db, owner_id):

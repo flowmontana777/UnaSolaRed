@@ -3617,7 +3617,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                  SELECT candidate.rowid
                                  FROM unared_interactions AS candidate
                                  WHERE candidate.telegram_id = latest.telegram_id
-                                 ORDER BY COALESCE(candidate.created_at, '') DESC,
+                                 ORDER BY candidate.created_at DESC,
                                           candidate.rowid DESC
                                  LIMIT 1
                              )""",
