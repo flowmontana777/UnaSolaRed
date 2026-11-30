@@ -1782,6 +1782,27 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
         logger.exception("No se pudo contar las notificaciones fallidas del centro de alertas.")
         notification_state = "NO DISPONIBLE"
 
+    # Notificaciones SENDING antiguas: candidatas a bloqueo, solo lectura.
+    stuck_notifications = 0
+    stuck_notification_state = "OK"
+    try:
+        with sqlite3.connect(f"file:{os.path.abspath(DATABASE_PATH)}?mode=ro", uri=True, timeout=5) as db:
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_customer_notifications'"
+            ).fetchone()
+            if exists:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(admin_customer_notifications)")}
+                if not {"status", "created_at"}.issubset(columns):
+                    raise sqlite3.OperationalError("Faltan columnas para consultar avisos en curso.")
+                stuck_notifications = int(db.execute(
+                    "SELECT COUNT(*) FROM admin_customer_notifications "
+                    "WHERE UPPER(TRIM(status))='SENDING' "
+                    "AND datetime(created_at) < datetime('now','-5 minutes')"
+                ).fetchone()[0] or 0)
+    except (sqlite3.Error, OSError, ValueError):
+        logger.exception("No se pudieron consultar los avisos SENDING antiguos.")
+        stuck_notification_state = "NO DISPONIBLE"
+
     # Alertas de pagos/entregas: se reutilizan los contadores ya usados por el panel.
     paid_without_delivery, delivery_review_count = get_admin_delivery_alert_counts()
 
@@ -1821,6 +1842,10 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
     paid_label = "NO DISPONIBLE" if paid_without_delivery is None else str(paid_without_delivery)
     review_label = "NO DISPONIBLE" if delivery_review_count is None else str(delivery_review_count)
     notification_label = str(failed_notifications) if notification_state == "OK" else notification_state
+    stuck_notification_label = (
+        str(stuck_notifications) if stuck_notification_state == "OK"
+        else stuck_notification_state
+    )
     event_text = "\n".join(
         f"• {when} · {name}: {old or 'INICIAL'} → {new}"
         for name, old, new, when in events
@@ -1833,6 +1858,7 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
         "╚════════════════════════════════╝\n\n"
         "▸ ALERTAS OPERATIVAS\n"
         f"• NOTIFICACIONES FALLIDAS: {notification_label}\n"
+        f"• AVISOS SENDING > 5 MIN: {stuck_notification_label}\n"
         f"• PAGOS CONFIRMADOS SIN ENTREGA: {paid_label}\n"
         f"• ENTREGAS EN REVISIÓN / REINTENTO: {review_label}\n"
         f"• SYSTEM HEALTH: {health_state}\n\n"
@@ -1850,6 +1876,11 @@ async def admin_system_health_alerts(update: Update, context: ContextTypes.DEFAU
         [InlineKeyboardButton(
             f"✕ NOTIFICACIONES FALLIDAS · {notification_label}",
             callback_data="admin_notification_history:FAILED:1",
+            style="danger",
+        )],
+        [InlineKeyboardButton(
+            f"⏳ AVISOS EN CURSO · {stuck_notification_label}",
+            callback_data="admin_notification_history:ALL:1",
             style="danger",
         )],
         [InlineKeyboardButton(
