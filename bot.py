@@ -65,7 +65,10 @@ def ensure_database_directory():
 
 
 def verify_database_integrity():
-    """Comprueba SQLite al arrancar sin modificar facturas, saldos ni registros."""
+    """Comprueba una base SQLite existente sin crear ni modificar archivos."""
+    if not os.path.isfile(DATABASE_PATH):
+        logger.info("SQLite database does not exist yet; integrity check deferred until first use.")
+        return
     with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
         db.execute("PRAGMA busy_timeout=30000")
         result = db.execute("PRAGMA quick_check").fetchone()
