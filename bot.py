@@ -9265,15 +9265,15 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         quantity = 1
         total = quantity * 17
         await query.message.reply_photo(
-            photo="https://i.ibb.co/dJQ4yzbg/Create-promotional-image-for-tel-003ed2cb.jpg",
+            photo="https://i.ibb.co/XZDT5Ncg/BUY-CC.jpg",
             caption=public_terminal_message(
                 "TOOLS // PÁGINAS WEB",
                 (
                     "🌐 CATÁLOGO DE PÁGINAS WEB CC\n\n"
                     "🏷️ Precio especial por unidad: US$17\n"
                     "💰 Precio regular: <del>US$20</del>\n\n"
-                    f"📦 Cantidad: \${quantity} {'unidad' if quantity == 1 else 'unidades'}\n"
-                    f"🧾 Total a pagar: US$\${total}\n\n"
+                    f"📦 Cantidad: {quantity} {'unidad' if quantity == 1 else 'unidades'}\n"
+                    f"🧾 Total a pagar: US${total}\n\n"
                     "Usa ➕ o ➖ para ajustar la cantidad antes de pagar."
                 ),
             ),
@@ -9303,8 +9303,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "🌐 CATÁLOGO DE PÁGINAS WEB CC\n\n"
                     "🏷️ Precio especial por unidad: US$17\n"
                     "💰 Precio regular: <del>US$20</del>\n\n"
-                    f"📦 Cantidad: \${quantity} {'unidad' if quantity == 1 else 'unidades'}\n"
-                    f"🧾 Total a pagar: US$\${total}\n\n"
+                    f"📦 Cantidad: {quantity} {'unidad' if quantity == 1 else 'unidades'}\n"
+                    f"🧾 Total a pagar: US${total}\n\n"
                     "Usa ➕ o ➖ para ajustar la cantidad antes de pagar."
                 ),
             ),
