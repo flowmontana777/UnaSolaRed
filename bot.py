@@ -7908,8 +7908,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 public_terminal_message(
                     "DIGITAL // CATÁLOGO VACÍO",
                     "📡 SIN PISTAS DISPONIBLES\n\n"
-                    "El catálogo todavía no tiene canciones aprobadas.\n"
-                    "Puedes enviar una pista para revisión de UnaRed.\n\n"
+                    "Aún no hay canciones aprobadas en la biblioteca.\n"
+                    "Envía una pista para que el equipo de UnaRed pueda revisarla.\n\n"
                     "AUDIO SYSTEM · EN ESPERA",
                 ),
                 reply_markup=digital_music_menu(),
