@@ -7759,6 +7759,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # MODO DIGITAL - MUSICA
 
     if choice == "digital":
+        await query.answer()
         context.user_data.pop("music_upload_mode", None)
         digital_caption = public_terminal_message(
             "DIGITAL",
@@ -7809,6 +7810,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "music_submit":
+        await query.answer()
         await query.message.reply_text(
             public_terminal_message(
                 "DIGITAL // SUBIR AUDIO",
@@ -7827,6 +7829,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "digital_upload_cancel":
+        await query.answer()
         context.user_data.pop("music_upload_mode", None)
         await query.message.reply_text(
             public_terminal_message(
@@ -7839,6 +7842,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "music_catalog" or choice.startswith("music_catalog_page_"):
+        await query.answer()
         catalog_offset = 0
         if choice.startswith("music_catalog_page_"):
             try:
@@ -7924,6 +7928,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice.startswith("music_play_"):
+        await query.answer()
         try:
             song_id = int(choice.rsplit("_", 1)[1])
         except ValueError:
@@ -7943,13 +7948,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(public_terminal_message("DIGITAL // NO DISPONIBLE", "Esta canción ya no está disponible."))
             return
         file_id, title, performer, media_type, file_name = row
-        # Cierra el indicador de espera de Telegram antes de enviar el reproductor.
-        await query.answer()
         # Evita que pulsaciones rápidas sobre la misma pista envíen varios reproductores.
         playback_key = (update.effective_chat.id, query.message.message_id, song_id)
         pending_playbacks = context.user_data.setdefault("digital_playback_inflight", set())
         if playback_key in pending_playbacks:
-            await query.answer("Esta canción ya se está enviando.", show_alert=False)
             return
         pending_playbacks.add(playback_key)
         try:
@@ -8007,21 +8009,25 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             song_id = int(choice.rsplit("_", 1)[1])
         except ValueError:
-            await query.message.reply_text("Solicitud no válida.")
+            await query.answer("Solicitud no válida.", show_alert=True)
             return
         new_status = "APPROVED" if action == "approve" else "REJECTED"
         with sqlite3.connect(DATABASE_PATH) as db:
-            db.execute(
+            cursor = db.execute(
                 "UPDATE digital_music SET status = ? WHERE id = ? AND status = 'PENDING'",
                 (new_status, song_id),
             )
             row = db.execute(
-                "SELECT submitted_by, title FROM digital_music WHERE id = ?",
+                "SELECT submitted_by, title, status FROM digital_music WHERE id = ?",
                 (song_id,),
             ).fetchone()
         if not row:
-            await query.message.reply_text("No encontramos esa canción.")
+            await query.answer("No encontramos esa canción.", show_alert=True)
             return
+        if cursor.rowcount != 1:
+            await query.answer("Esta canción ya fue revisada.", show_alert=True)
+            return
+        await query.answer("Canción aprobada." if action == "approve" else "Canción rechazada.")
         try:
             await context.bot.send_message(
                 chat_id=int(row[0]),
