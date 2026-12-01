@@ -5465,7 +5465,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     if str(invoice.get("invoice_id", invoice_id)) != str(invoice_id):
                         await query.message.reply_text("⚠️ WolvPay devolvió un ID de factura diferente. No se modificó el pago.")
                         return
-                    if str(invoice.get("status", "")).upper() != "PAID":
+                    provider_status = normalize_wolvpay_provider_status(invoice.get("status"))
+                    if provider_status != "PAID":
                         await query.message.reply_text("⌛ WolvPay todavía muestra esta factura como no pagada. Sigue pendiente.")
                         return
                     if provider_amount != expected_decimal or provider_currency != "USD":
@@ -11767,6 +11768,16 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
 # WOLVPAY WEBHOOK
 # =====================================
 
+def normalize_wolvpay_provider_status(status):
+    """Map WolvPay's payment lifecycle labels to UnaRed's canonical states."""
+    normalized = str(status or "").strip().upper().replace(" ", "_")
+    if normalized == "PAYMENT_DETECTED":
+        return "CONFIRMING_PAYMENT"
+    if normalized == "PAYMENT_RECEIVED":
+        return "PAID"
+    return normalized
+
+
 async def wolvpay_webhook(request):
     if not WOLVPAY_WEBHOOK_SECRET or not WOLVPAY_API_KEY:
         return web.Response(status=503, text="Payment integration is not configured.")
@@ -11970,11 +11981,7 @@ async def wolvpay_webhook(request):
                     return web.Response(status=502, text="Could not verify invoice.")
         invoice = invoice_payload.get("data") or invoice_payload
         verified_amount = Decimal(str(invoice.get("amount", "0")))
-        provider_status = str(invoice.get("status", "")).strip().upper().replace(" ", "_")
-        if provider_status == "PAYMENT_DETECTED":
-            provider_status = "CONFIRMING_PAYMENT"
-        elif provider_status == "PAYMENT_RECEIVED":
-            provider_status = "PAID"
+        provider_status = normalize_wolvpay_provider_status(invoice.get("status"))
         event_amount = event.get("amount")
         if (
             str(invoice.get("invoice_id", invoice_id)) != invoice_id

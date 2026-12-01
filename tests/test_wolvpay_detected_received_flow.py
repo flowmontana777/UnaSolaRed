@@ -23,11 +23,14 @@ class WolvPayDetectedReceivedFlowTests(unittest.TestCase):
     def test_detected_and_received_labels_map_to_authoritative_provider_states(self):
         webhook = function_source(BOT_TREE, BOT_SOURCE, "wolvpay_webhook")
         worker = function_source(BOT_TREE, BOT_SOURCE, "invoice_reminder_worker")
-        for source in (webhook, worker):
-            self.assertIn('provider_status == "PAYMENT_DETECTED"', source)
-            self.assertIn('provider_status = "CONFIRMING_PAYMENT"', source)
-            self.assertIn('provider_status == "PAYMENT_RECEIVED"', source)
-            self.assertIn('provider_status = "PAID"', source)
+        self.assertIn('normalize_wolvpay_provider_status(invoice.get("status"))', webhook)
+        for expected in (
+            'provider_status == "PAYMENT_DETECTED"',
+            'provider_status = "CONFIRMING_PAYMENT"',
+            'provider_status == "PAYMENT_RECEIVED"',
+            'provider_status = "PAID"',
+        ):
+            self.assertIn(expected, worker)
 
     def test_detected_payment_stops_reminders_in_webhook_and_worker(self):
         webhook = function_source(BOT_TREE, BOT_SOURCE, "wolvpay_webhook")
