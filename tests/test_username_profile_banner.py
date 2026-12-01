@@ -1,0 +1,28 @@
+import unittest
+from pathlib import Path
+
+SOURCE = (Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="utf-8")
+
+
+class UsernameProfileBannerTests(unittest.TestCase):
+    def test_profile_banner_is_generated_from_username_only(self):
+        start = SOURCE.index("def build_username_profile_banner(")
+        end = SOURCE.index("\n\nasync def select_option(", start)
+        helper = SOURCE[start:end]
+        self.assertIn('display_username = f"@{clean_username}"', helper)
+        self.assertIn('"USUARIO NO CONFIGURADO"', helper)
+        self.assertNotIn("full_name", helper)
+
+    def test_my_profile_sends_the_generated_banner_and_keeps_username_identity(self):
+        start = SOURCE.index('    if choice == "my_profile":')
+        end = SOURCE.index('\n    if choice == "profile_orders":', start)
+        profile = SOURCE[start:end]
+        self.assertIn("reply_photo(", profile)
+        self.assertIn("build_username_profile_banner(user.username)", profile)
+        self.assertIn("Usuario: @", profile)
+        self.assertNotIn("Nombre: {user.full_name", profile)
+        self.assertIn("reply_markup=profile_keyboard", profile)
+
+
+if __name__ == "__main__":
+    unittest.main()

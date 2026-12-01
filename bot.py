@@ -6873,6 +6873,54 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # BOTONES Y NAVEGACION
 # =====================================
 
+
+def build_username_profile_banner(username):
+    """Genera una tarjeta Retro Cyberpunk que identifica al cliente solo por su @username."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    clean_username = str(username or "").strip().lstrip("@")
+    display_username = f"@{clean_username}" if clean_username else "USUARIO NO CONFIGURADO"
+
+    width, height = 1280, 520
+    image = Image.new("RGB", (width, height), "#080b09")
+    draw = ImageDraw.Draw(image)
+
+    for x in range(36, width, 48):
+        draw.line((x, 0, x, height), fill="#101812", width=1)
+    for y in range(28, height, 48):
+        draw.line((0, y, width, y), fill="#101812", width=1)
+
+    draw.rounded_rectangle((24, 24, width - 24, height - 24), radius=18, outline="#a8e63a", width=3)
+    draw.rounded_rectangle((38, 38, width - 38, height - 38), radius=12, outline="#35432a", width=2)
+
+    mono_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+    bold_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+    mono = ImageFont.truetype(mono_path, 25) if os.path.exists(mono_path) else ImageFont.load_default()
+    small = ImageFont.truetype(mono_path, 21) if os.path.exists(mono_path) else ImageFont.load_default()
+    footer = ImageFont.truetype(mono_path, 18) if os.path.exists(mono_path) else ImageFont.load_default()
+    draw.rectangle((64, 76, 70, 146), fill="#a8e63a")
+    draw.text((92, 82), "UNARED  //  DIGITAL IDENTITY", fill="#f2f5ee", font=mono)
+    draw.line((92, 132, width - 92, 132), fill="#53663b", width=2)
+    draw.text((92, 166), "IDENTIDAD DE CLIENTE", fill="#a8e63a", font=small)
+
+    font_size = 86
+    font = ImageFont.truetype(bold_path, font_size) if os.path.exists(bold_path) else ImageFont.load_default()
+    while os.path.exists(bold_path) and draw.textbbox((0, 0), display_username, font=font)[2] > width - 184 and font_size > 30:
+        font_size -= 4
+        font = ImageFont.truetype(bold_path, font_size)
+    box = draw.textbbox((0, 0), display_username, font=font)
+    text_x = (width - (box[2] - box[0])) // 2
+    draw.text((text_x, 270), display_username, fill="#f5f7f1", font=font, stroke_width=1, stroke_fill="#a8e63a")
+    draw.line((92, 408, width - 92, 408), fill="#53663b", width=2)
+    draw.text((92, 430), "RETRO TERMINAL  /  UNARED", fill="#a8e63a", font=footer)
+
+    photo = BytesIO()
+    image.save(photo, format="PNG", optimize=True)
+    photo.name = "unared-profile.png"
+    photo.seek(0)
+    return photo
+
+
 async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     choice = query.data
@@ -7434,10 +7482,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ],
             [public_menu_button("⬅️ Volver al menú principal", callback_data="menu_home")],
         ])
-        await query.message.reply_text(
-            public_terminal_message("PROFILE", (
+        await query.message.reply_photo(
+            photo=build_username_profile_banner(user.username),
+            caption=public_terminal_message("PROFILE", (
             "👤 INFORMACIÓN DE LA CUENTA\n"
-            f"Nombre: {user.full_name or 'No disponible'}\n"
             f"Usuario: @{user.username if user.username else 'Sin username'}\n"
             f"ID: {user.id}\n\n"
             "💰 SALDO DISPONIBLE\n"
