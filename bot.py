@@ -1421,9 +1421,13 @@ def ensure_admin_delivery_notification_schema(db):
             next_attempt_at TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             sent_at TEXT,
-            last_error TEXT
+            last_error TEXT,
+            claimed_at TEXT
         )
     """)
+    columns = {row[1] for row in db.execute("PRAGMA table_info(admin_delivery_notifications)")}
+    if "claimed_at" not in columns:
+        db.execute("ALTER TABLE admin_delivery_notifications ADD COLUMN claimed_at TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS idx_admin_delivery_notifications_queue ON admin_delivery_notifications(status, next_attempt_at)")
 
 
@@ -1469,6 +1473,14 @@ async def admin_delivery_notification_worker(application):
                 db.execute("PRAGMA busy_timeout=20000")
                 ensure_admin_delivery_notification_schema(db)
                 db.execute("BEGIN IMMEDIATE")
+                # Un proceso interrumpido durante send_message queda en revisión:
+                # no se reenvía automáticamente porque Telegram pudo aceptar el aviso.
+                db.execute(
+                    """UPDATE admin_delivery_notifications
+                       SET status='REVIEW', last_error='Proceso interrumpido durante el envío; comprobar el chat administrativo.',
+                           claimed_at=NULL
+                       WHERE status='SENDING' AND claimed_at < datetime('now', '-5 minutes')"""
+                )
                 row = db.execute(
                     """SELECT invoice_id, telegram_id, message_text, attempts
                        FROM admin_delivery_notifications
@@ -1477,7 +1489,7 @@ async def admin_delivery_notification_worker(application):
                 ).fetchone()
                 if row:
                     changed = db.execute(
-                        "UPDATE admin_delivery_notifications SET status='SENDING', attempts=attempts+1 WHERE invoice_id=? AND status='PENDING'",
+                        "UPDATE admin_delivery_notifications SET status='SENDING', attempts=attempts+1, claimed_at=CURRENT_TIMESTAMP WHERE invoice_id=? AND status='PENDING'",
                         (str(row[0]),),
                     ).rowcount
                     if changed == 1:
@@ -1506,14 +1518,14 @@ async def admin_delivery_notification_worker(application):
                 next_at = (datetime.now(ZoneInfo("America/Santo_Domingo")) + timedelta(seconds=delay)).isoformat(timespec="seconds") if status == "PENDING" else ""
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     db.execute(
-                        "UPDATE admin_delivery_notifications SET status=?, next_attempt_at=?, last_error=? WHERE invoice_id=? AND status='SENDING'",
+                        "UPDATE admin_delivery_notifications SET status=?, next_attempt_at=?, last_error=?, claimed_at=NULL WHERE invoice_id=? AND status='SENDING'",
                         (status, next_at, f"{type(exc).__name__}: {str(exc)[:400]}", claim["invoice_id"]),
                     )
                 logger.exception("Aviso de entrega %s quedó en estado %s.", claim["invoice_id"], status)
             else:
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     db.execute(
-                        "UPDATE admin_delivery_notifications SET status='SENT', sent_at=?, last_error=NULL, next_attempt_at='' WHERE invoice_id=? AND status='SENDING'",
+                        "UPDATE admin_delivery_notifications SET status='SENT', sent_at=?, last_error=NULL, next_attempt_at='', claimed_at=NULL WHERE invoice_id=? AND status='SENDING'",
                         (datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds"), claim["invoice_id"]),
                     )
         except asyncio.CancelledError:
