@@ -268,7 +268,7 @@ async def notify_invoice_pending(
             )
         ])
     customer_keyboard = InlineKeyboardMarkup(customer_rows)
-    reminder_line = f"🔔 Recordatorio {reminder_number}/3\\n\\n" if reminder_number else ""
+    reminder_line = f"🔔 Recordatorio {reminder_number}/3\n\n" if reminder_number else ""
     heading = "💚 RECORDATORIO DE PAGO | UNARED" if reminder_number else "💚 FACTURA CREADA | UNARED"
     cancellation_line = (
         "❌ Si no deseas recibir más avisos, pulsa CANCELAR PAGO. "
@@ -277,14 +277,14 @@ async def notify_invoice_pending(
         "❌ Si no deseas continuar, no completes el pago. La factura seguirá activa hasta que WolvPay confirme su vencimiento."
     )
     customer_caption = public_terminal_message("INVOICE", (
-        f"{heading}\\n\\n"
+        f"{heading}\n\n"
         f"{reminder_line}"
-        f"🧾 Tu factura de {service} fue creada correctamente.\\n"
-        "⏳ Estado: Pendiente de pago\\n"
-        f"💵 Importe: USD {amount}\\n"
-        f"🔖 Factura: {invoice_id}\\n\\n"
-        "🔐 Tu pago todavía no se ha confirmado.\\n"
-        "💳 Abre la factura para completar el pago.\\n"
+        f"🧾 Tu factura de {service} fue creada correctamente.\n"
+        "⏳ Estado: Pendiente de pago\n"
+        f"💵 Importe: USD {amount}\n"
+        f"🔖 Factura: {invoice_id}\n\n"
+        "🔐 Tu pago todavía no se ha confirmado.\n"
+        "💳 Abre la factura para completar el pago.\n"
         f"{cancellation_line}"
     ))
     admin_caption = (
@@ -7284,7 +7284,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(
             public_terminal_message(
                 "RECORDATORIOS DETENIDOS",
-                "💚 Registramos tu solicitud. No recibirás más recordatorios de esta factura.\\n\\n"
+                "💚 Registramos tu solicitud. No recibirás más recordatorios de esta factura.\n\n"
                 "⚠️ Esto no cancela la factura alojada en WolvPay: el enlace puede seguir aceptando el pago "
                 "hasta que el proveedor confirme su vencimiento."
             )
