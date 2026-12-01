@@ -652,6 +652,13 @@ def public_menu_button(text, callback_data=None, url=None, style=None):
     label = str(text or "").strip()
     action = str(callback_data or "").lower()
     label_lower = label.lower()
+    # Accesos principales: acento verde de terminal sin alterar callbacks ni textos.
+    primary_sections = {
+        "menu_banks", "remesas", "pagos", "amazon", "apple",
+        "vuelos", "digital", "menu_tools", "my_profile",
+    }
+    if style is None and action in primary_sections:
+        style = "success"
     if style is None and any(
         token in action or token in label_lower
         for token in ("cancel", "delete", "reject", "remove", "decline", "cancelar", "eliminar", "rechazar")
@@ -660,6 +667,12 @@ def public_menu_button(text, callback_data=None, url=None, style=None):
     elif style is None and any(
         token in action
         for token in ("_pay", "buy", "purchase", "confirm", "_done", "_request", "_submit", "order", "accept", "approve")
+    ):
+        style = "success"
+    # Unifica los submenús públicos en verde terminal; conserva las acciones
+    # administrativas con su estilo independiente.
+    elif style is None and callback_data and not action.startswith(
+        ("av:", "ap:", "view_customer:", "notify_customer:", "admin_")
     ):
         style = "success"
     if label and not label[:1].isdigit() and label not in ("⌫",):
@@ -7687,12 +7700,12 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if len(value) < 12:
                 value += action
             context.user_data["bank_limit_value"] = value
-            await query.edit_message_text(f"📊 Límite indicado: USD {value or '0'}", reply_markup=bank_limit_keyboard())
+            await query.edit_message_text(public_terminal_message("BANKING // LIMIT", f"📊 Límite indicado: USD {value or '0'}"), reply_markup=bank_limit_keyboard())
             return
         if action == "back":
             value = value[:-1]
             context.user_data["bank_limit_value"] = value
-            await query.edit_message_text(f"📊 Límite indicado: USD {value or '0'}", reply_markup=bank_limit_keyboard())
+            await query.edit_message_text(public_terminal_message("BANKING // LIMIT", f"📊 Límite indicado: USD {value or '0'}"), reply_markup=bank_limit_keyboard())
             return
         if action == "done":
             if not value or int(value) <= 0:
@@ -7708,10 +7721,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
                 context.user_data["bank_input_step"] = None
                 context.user_data["bank_time_value"] = None
-                await query.message.reply_text("✅ Tiempo y límite recibidos. Para continuar, pulsa Trabajar ahora.", reply_markup=InlineKeyboardMarkup([[public_menu_button("💬 Trabajar ahora", url="https://t.me/flowmontana777")]]))
+                await query.message.reply_text(public_terminal_message("BANKING // RECEIVED", "✅ Tiempo y límite recibidos. Para continuar, pulsa Trabajar ahora."), reply_markup=InlineKeyboardMarkup([[public_menu_button("💬 Trabajar ahora", url="https://t.me/flowmontana777")]]))
             except Exception:
                 logger.exception("Error enviando límite bancario.")
-                await query.message.reply_text("No pudimos enviar el dato. Inténtalo nuevamente.")
+                await query.message.reply_text(public_terminal_message("BANKING // ERROR", "No pudimos enviar el dato. Inténtalo nuevamente."))
             return
 
     if choice.startswith("bankinfo_"):
@@ -7722,7 +7735,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         bank_id, info_type = parts[1], parts[2]
         bank_name = BANKS.get(bank_id)
         if not bank_name or info_type not in ("tiempo", "limite"):
-            await query.message.reply_text("Opción no disponible.")
+            await query.message.reply_text(public_terminal_message("BANKING // ERROR", "Opción no disponible."))
             return
         if info_type == "tiempo":
             context.user_data.clear()
@@ -7746,7 +7759,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         bank_name = BANKS.get(bank_id)
 
         if not bank_name:
-            await query.message.reply_text("Banco no disponible.")
+            await query.message.reply_text(public_terminal_message("BANKING // ERROR", "Banco no disponible."))
             return
 
         bank_images = {
@@ -7866,7 +7879,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"{app_name} - {action_label}",
                 )
                 await query.message.reply_text(
-                    "¿Quieres coordinar una llamada con UnaRed?",
+                    public_terminal_message("REMESAS // CALL", "¿Quieres coordinar una llamada con UnaRed?"),
                     reply_markup=InlineKeyboardMarkup([
                         [public_menu_button("📞 Agendar Llamada", callback_data="remit_schedule_call")],
                     ]),
@@ -7891,14 +7904,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ),
             )
             await query.message.reply_text(
-                "✅ Tu solicitud para agendar una llamada fue enviada a UnaRed. Puedes contactar al equipo aquí:",
+                public_terminal_message("REMESAS // RECEIVED", "✅ Tu solicitud para agendar una llamada fue enviada a UnaRed. Puedes contactar al equipo aquí:"),
                 reply_markup=InlineKeyboardMarkup([
                     [public_menu_button("💬 Contactar a UnaRed", url="https://t.me/flowmontana777")],
                 ]),
             )
         except Exception:
             logger.exception("No se pudo notificar la solicitud de llamada.")
-            await query.message.reply_text("No pudimos registrar tu solicitud ahora. Inténtalo nuevamente.")
+            await query.message.reply_text(public_terminal_message("REMESAS // ERROR", "No pudimos registrar tu solicitud ahora. Inténtalo nuevamente."))
         return
     if choice.startswith("remit_"):
         await query.answer()
@@ -7933,8 +7946,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if choice == "pagos":
         caption = (
-            "🧾 UNARED | PAGO DE SERVICIOS\n\n"
-            "Selecciona una opción:"
+            public_terminal_message("BILL PAYMENTS", "🧾 UNARED | PAGO DE SERVICIOS\n\nSelecciona una opción:")
         )
         banner_url = "https://i.ibb.co/HTHNhsPk/10298-B3B-996-F-4BAF-8-D43-87552-B663-C6A.png"
         try:
@@ -7979,8 +7991,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if choice == "bill_pay":
         await query.message.reply_text(
-            "💳 UNARED | QUIERO PAGAR\n\n"
-            "Selecciona qué deseas pagar:",
+            public_terminal_message("BILL PAYMENTS", "💳 UNARED | QUIERO PAGAR\n\nSelecciona qué deseas pagar:"),
             reply_markup=payment_types_menu(),
         )
         return
@@ -7992,7 +8003,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data["bill_category"] = payment_name
             context.user_data["bill_amount"] = ""
             await query.message.reply_text(
-                f"🧾 {payment_name}\n\nMonto: USD 0\nUsa los botones numéricos:",
+                public_terminal_message("BILL AMOUNT", f"🧾 {payment_name}\n\nMonto: USD 0\nUsa los botones numéricos:"),
                 reply_markup=bill_amount_keyboard(),
             )
         return
@@ -8004,7 +8015,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             amount += digit
         context.user_data["bill_amount"] = amount
         await query.edit_message_text(
-            f"🧾 {context.user_data.get('bill_category', 'Pago')}\n\nMonto: USD {amount or '0'}",
+            public_terminal_message("BILL AMOUNT", f"🧾 {context.user_data.get('bill_category', 'Pago')}\n\nMonto: USD {amount or '0'}"),
             reply_markup=bill_amount_keyboard(),
         )
         return
@@ -8013,7 +8024,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         amount = context.user_data.get("bill_amount", "")[:-1]
         context.user_data["bill_amount"] = amount
         await query.edit_message_text(
-            f"🧾 {context.user_data.get('bill_category', 'Pago')}\n\nMonto: USD {amount or '0'}",
+            public_terminal_message("BILL AMOUNT", f"🧾 {context.user_data.get('bill_category', 'Pago')}\n\nMonto: USD {amount or '0'}"),
             reply_markup=bill_amount_keyboard(),
         )
         return
@@ -8026,10 +8037,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         amount = str(Decimal(amount).quantize(Decimal("0.01")))
         context.user_data["bill_amount"] = amount
         await query.message.reply_text(
-            "💚 UNARED | MÉTODO DE PAGO\n\n"
+            public_terminal_message("BILL PAYMENT METHOD", "💚 UNARED | MÉTODO DE PAGO\n\n"
             f"Categoría: {context.user_data.get('bill_category')}\n"
             f"Monto: USD {amount}\n\n"
-            "Selecciona cómo deseas pagar mediante una factura de WolvPay:",
+            "Selecciona cómo deseas pagar mediante una factura de WolvPay:"),
             reply_markup=bill_coin_menu(),
         )
         return
@@ -8037,15 +8048,15 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice.startswith("bill_coin_"):
         coin = choice.replace("bill_coin_", "", 1)
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
-            await query.message.reply_text("Método de pago no disponible.")
+            await query.message.reply_text(public_terminal_message("BILL PAYMENT ERROR", "Método de pago no disponible."))
             return
         if not WOLVPAY_API_KEY:
-            await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
+            await query.message.reply_text(public_terminal_message("BILL PAYMENT ERROR", "El pago automático no está configurado. Contacta al equipo de UnaRed."))
             return
         amount = context.user_data.get("bill_amount")
         category = context.user_data.get("bill_category")
         if not amount or not category:
-            await query.message.reply_text("No encontramos tu solicitud. Vuelve a iniciar el proceso desde Pago de servicios.")
+            await query.message.reply_text(public_terminal_message("BILL PAYMENT ERROR", "No encontramos tu solicitud. Vuelve a iniciar el proceso desde Pago de servicios."))
             return
         user = update.effective_user
         username = user.username or ""
@@ -8107,7 +8118,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             logger.exception("No se pudo crear la factura WolvPay para Pago de servicios.")
             await query.message.reply_text(
-                "No pudimos generar la factura. No realices transferencias manuales; inténtalo más tarde o contacta al equipo."
+                public_terminal_message("BILL INVOICE ERROR", "No pudimos generar la factura. No realices transferencias manuales; inténtalo más tarde o contacta al equipo.")
             )
         return
 
@@ -8733,12 +8744,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/9Ct8LfQ/Create-promotional-image-for-tel-740dbeb8.jpg",
-            caption=(
+            caption=public_terminal_message(
+                "TOOLS // BOT CATALOG",
                 "🤖 UNARED | CATÁLOGO DE BOTS\n\n"
                 "🔎 ¿Buscas un bot que esté funcionando?\n\n"
                 "🤖En UnaRed Bot tenemos todos los Bot que está funcionando\n\n"
-                  "Status: ✅ Online\n\n"
-                "Selecciona el tipo de automatización que necesitas:\n\n"
+                "Status: ✅ Online\n\n"
+                "Selecciona el tipo de automatización que necesitas:\n\n",
             ),
             reply_markup=bot_catalog_menu(),
         )
@@ -8752,7 +8764,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("waiting_license_request", None)
         await query.answer()
         await query.message.reply_text(
-            "🤖 UNARED | LICENCIA\n\nSelecciona una opción:",
+            public_terminal_message("TOOLS // LICENCIA", "🤖 UNARED | LICENCIA\n\nSelecciona una opción:"),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🔎 Buscar", callback_data="license_search")],
                 [public_menu_button("❓ Preguntas", callback_data="license_faq")],
@@ -8773,7 +8785,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         if product == "otp":
             await query.message.reply_text(
-                "❓ PREGUNTAS FRECUENTES | BOT OTP\n\n"
+                public_terminal_message("TOOLS // BOT OTP FAQ", "❓ PREGUNTAS FRECUENTES | BOT OTP\n\n"
                 "❶ ¿Qué es Bot OTP?\n"
                 "Plataforma para realizar llamadas IVR automatizadas de verificación de fraude con el nombre dinámico del cliente.\n\n"
                 "❷ ¿Cómo funciona?\n"
@@ -8796,12 +8808,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Mediante WolvPay con criptomonedas compatibles, como BTC, ETH, USDT y LTC.\n\n"
                 "❻ ¿Necesito instalar algo?\n"
                 "No. Todo funciona desde Telegram en cualquier dispositivo."
+                )
             )
         else:
             await query.message.reply_text(
+                public_terminal_message(f"TOOLS // {label} FAQ",
                 f"❓ AYUDA | {label}\n\n"
                 "La sección de preguntas frecuentes se está preparando. "
-                "Pronto encontrarás aquí las respuestas a tus dudas."
+                "Pronto encontrarás aquí las respuestas a tus dudas.")
             )
         return
 
@@ -8809,13 +8823,12 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/5qz3HNw/115569821-1795196307147570.jpg",
-            caption=(
+            caption=public_terminal_message("TOOLS // LICENCIA",
                 "💚 UNARED | LICENCIA\n\n"
                 "Producto disponible para compra.\n\n"
                 "💵 Precio: US$35\n"
                 "🧾 Recibirás tu factura para completar el pago. "
-                "Después de la confirmación, recibirás el enlace de entrega."
-            ),
+                "Después de la confirmación, recibirás el enlace de entrega."),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_template")],
                 [public_menu_button("❓ Ayuda", callback_data="bothelp_template")],
@@ -8828,7 +8841,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "botproduct_otp":
         await query.message.reply_photo(
             photo="https://i.ibb.co/cSK5YPpW/871464408-1795197001675973.jpg",
-            caption=(
+            caption=public_terminal_message("TOOLS // OTP",
                 "🔐 OTP Verification System v3.2\n\n"
                 "📲 Automated Call & SMS Verification Tool\n\n"
                 "💵 Precio: US$35\n\n"
@@ -8866,7 +8879,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "botproduct_ssn":
         await query.message.reply_photo(
             photo="https://i.ibb.co/jZMvm7Mk/51859006-1795198455885885.jpg",
-            caption="💚 UNARED | BOT SSN\n\nConsulta información y disponibilidad con nuestro equipo.",
+            caption=public_terminal_message("TOOLS // BOT SSN", "💚 UNARED | BOT SSN\n\nConsulta información y disponibilidad con nuestro equipo."),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_ssn")],
                 [public_menu_button("❓ Ayuda", callback_data="bothelp_ssn")],
@@ -8882,7 +8895,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         COMING1_IMAGE_URL = "https://i.ibb.co/RkZRgV38/516870573-1795201394511117.jpg"
         await query.message.reply_photo(
             photo=COMING1_IMAGE_URL,
-            caption="💚 UNARED | BOT CHECK\n\nConsulta información y disponibilidad con nuestro equipo.\n\n💵 Precio: US$35",
+            caption=public_terminal_message("TOOLS // BOT CHECK", "💚 UNARED | BOT CHECK\n\nConsulta información y disponibilidad con nuestro equipo.\n\n💵 Precio: US$35"),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_coming1")],
                 [public_menu_button("❓ Ayuda", callback_data="bothelp_coming1")],
@@ -8895,7 +8908,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "botproduct_check":
         await query.message.reply_photo(
             photo="https://i.ibb.co/Gv7wjKty/188034952-1795790836659010.jpg",
-            caption="💚 UNARED | BOT BIN\n\nConsulta información y disponibilidad con nuestro equipo.",
+            caption=public_terminal_message("TOOLS // BOT BIN", "💚 UNARED | BOT BIN\n\nConsulta información y disponibilidad con nuestro equipo."),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_check")],
                 [public_menu_button("❓ Ayuda", callback_data="bothelp_check")],
