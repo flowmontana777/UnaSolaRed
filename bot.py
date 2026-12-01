@@ -484,62 +484,6 @@ async def remove_previous_digital_message(message):
         logger.debug("No se pudo retirar la pantalla anterior de Modo Digital.", exc_info=True)
 
 
-async def animate_music_visualizer(bot, chat_id, message_id, title, performer, duration):
-    """Muestra una animación visual; no lee el estado real del reproductor de Telegram."""
-    frames = (
-        "▂▄▆█▆▄▂",
-        "▄▆█▇▄▂▅",
-        "▆█▅▂▄▇▆",
-        "█▆▄▂▅▇▄",
-        "▅▂▄▆█▇▃",
-        "▃▆█▅▂▄▇",
-    )
-    interval = 5
-    started_at = asyncio.get_running_loop().time()
-    safe_title = " ".join(str(title or "Pista musical").split())[:70]
-    safe_performer = " ".join(str(performer or "UnaRed Digital").split())[:50]
-    try:
-        while True:
-            elapsed = int(asyncio.get_running_loop().time() - started_at)
-            if elapsed >= int(duration):
-                break
-            wave = frames[(elapsed // interval) % len(frames)]
-            await bot.edit_message_caption(
-                chat_id=chat_id,
-                message_id=message_id,
-                caption=public_terminal_message(
-                    "DIGITAL // REPRODUCTOR",
-                    f"🟢 SESIÓN DE AUDIO\n\n"
-                    f"🎵 {safe_title}\n"
-                    f"👤 {safe_performer}\n\n"
-                    f"{wave}  ♫  {wave}\n"
-                    "▰▰▰ UNARED DIGITAL AUDIO\n\n"
-                    "UNARED AUDIO SYSTEM · LIVE",
-                ),
-            )
-            await asyncio.sleep(interval)
-    except asyncio.CancelledError:
-        raise
-    except Exception:
-        logger.debug("El visualizador musical terminó antes de tiempo.", exc_info=True)
-        return
-
-    try:
-        await bot.edit_message_caption(
-            chat_id=chat_id,
-            message_id=message_id,
-            caption=public_terminal_message(
-                "DIGITAL // REPRODUCTOR",
-                f"▰▰▰ UNARED DIGITAL AUDIO\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
-                "UNARED AUDIO SYSTEM · READY",
-            ),
-        )
-    except Exception:
-        logger.debug("No se pudo cerrar el mensaje del visualizador musical.", exc_info=True)
-
-
-
-
 # =====================================
 # MENU PRINCIPAL
 # =====================================
@@ -8008,19 +7952,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             "UNARED AUDIO SYSTEM · LIVE",
                         ),
                     )
-                    audio_duration = getattr(getattr(audio_message, "audio", None), "duration", 0)
-                    if audio_duration and int(audio_duration) > 0:
-                        context.application.create_task(
-                            animate_music_visualizer(
-                                context.bot,
-                                update.effective_chat.id,
-                                audio_message.message_id,
-                                title,
-                                performer,
-                                audio_duration,
-                            ),
-                            name=f"music-visualizer-{song_id}",
-                        )
+                    # El reproductor nativo de Telegram controla Play/Pause y el progreso real.
+                    # No animamos una barra independiente que pueda aparentar un estado de reproducción.
             except Exception:
                 logger.exception("No se pudo reproducir la pista digital %s.", song_id)
                 await query.message.reply_text(
