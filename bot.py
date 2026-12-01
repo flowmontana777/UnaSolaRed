@@ -72,6 +72,16 @@ def ensure_database_directory():
     os.makedirs(database_directory, exist_ok=True)
 
 
+def insert_demo_bot_invoice(db, invoice_id, telegram_id, amount, product, username):
+    """Inserta una factura demo por nombre de columna y tolera esquemas SQLite heredados."""
+    db.execute(
+        """INSERT INTO demo_bot_invoices
+           (invoice_id, telegram_id, amount, product, username, status)
+           VALUES (?, ?, ?, ?, ?, 'PENDING')""",
+        (invoice_id, telegram_id, amount, product, username),
+    )
+
+
 def verify_database_integrity():
     """Comprueba una base SQLite existente sin crear ni modificar archivos."""
     if not os.path.isfile(DATABASE_PATH):
@@ -8579,9 +8589,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 db.execute("""CREATE TABLE IF NOT EXISTS demo_bot_invoices (
                     invoice_id TEXT PRIMARY KEY, telegram_id INTEGER NOT NULL, amount TEXT NOT NULL,                    product TEXT NOT NULL, username TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PENDING'
                 )""")
-                db.execute(
-                    "INSERT INTO demo_bot_invoices VALUES (?, ?, ?, ?, ?, 'PENDING')",
-                    (invoice_id, user.id, "35.00", product, user.username or ""),
+                insert_demo_bot_invoice(
+                    db, invoice_id, user.id, "35.00", product, user.username or ""
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, "35", labels[product], "demo_bot_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
             await query.message.reply_text(
