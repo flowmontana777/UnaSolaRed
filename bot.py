@@ -7932,7 +7932,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             keyboard.append([public_menu_button("➡️ Más pistas", callback_data=f"music_catalog_page_{next_offset}")])
         keyboard.append([public_menu_button("⬅️ Volver a Modo Digital", callback_data="digital")])
         if total_songs > catalog_count:
-            catalog_label = f"MOSTRANDO {catalog_count} DE {total_songs} PISTAS"
+            first_song_number = catalog_offset + 1
+            last_song_number = catalog_offset + catalog_count
+            catalog_label = f"MOSTRANDO {first_song_number}-{last_song_number} DE {total_songs} PISTAS"
         else:
             catalog_label = "1 PISTA DISPONIBLE" if total_songs == 1 else f"{total_songs} PISTAS DISPONIBLES"
         await query.message.reply_text(
