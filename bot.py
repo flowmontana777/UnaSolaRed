@@ -669,6 +669,12 @@ def public_menu_button(text, callback_data=None, url=None, style=None):
         for token in ("_pay", "buy", "purchase", "confirm", "_done", "_request", "_submit", "order", "accept", "approve")
     ):
         style = "success"
+    # Unifica los submenús públicos en verde terminal; conserva las acciones
+    # administrativas con su estilo independiente.
+    elif style is None and callback_data and not action.startswith(
+        ("av:", "ap:", "view_customer:", "notify_customer:", "admin_")
+    ):
+        style = "success"
     if label and not label[:1].isdigit() and label not in ("⌫",):
         if "volver" in label.lower():
             label = "◂ " + label
