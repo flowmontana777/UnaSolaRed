@@ -7465,6 +7465,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "amazon_have":
+        await query.answer()
         await ask_for_details(query, context, "Amazon - Tengo Amazon")
         return
 
@@ -7480,10 +7481,12 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "apple_have":
+        await query.answer()
         await ask_for_details(query, context, "Apple - Tengo Apple")
         return
 
     if choice == "apple_info":
+        await query.answer()
         await ask_for_details(
             query,
             context,
@@ -7503,6 +7506,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "flight_request":
+        await query.answer()
         await ask_for_details(query, context, "Solicitud de vuelo")
         return
 
@@ -9769,6 +9773,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice.startswith("tool_"):
+        await query.answer()
         tool_id = choice.replace("tool_", "", 1)
         service = TOOLS.get(tool_id)
         if service:
@@ -9780,6 +9785,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # NECESITO MAS INFORMACION
 
     if choice.startswith("more_"):
+        await query.answer()
         section = choice.replace("more_", "", 1)
 
         descriptions = {
