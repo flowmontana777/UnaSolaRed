@@ -7076,6 +7076,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # MI PERFIL DEL CLIENTE
 
     if choice == "my_profile":
+        await query.answer()
         user = update.effective_user
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
             ensure_wallet_tables(db)
@@ -7121,6 +7122,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "profile_orders":
+        await query.answer()
         user = update.effective_user
         orders = []
         try:
@@ -7224,6 +7226,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "profile_invoices":
+        await query.answer()
         user = update.effective_user
         rows = []
         try:
@@ -7286,6 +7289,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "profile_movements":
+        await query.answer()
         user = update.effective_user
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
@@ -7318,6 +7322,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "profile_pages_info":
+        await query.answer()
         await query.message.reply_text(
             public_terminal_message("PÁGINAS WEB", (
             "🗂️ PÁGINAS WEB\n\n"
