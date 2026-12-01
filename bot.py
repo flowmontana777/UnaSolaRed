@@ -7953,8 +7953,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         performer=performer or None,
                         caption=public_terminal_message(
                             "DIGITAL // REPRODUCTOR",
-                            f"🟢 NOW PLAYING\n\n🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
+                            f"🎧 REPRODUCTOR DISPONIBLE\n\n🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
                             "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
+                            "▰▰▰ UNARED DIGITAL AUDIO\n\n"
                             "UNARED AUDIO SYSTEM · LIVE",
                         ),
                     )
