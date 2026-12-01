@@ -19,7 +19,7 @@ class PublicPagesCatalogPresentationTests(unittest.TestCase):
 
     def test_pages_price_and_invoice_checkout_logic_remain_unchanged(self):
         start = SOURCE.index('if choice == "tool_pages":')
-        end = SOURCE.index('if choice == "pages_coin_":', start)
+        end = SOURCE.index('if choice.startswith("pages_coin_"):', start)
         pages = SOURCE[start:end]
         self.assertIn("total = quantity * 17", pages)
         self.assertIn('"Precio especial por unidad: US$17"', pages)
