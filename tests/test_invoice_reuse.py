@@ -24,6 +24,7 @@ class FakeResponse:
 class FakeSession:
     response_payload = None
     response_status = 200
+    response_queue = []
     requested_urls = []
 
     async def __aenter__(self):
@@ -34,6 +35,9 @@ class FakeSession:
 
     def get(self, url, headers=None, timeout=None):
         type(self).requested_urls.append(url)
+        if type(self).response_queue:
+            payload, status = type(self).response_queue.pop(0)
+            return FakeResponse(payload, status)
         return FakeResponse(type(self).response_payload, type(self).response_status)
 
 
@@ -58,6 +62,7 @@ class InvoiceReuseTests(unittest.IsolatedAsyncioTestCase):
         FakeSession.requested_urls = []
         FakeSession.response_payload = None
         FakeSession.response_status = 200
+        FakeSession.response_queue = []
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -105,6 +110,30 @@ class InvoiceReuseTests(unittest.IsolatedAsyncioTestCase):
         with sqlite3.connect(self.database_path) as db:
             status = db.execute("SELECT status FROM demo_bot_invoices WHERE invoice_id='INV-1'").fetchone()[0]
         self.assertEqual(status, "PAID")
+
+    async def test_active_invoice_older_than_twenty_pending_rows_is_still_reused(self):
+        with sqlite3.connect(self.database_path) as db:
+            for index in range(2, 22):
+                db.execute(
+                    "INSERT INTO demo_bot_invoices VALUES (?, 77, '35.00', 'otp', 'buyer', 'PENDING')",
+                    (f"INV-{index}",),
+                )
+
+        expired = {"success": True, "data": {"status": "EXPIRED"}}
+        active = {
+            "success": True,
+            "data": {
+                "invoice_id": "INV-1",
+                "status": "AWAITING_PAYMENT",
+                "amount": 35,
+                "url": "https://invoices.wolvpay.com/INV-1",
+            },
+        }
+        FakeSession.response_queue = [(expired, 200)] * 20 + [(active, 200)]
+        result = await self._find()
+        self.assertEqual(result["state"], "active")
+        self.assertEqual(result["invoice_id"], "INV-1")
+        self.assertEqual(len(FakeSession.requested_urls), 21)
 
     async def test_different_product_does_not_reuse_invoice(self):
         result = await find_reusable_invoice(
