@@ -30,6 +30,24 @@ class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
         self.assertIn('"💸 Remesas"', menu)
         self.assertIn('"💡 Pago de servicios"', menu)
 
+    def test_public_messages_keep_consistent_terminal_frame(self):
+        start = SOURCE.index("def public_terminal_message(")
+        end = SOURCE.index("\n\n\ndef more_button", start)
+        helper = SOURCE[start:end]
+        self.assertIn('"╔════════════════════════════╗\\n"', helper)
+        self.assertIn('f"║ UNARED // {module_label:<16} ║\\n"', helper)
+        self.assertIn('"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\\n"', helper)
+        self.assertIn('+ str(body or "").strip()', helper)
+        self.assertIn('+ "\\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━"', helper)
+
+    def test_public_service_screens_use_terminal_message_wrapper(self):
+        for marker in (
+            '"BANKING"', '"AMAZON"', '"APPLE"', '"VUELOS"',
+            '"APP REMESAS"', '"DIGITAL"', '"PROFILE"',
+        ):
+            with self.subTest(module=marker):
+                self.assertIn(f'public_terminal_message({marker}', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()
