@@ -7947,6 +7947,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         playback_key = (update.effective_chat.id, query.message.message_id, song_id)
         pending_playbacks = context.user_data.setdefault("digital_playback_inflight", set())
         if playback_key in pending_playbacks:
+            await query.answer("Esta canción ya se está enviando.", show_alert=False)
             return
         pending_playbacks.add(playback_key)
         try:
