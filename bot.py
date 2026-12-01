@@ -1931,6 +1931,46 @@ def get_invoice_reconciliation_snapshot(limit=20):
                     except (TypeError, ValueError):
                         continue
 
+        # La interacción más reciente prevalece sobre datos de perfil antiguos.
+        interactions_exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_interactions'"
+        ).fetchone()
+        if interactions_exists:
+            interaction_columns = {
+                row[1] for row in db.execute("PRAGMA table_info(unared_interactions)")
+            }
+            if "telegram_id" in interaction_columns:
+                username_expr = "username" if "username" in interaction_columns else "''"
+                name_expr = "full_name" if "full_name" in interaction_columns else "''"
+                date_expr = "created_at" if "created_at" in interaction_columns else "''"
+                order_expr = (
+                    "created_at DESC, rowid DESC"
+                    if "created_at" in interaction_columns else "rowid DESC"
+                )
+                latest_rows = db.execute(
+                    f"""SELECT telegram_id, {username_expr}, {name_expr}
+                        FROM unared_interactions AS current
+                        WHERE current.rowid = (
+                            SELECT candidate.rowid
+                            FROM unared_interactions AS candidate
+                            WHERE candidate.telegram_id = current.telegram_id
+                            ORDER BY {order_expr.replace("created_at", "candidate.created_at").replace("rowid", "candidate.rowid")}
+                            LIMIT 1
+                        )"""
+                ).fetchall()
+                for identity_row in latest_rows:
+                    try:
+                        customer_id = int(identity_row[0])
+                    except (TypeError, ValueError):
+                        continue
+                    previous = customer_identity.setdefault(
+                        customer_id, {"username": "", "full_name": ""}
+                    )
+                    if identity_row[1]:
+                        previous["username"] = str(identity_row[1]).strip()
+                    if identity_row[2]:
+                        previous["full_name"] = str(identity_row[2]).strip()
+
     by_invoice = {}
     for item in invoices:
         by_invoice.setdefault(item["invoice_id"], []).append(item)
@@ -1971,6 +2011,9 @@ def get_invoice_reconciliation_snapshot(limit=20):
             "telegram_id": item["telegram_id"], "status": state,
             "customer_name": identity.get("full_name", ""),
             "username": identity.get("username", ""),
+            "amount": item.get("amount"),
+            "created_at": item.get("created_at"),
+            "product": item.get("product") or item.get("service"),
         })
 
     # Detecta filas de entrega que no coinciden con ninguna factura pagada
@@ -2102,6 +2145,17 @@ async def admin_invoice_reconciliation(update: Update, context: ContextTypes.DEF
                     f"│ FACTURA: {invoice_id}",
                     f"│ CLIENTE: {customer_label}",
                 ])
+                if item.get("product"):
+                    lines.append(f"│ SERVICIO: {str(item['product'])[:70]}")
+                if item.get("amount") is not None:
+                    try:
+                        amount_value = Decimal(str(item["amount"]))
+                        amount_text = f"USD {amount_value:,.2f}" if amount_value.is_finite() else "N/D"
+                    except (InvalidOperation, ValueError, TypeError):
+                        amount_text = "N/D"
+                    lines.append(f"│ IMPORTE: {amount_text}")
+                if item.get("created_at"):
+                    lines.append(f"│ FECHA: {str(item['created_at'])[:40]}")
                 if username:
                     lines.append(f"│ USUARIO: @{username}")
                 lines.extend([
