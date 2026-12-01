@@ -31,6 +31,10 @@ class PublicDigitalSinglePlayerTests(unittest.TestCase):
         self.assertNotIn("query.message.delete(", block)
         self.assertIn("context.bot.send_audio(", block)
 
+    def test_captions_use_real_line_breaks_not_literal_backslash_sequences(self):
+        block = playback_block()
+        self.assertNotIn("\\\\n", block)
+
     def test_document_upload_path_is_also_replaced_cleanly(self):
         block = playback_block()
         self.assertIn("media_message = await context.bot.send_document(", block)
