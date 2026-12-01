@@ -7783,10 +7783,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "music_submit":
         context.user_data["music_upload_mode"] = True
         await query.message.reply_text(
-            "📥 ENVIAR CANCIÓN | UNARED\n\n"
-            "Envía tu canción en formato audio MP3 usando la opción «Enviar como audio» de Telegram. "
-            "La canción quedará pendiente de aprobación antes de aparecer en el catálogo.\n\n"
-            "Envía /cancel si deseas salir."
+            public_terminal_message("DIGITAL // UPLOAD", "📥 ENVIAR CANCIÓN\n\nEnvía tu canción en formato audio MP3 usando la opción «Enviar como audio» de Telegram. La canción quedará pendiente de aprobación antes de aparecer en el catálogo.\n\nEnvía /cancel si deseas salir.")
         )
         return
 
@@ -10566,10 +10563,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         message = update.message
         media = message.audio or message.document
         if not media:
-            await message.reply_text(
-                "🎵 Envía un archivo de audio (MP3, M4A, AAC, OGG, OPUS, WAV, FLAC, WMA, AIFF o AMR). "
-                "Puedes enviarlo como «Audio» o como «Archivo»."
-            )
+            await message.reply_text(public_terminal_message("DIGITAL // INPUT", "🎵 Envía un archivo de audio (MP3, M4A, AAC, OGG, OPUS, WAV, FLAC, WMA, AIFF o AMR). Puedes enviarlo como «Audio» o como «Archivo»."))
             return
 
         file_name = (getattr(media, "file_name", None) or "").strip()
@@ -10658,14 +10652,10 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     reply_markup=buttons,
                 )
             context.user_data.pop("music_upload_mode", None)
-            await message.reply_text(
-                "✅ Recibimos tu canción. Quedó pendiente de revisión y solo aparecerá en el catálogo si UnaRed la aprueba."
-            )
+            await message.reply_text(public_terminal_message("DIGITAL // RECEIVED", "✅ Recibimos tu canción. Quedó pendiente de revisión y solo aparecerá en el catálogo si UnaRed la aprueba."))
         except Exception:
             logger.exception("No se pudo enviar la canción %s al administrador.", song_id)
-            await message.reply_text(
-                "La canción quedó registrada, pero no pudimos enviarla para revisión. Inténtalo más tarde."
-            )
+            await message.reply_text(public_terminal_message("DIGITAL // QUEUE ERROR", "La canción quedó registrada, pero no pudimos enviarla para revisión. Inténtalo más tarde."))
         return
 
     dayler_step = context.user_data.get("dayler_step")
