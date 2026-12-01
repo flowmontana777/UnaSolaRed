@@ -162,5 +162,104 @@ class InvoiceReuseTests(unittest.IsolatedAsyncioTestCase):
             )
 
 
+    async def test_wallet_topup_active_invoice_is_reused(self):
+        with sqlite3.connect(self.database_path) as db:
+            db.execute(
+                """CREATE TABLE wallet_topup_invoices (
+                    invoice_id TEXT PRIMARY KEY,
+                    telegram_id INTEGER NOT NULL,
+                    amount TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'PENDING'
+                )"""
+            )
+            db.execute(
+                "INSERT INTO wallet_topup_invoices VALUES ('TOPUP-1', 77, '25.00', 'PENDING')"
+            )
+        FakeSession.response_payload = {
+            "success": True,
+            "data": {
+                "invoice_id": "TOPUP-1",
+                "status": "AWAITING_PAYMENT",
+                "amount": 25,
+                "currency": "USD",
+                "url": "https://invoices.wolvpay.com/TOPUP-1",
+            },
+        }
+        result = await find_reusable_invoice(
+            self.database_path, "https://wolvpay.com/api/v1", "test-key",
+            "wallet_topup_invoices", 77, "25.00", session_factory=FakeSession,
+        )
+        self.assertEqual(result["state"], "active")
+        self.assertEqual(result["invoice_id"], "TOPUP-1")
+
+    async def test_wallet_topup_provider_amount_mismatch_fails_closed(self):
+        with sqlite3.connect(self.database_path) as db:
+            db.execute(
+                """CREATE TABLE wallet_topup_invoices (
+                    invoice_id TEXT PRIMARY KEY,
+                    telegram_id INTEGER NOT NULL,
+                    amount TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'PENDING'
+                )"""
+            )
+            db.execute(
+                "INSERT INTO wallet_topup_invoices VALUES ('TOPUP-2', 77, '25.00', 'PENDING')"
+            )
+        FakeSession.response_payload = {
+            "success": True,
+            "data": {
+                "invoice_id": "TOPUP-2",
+                "status": "AWAITING_PAYMENT",
+                "amount": 24,
+                "currency": "USD",
+                "url": "https://invoices.wolvpay.com/TOPUP-2",
+            },
+        }
+        result = await find_reusable_invoice(
+            self.database_path, "https://wolvpay.com/api/v1", "test-key",
+            "wallet_topup_invoices", 77, "25.00", session_factory=FakeSession,
+        )
+        self.assertEqual(result["state"], "blocked")
+        self.assertEqual(result["reason"], "amount_mismatch")
+
+    async def test_concurrent_wallet_topup_lookups_reuse_the_same_pending_invoice(self):
+        import asyncio
+
+        with sqlite3.connect(self.database_path) as db:
+            db.execute(
+                """CREATE TABLE wallet_topup_invoices (
+                    invoice_id TEXT PRIMARY KEY,
+                    telegram_id INTEGER NOT NULL,
+                    amount TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'PENDING'
+                )"""
+            )
+            db.execute(
+                "INSERT INTO wallet_topup_invoices VALUES ('TOPUP-3', 77, '25.00', 'PENDING')"
+            )
+        FakeSession.response_payload = {
+            "success": True,
+            "data": {
+                "invoice_id": "TOPUP-3",
+                "status": "AWAITING_PAYMENT",
+                "amount": 25,
+                "currency": "USD",
+                "url": "https://invoices.wolvpay.com/TOPUP-3",
+            },
+        }
+
+        async def lookup():
+            return await find_reusable_invoice(
+                self.database_path, "https://wolvpay.com/api/v1", "test-key",
+                "wallet_topup_invoices", 77, "25.00", session_factory=FakeSession,
+            )
+
+        first, second = await asyncio.gather(lookup(), lookup())
+        self.assertEqual(first["invoice_id"], "TOPUP-3")
+        self.assertEqual(second["invoice_id"], "TOPUP-3")
+        self.assertEqual(first["state"], "active")
+        self.assertEqual(second["state"], "active")
+
+
 if __name__ == "__main__":
     unittest.main()
