@@ -3137,9 +3137,12 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                 if "telegram_id" in columns:
                     fields = [col if col in columns else "''" for col in
                               ("username", "full_name", "button_label", "button_key", "created_at")]
+                    interaction_order = (
+                        "created_at DESC, rowid DESC" if "created_at" in columns else "rowid DESC"
+                    )
                     recent_activity = db.execute(
                         "SELECT " + ", ".join(fields) +
-                        " FROM unared_interactions WHERE telegram_id=? ORDER BY rowid DESC LIMIT 5",
+                        f" FROM unared_interactions WHERE telegram_id=? ORDER BY {interaction_order} LIMIT 5",
                         (telegram_id,)
                     ).fetchall()
                     if recent_activity:
@@ -3348,7 +3351,12 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         + (f" · Error: {str(error)[:100]}" if error else "")
         for invoice_id, state, delivered_at, attempted_at, error in recent_delivery_states
     ]
-    notification_labels = {"SENT": "ENVIADA", "FAILED": "FALLIDA"}
+    notification_labels = {
+        "SENDING": "EN CURSO",
+        "SENT": "ENVIADA",
+        "FAILED": "FALLIDA",
+        "UNKNOWN": "RESULTADO DESCONOCIDO",
+    }
     notification_lines = [
         f"• {notification_labels.get(str(state or '').upper(), str(state or 'DESCONOCIDO').upper())} — "
         f"{mode or 'Modalidad no registrada'} — {created_at or 'Fecha no disponible'}"
