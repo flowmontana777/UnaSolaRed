@@ -489,10 +489,6 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
             elapsed = int(asyncio.get_running_loop().time() - started_at)
             if elapsed >= int(duration):
                 break
-            progress = min(100, int(elapsed * 100 / max(1, int(duration))))
-            bars = "█" * (progress // 10) + "░" * (10 - progress // 10)
-            current = f"{elapsed // 60:02d}:{elapsed % 60:02d}"
-            total = f"{int(duration) // 60:02d}:{int(duration) % 60:02d}"
             wave = frames[(elapsed // interval) % len(frames)]
             await bot.edit_message_caption(
                 chat_id=chat_id,
@@ -503,8 +499,8 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
                     f"🎵 {safe_title}\n"
                     f"👤 {safe_performer}\n\n"
                     f"{wave}  ♫  {wave}\n"
-                    f"📶 SEÑAL VISUAL · {progress}%\n"
-                    f"⏱ {current} / {total}\n\n"
+                    "▰▰▰ EFECTO VISUAL DECORATIVO\n"
+                    "El estado real se controla desde Telegram.\n\n"
                     "UNARED AUDIO SYSTEM · LIVE",
                 ),
             )
@@ -521,7 +517,7 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
             message_id=message_id,
             caption=public_terminal_message(
                 "DIGITAL // REPRODUCTOR",
-                f"⏹ VISUALIZADOR FINALIZADO\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
+                f"⏹ EFECTO VISUAL FINALIZADO\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
                 "UNARED AUDIO SYSTEM · READY",
             ),
         )
