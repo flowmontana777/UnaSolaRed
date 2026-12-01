@@ -9633,11 +9633,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             + "\n\n💳 ÚLTIMAS RECARGAS\n"
             + ("\n".join(topup_lines) if topup_lines else "Todavía no tienes recargas confirmadas.")
         )
-        await query.message.reply_text(profile_text, reply_markup=InlineKeyboardMarkup([
-            [public_menu_button("➕ Recargar saldo", callback_data="wallet_topup_start")],
-            [public_menu_button("🔄 Actualizar perfil", callback_data="ssn_status")],
-            [public_menu_button("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
-        ]))
+        await query.message.reply_text(
+            public_terminal_message("PROFILE // REQUESTS", profile_text),
+            reply_markup=InlineKeyboardMarkup([
+                [public_menu_button("➕ Recargar saldo", callback_data="wallet_topup_start")],
+                [public_menu_button("🔄 Actualizar perfil", callback_data="ssn_status")],
+                [public_menu_button("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
+            ]),
+        )
         return
 
     if choice == "wallet_topup_start":
@@ -10890,10 +10893,13 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data.pop("waiting_license_request", None)
             await asyncio.sleep(0.7)
             await loading.edit_text(
-                "⌛️ UNARED | SOLICITUD RECIBIDA\n\n"
-                "El formulario pasó la validación de formato y quedó pendiente de confirmación del administrador. "
-                "Recibirás la respuesta después de su revisión.\n\n"
-                f"Referencia: {invoice_id}\nEstado: PENDIENTE"
+                public_terminal_message(
+                    "REQUEST // LICENSE",
+                    "⌛️ UNARED | SOLICITUD RECIBIDA\n\n"
+                    "El formulario pasó la validación de formato y quedó pendiente de confirmación del administrador. "
+                    "Recibirás la respuesta después de su revisión.\n\n"
+                    f"Referencia: {invoice_id}\nEstado: PENDIENTE",
+                )
             )
             admin_bot = context.application.bot_data.get("admin_bot") or context.application.bot
             admin_text = (
@@ -11014,9 +11020,12 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 except Exception:
                     pass
             await loading.edit_text(
-                "⌛️ UNARED | SOLICITUD CARGADA\n\n"
-                "Tu formulario fue enviado y está pendiente de revisión, recibirás aquí la respuesta.\n"
-                "Estado: EN ESPERA"
+                public_terminal_message(
+                    "REQUEST // PROFILE",
+                    "⌛️ UNARED | SOLICITUD CARGADA\n\n"
+                    "Tu formulario fue enviado y está pendiente de revisión, recibirás aquí la respuesta.\n"
+                    "Estado: EN ESPERA",
+                )
             )
 
             admin_bot = context.application.bot_data.get("admin_bot") or context.application.bot
