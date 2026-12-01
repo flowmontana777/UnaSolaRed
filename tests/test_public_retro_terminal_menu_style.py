@@ -6,16 +6,16 @@ SOURCE = (Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="ut
 
 
 class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
-    def test_primary_public_sections_use_neon_success_accent(self):
+    def test_public_buttons_keep_original_balanced_color_rules(self):
         start = SOURCE.index("def public_menu_button(")
-        end = SOURCE.index("\n\ndef public_terminal_message", start)
+        end = SOURCE.index("\\n\\ndef public_terminal_message", start)
         helper = SOURCE[start:end]
-        self.assertIn('"menu_banks", "remesas", "pagos", "amazon", "apple"', helper)
-        self.assertIn('"vuelos", "digital", "menu_tools", "my_profile"', helper)
-        self.assertIn('if style is None and action in primary_sections:', helper)
-        self.assertIn('elif style is None and callback_data and not action.startswith(', helper)
-        self.assertIn('("av:", "ap:", "view_customer:", "notify_customer:", "admin_")', helper)
+        self.assertNotIn("primary_sections", helper)
+        self.assertNotIn("if style is None and callback_data and not action.startswith(", helper)
+        self.assertIn('style = "danger"', helper)
         self.assertIn('style = "success"', helper)
+        self.assertIn('("cancel", "delete", "reject"', helper)
+        self.assertIn('("_pay", "buy", "purchase", "confirm"', helper)
 
     def test_main_menu_keeps_original_callbacks_and_labels(self):
         start = SOURCE.index("def main_menu(user=None):")
