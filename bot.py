@@ -7949,7 +7949,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             f"🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
                             "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
                             "▰▰▰ UNARED DIGITAL AUDIO\n\n"
-                            "UNARED AUDIO SYSTEM · LIVE",
+                            "UNARED AUDIO SYSTEM · READY",
                         ),
                     )
                     # El reproductor nativo de Telegram controla Play/Pause y el progreso real.
