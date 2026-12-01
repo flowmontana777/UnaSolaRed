@@ -8808,6 +8808,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Mediante WolvPay con criptomonedas compatibles, como BTC, ETH, USDT y LTC.\n\n"
                 "❻ ¿Necesito instalar algo?\n"
                 "No. Todo funciona desde Telegram en cualquier dispositivo."
+                )
             )
         else:
             await query.message.reply_text(
