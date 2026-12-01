@@ -10895,7 +10895,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.clear()
 
         await update.message.reply_text(
-            public_terminal_message("REQUEST SENT", "✅ ¡Solicitud enviada correctamente!\n\nNuestro equipo de UnaRed recibió tu mensaje.\nGracias por confiar en nosotros. 💚"),
+            public_terminal_message("SOLICITUD ENVIADA", "✅ ¡Solicitud enviada correctamente!\n\nNuestro equipo de UnaRed recibió tu mensaje.\nGracias por confiar en nosotros. 💚"),
             reply_markup=main_menu(update.effective_user),
         )
 
