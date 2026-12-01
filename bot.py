@@ -7297,7 +7297,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if choice == "profile_pages_info":
         await query.message.reply_text(
-            public_terminal_message("WEB SERVICES", (
+            public_terminal_message("PÁGINAS WEB", (
             "🗂️ PÁGINAS WEB\n\n"
             "Podemos orientar sobre desarrollo y diseño de páginas web legítimas. "
             "No ofrecemos páginas destinadas a suplantar servicios, capturar credenciales "
