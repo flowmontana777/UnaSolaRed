@@ -4679,11 +4679,11 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "UPDATE ssn_assistance_invoices SET request_status='PROCESSING' WHERE invoice_id=? AND request_status IN ('PAID','PENDING')",
                     (invoice_id,),
                 )
-                customer_text = (
+                customer_text = public_terminal_message("REQUEST STATUS", (
                     "⌛️ UNARED | SOLICITUD EN PROCESO\\n\\n"
                     "Tu pago fue confirmado y nuestro equipo está trabajando en tu solicitud. "
                     "Te avisaremos cuando esté completada."
-                )
+                ))
                 keyboard = InlineKeyboardMarkup([[
                     InlineKeyboardButton("✅ COMPLETAR", callback_data=f"ssn_complete:{invoice_id}")
                 ]])
@@ -4692,11 +4692,11 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "UPDATE ssn_assistance_invoices SET request_status='COMPLETED' WHERE invoice_id=? AND request_status IN ('PAID','PROCESSING','PENDING')",
                     (invoice_id,),
                 )
-                customer_text = (
+                customer_text = public_terminal_message("REQUEST STATUS", (
                     "✅ UNARED | SOLICITUD COMPLETADA\\n\\n"
                     "Tu solicitud de orientación fue completada. Para recuperar tu SSN, utiliza los canales oficiales de la SSA: "
                     "https://t.me/ForestSearch4_bot?start=r_5864523026"
-                )
+                ))
                 keyboard = None
             transitioned = cursor.rowcount == 1
         if not transitioned:
@@ -4742,12 +4742,12 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             main_bot = context.application.bot_data.get("main_bot") or context.application.bot
             await main_bot.send_message(
                 chat_id=telegram_id,
-                text=(
+                text=public_terminal_message("BOT SSN", (
                     "💚 UNARED | BOT SSN\n\n"
                     "Aquí tienes el acceso a uno de los BOT mas completo. "
                     "para busqueda de Número de Seguro Social.\n\n"
                     "🤖⤵️."
-                ),
+                )),
                 reply_markup=InlineKeyboardMarkup([[
                     public_menu_button("🤖 ABRIR BOT", url=url, style="success")
                 ]]),
@@ -4871,13 +4871,13 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             main_bot = context.application.bot_data.get("main_bot") or context.application.bot
             await main_bot.send_message(
                 chat_id=telegram_id,
-                text=(
+                text=public_terminal_message("DELIVERY READY", (
                     "🎉💚 ¡TU COMPRA ESTÁ LISTA! 💚🎉\n\n"
                     "✅ Tu pago fue confirmado y tu contenido está preparado.\n"
                     f"🧾 Factura: {invoice_id}\n\n"
                     "Pulsa el botón para acceder.\n"
                     "🚀 ¡Gracias por confiar en UnaRed!"
-                ),
+                )),
                 reply_markup=InlineKeyboardMarkup([[
                     public_menu_button("📥 ABRIR CONTENIDO", url=url, style="success")
                 ]]),
