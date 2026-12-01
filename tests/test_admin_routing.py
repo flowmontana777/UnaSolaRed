@@ -22,6 +22,19 @@ class AdminRoutingTests(unittest.TestCase):
             with self.subTest(route=route):
                 self.assertEqual(resolve_admin_route(route), route)
 
+    def test_customer_directory_computes_all_report_totals_before_rendering(self):
+        source = Path("bot.py").read_text(encoding="utf-8")
+        start = source.index("async def admin_customers(")
+        end = source.index("\n\nasync def fetch_wolvpay_invoice_statistics", start)
+        handler = source[start:end]
+        for name in (
+            "purchased_total", "registered_total", "attention_total",
+            "followup_total", "normal_total",
+        ):
+            self.assertIn(f"{name} =", handler)
+            self.assertLess(handler.index(f"{name} ="), handler.index("report = ("))
+        self.assertIn("normal_total = all_total - attention_total - followup_total", handler)
+
     def test_customers_button_has_a_dedicated_admin_handler_before_router(self):
         source = Path("bot.py").read_text(encoding="utf-8")
         start = source.index("def build_admin_application():")
