@@ -1,0 +1,131 @@
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from invoice_reuse import find_reusable_invoice
+
+
+class FakeResponse:
+    def __init__(self, payload, status=200):
+        self.payload = payload
+        self.status = status
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    async def json(self, content_type=None):
+        return self.payload
+
+
+class FakeSession:
+    response_payload = None
+    response_status = 200
+    requested_urls = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    def get(self, url, headers=None, timeout=None):
+        type(self).requested_urls.append(url)
+        return FakeResponse(type(self).response_payload, type(self).response_status)
+
+
+class InvoiceReuseTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database_path = str(Path(self.temp_dir.name) / "invoices.sqlite3")
+        with sqlite3.connect(self.database_path) as db:
+            db.execute(
+                """CREATE TABLE demo_bot_invoices (
+                    invoice_id TEXT PRIMARY KEY,
+                    telegram_id INTEGER NOT NULL,
+                    amount TEXT NOT NULL,
+                    product TEXT NOT NULL,
+                    username TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'PENDING'
+                )"""
+            )
+            db.execute(
+                "INSERT INTO demo_bot_invoices VALUES ('INV-1', 77, '35.00', 'otp', 'buyer', 'PENDING')"
+            )
+        FakeSession.requested_urls = []
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    async def _find(self):
+        return await find_reusable_invoice(
+            self.database_path,
+            "https://wolvpay.com/api/v1",
+            "test-key",
+            "demo_bot_invoices",
+            77,
+            "35",
+            {"product": "otp"},
+            session_factory=FakeSession,
+        )
+
+    async def test_active_invoice_is_reused(self):
+        FakeSession.response_payload = {
+            "success": True,
+            "data": {
+                "invoice_id": "INV-1",
+                "status": "AWAITING_PAYMENT",
+                "amount": 35,
+                "url": "https://invoices.wolvpay.com/INV-1",
+                "expires_at": "2026-12-02 12:00:00",
+            },
+        }
+        result = await self._find()
+        self.assertEqual(result["state"], "active")
+        self.assertEqual(result["invoice_id"], "INV-1")
+        self.assertEqual(FakeSession.requested_urls, ["https://wolvpay.com/api/v1/invoices/INV-1"])
+
+    async def test_expired_invoice_is_marked_and_allows_new_creation(self):
+        FakeSession.response_payload = {"success": True, "data": {"invoice_id": "INV-1", "status": "EXPIRED"}}
+        result = await self._find()
+        self.assertIsNone(result)
+        with sqlite3.connect(self.database_path) as db:
+            status = db.execute("SELECT status FROM demo_bot_invoices WHERE invoice_id='INV-1'").fetchone()[0]
+        self.assertEqual(status, "EXPIRED")
+
+    async def test_paid_invoice_is_marked_and_allows_new_purchase(self):
+        FakeSession.response_payload = {"success": True, "data": {"invoice_id": "INV-1", "status": "PAID"}}
+        result = await self._find()
+        self.assertIsNone(result)
+        with sqlite3.connect(self.database_path) as db:
+            status = db.execute("SELECT status FROM demo_bot_invoices WHERE invoice_id='INV-1'").fetchone()[0]
+        self.assertEqual(status, "PAID")
+
+    async def test_different_product_does_not_reuse_invoice(self):
+        result = await find_reusable_invoice(
+            self.database_path, "https://wolvpay.com/api/v1", "test-key",
+            "demo_bot_invoices", 77, "35", {"product": "ssn"},
+            session_factory=FakeSession,
+        )
+        self.assertIsNone(result)
+        self.assertEqual(FakeSession.requested_urls, [])
+
+    async def test_provider_error_fails_closed(self):
+        FakeSession.response_payload = {"success": False, "message": "temporary error"}
+        FakeSession.response_status = 503
+        result = await self._find()
+        self.assertEqual(result["state"], "blocked")
+
+    async def test_unknown_table_is_rejected(self):
+        with self.assertRaises(ValueError):
+            await find_reusable_invoice(
+                self.database_path, "https://wolvpay.com/api/v1", "test-key",
+                "not_a_table", 77, "35", session_factory=FakeSession,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
