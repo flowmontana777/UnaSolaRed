@@ -464,8 +464,8 @@ def compact_music_button_label(title, performer):
         return (shortened or value[:limit - 1]) + "…"
 
     title_label = compact(title, 30)
-    performer_label = compact(performer, 18)
-    return f"🎧 {title_label} · {performer_label}" if performer_label else f"🎧 {title_label}"
+    performer_label = compact(performer, 18) or "UnaRed Digital"
+    return f"🎧 {title_label} · {performer_label}"
 
 
 def digital_music_menu():
