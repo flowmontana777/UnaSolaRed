@@ -7336,6 +7336,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # BANCOS
 
     if choice == "menu_banks":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/sptC6Y0J/photo-2026-11-09-01-00-59.jpg",
             caption=public_terminal_message("BANKING", "🏦 SELECCIONA TU BANCO:"),
@@ -7445,7 +7446,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
         return
 
-    # AMAZON
+    # AMAZO
+        await query.answer()N
 
     if choice == "amazon":
         await query.message.reply_photo(
@@ -7456,7 +7458,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "amazon_have":
-        await ask_for_details(query, context, "Amazon - Tengo Amazon")
+        await ask_for_details(query, context, "Amazon - Tengo Amazo
+        await query.answer()n")
         return
 
     # APPLE
@@ -7477,7 +7480,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await ask_for_details(
             query,
             context,
-            "Apple - Tengo Apple, necesito más información",
+            "Apple - Tengo Apple, necesi
+        await query.answer()to más información",
         )
         return
 
@@ -7492,7 +7496,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "flight_request":
-        await ask_for_details(query, context, "Solicitud de vuelo")
+        await ask_f
+        await query.answer()or_details(query, context, "Solicitud de vuelo")
         return
 
     # ENVIOS Y REMESAS
@@ -8038,7 +8043,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             logger.warning("No se pudo notificar al usuario sobre la revisión musical %s.", song_id)
         await query.edit_message_caption(
-            caption=f"🎵 Revisión musical: {row[1]}\nEstado: {new_status}",
+            caption=f"🎵 Revisión musi
+        await query.answer()cal: {row[1]}\nEstado: {new_status}",
             reply_markup=None,
         )
         return
