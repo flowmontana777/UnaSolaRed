@@ -7003,13 +7003,28 @@ def build_username_profile_banner(username):
     shadow_layer.putalpha(shadow.getchannel("A"))
     image = Image.alpha_composite(image, shadow_layer)
 
-    pixels = Image.new("RGBA", image.size, (65, 255, 75, 0))
+    # Relleno bicolor blanco-verde: la parte superior recibe luz casi blanca
+    # y desciende a verde neón, manteniendo el pixel art y el halo verde.
+    pixels = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    pixels_draw = ImageDraw.Draw(pixels)
+    top_color = (235, 255, 226)
+    bottom_color = (75, 255, 85)
+    for row in range(glyph_height):
+        blend = row / max(1, glyph_height - 1)
+        color = tuple(
+            round(top_color[channel] * (1 - blend) + bottom_color[channel] * blend)
+            for channel in range(3)
+        )
+        pixels_draw.line(
+            (text_x, text_y + row, text_x + text_width - 1, text_y + row),
+            fill=(*color, 255),
+        )
     pixels.putalpha(mask)
     image = Image.alpha_composite(image, pixels)
-    # Brillo central más claro para imitar el efecto CRT del letrero original.
+    # Reflejo blanco verdoso en los bordes para dar volumen CRT a cada módulo.
     core_mask = mask.filter(ImageFilter.MaxFilter(3))
-    core_layer = Image.new("RGBA", image.size, (170, 255, 130, 0))
-    core_layer.putalpha(core_mask.point(lambda value: int(value * 0.55)))
+    core_layer = Image.new("RGBA", image.size, (225, 255, 225, 0))
+    core_layer.putalpha(core_mask.point(lambda value: int(value * 0.30)))
     image = Image.alpha_composite(image, core_layer).convert("RGB")
 
     photo = BytesIO()
@@ -7554,6 +7569,23 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "my_profile":
         await query.answer()
         user = update.effective_user
+        if not user.username:
+            await query.message.reply_text(
+                public_terminal_message("PROFILE // USERNAME REQUIRED", (
+                    "🔐 PARA ACTIVAR TU PERFIL DE UNARED\n\n"
+                    "Necesitas configurar un nombre de usuario público de Telegram (@usuario).\n\n"
+                    "1. Abre Telegram y entra en Ajustes / Configuración.\n"
+                    "2. Pulsa Editar perfil.\n"
+                    "3. Selecciona Nombre de usuario y crea uno disponible.\n"
+                    "4. Regresa aquí y pulsa «Ya lo configuré» para comprobarlo.\n\n"
+                    "Tu @usuario aparecerá en la pizarra de tu perfil."
+                )),
+                reply_markup=InlineKeyboardMarkup([
+                    [public_menu_button("🔄 Ya lo configuré — comprobar", callback_data="my_profile")],
+                    [public_menu_button("⬅️ Volver al menú principal", callback_data="menu_home")],
+                ]),
+            )
+            return
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
             ensure_wallet_tables(db)
             wallet_row = db.execute(
