@@ -509,7 +509,7 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
                 message_id=message_id,
                 caption=public_terminal_message(
                     "DIGITAL // REPRODUCTOR",
-                    f"🟢 AUDIO ENVIADO\n\n"
+                    f"🟢 SESIÓN DE AUDIO\n\n"
                     f"🎵 {safe_title}\n"
                     f"👤 {safe_performer}\n\n"
                     f"{wave}  ♫  {wave}\n"
