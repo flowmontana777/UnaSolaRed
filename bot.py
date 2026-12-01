@@ -9536,8 +9536,11 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if choice == "edit_buy_paper":
         await query.message.reply_text(
-            "📄 QUIERO COMPRAR PAPEL\n\n"
-            "Para consultar la compra de papel, comunícate directamente con UnaRed.",
+            public_terminal_message(
+                "TOOLS // PAPER",
+                "📄 QUIERO COMPRAR PAPEL\n\n"
+                "Para consultar la compra de papel, comunícate directamente con UnaRed."
+            ),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("📲 Contacto", url="https://t.me/flowmontana777")],
                 [public_menu_button("⬅️ Volver a Herramientas", callback_data="menu_tools")],
