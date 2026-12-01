@@ -7518,6 +7518,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice.startswith("remit_action_"):
+        await query.answer()
         parts = choice.split("_")
         if len(parts) == 4:
             app_id, action = parts[2], parts[3]
@@ -7538,6 +7539,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "remit_schedule_call":
+        await query.answer()
         user = update.effective_user
         service = context.user_data.get("service", "Envíos y Remesas")
         username = f"@{user.username}" if user.username else "Sin username público"
@@ -7564,6 +7566,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text("No pudimos registrar tu solicitud ahora. Inténtalo nuevamente.")
         return
     if choice.startswith("remit_"):
+        await query.answer()
         app_id = choice.replace("remit_", "", 1)
         app_name = REMITTANCE_APPS.get(app_id)
         if app_name:
