@@ -107,10 +107,10 @@ class InvoiceReuseTests(unittest.IsolatedAsyncioTestCase):
             status = db.execute("SELECT status FROM demo_bot_invoices WHERE invoice_id='INV-1'").fetchone()[0]
         self.assertEqual(status, "EXPIRED")
 
-    async def test_paid_invoice_is_marked_and_allows_new_purchase(self):
+    async def test_paid_invoice_is_marked_and_blocks_duplicate_purchase(self):
         FakeSession.response_payload = {"success": True, "data": {"invoice_id": "INV-1", "status": "PAID"}}
         result = await self._find()
-        self.assertIsNone(result)
+        self.assertEqual(result, {"state": "paid", "invoice_id": "INV-1"})
         with sqlite3.connect(self.database_path) as db:
             status = db.execute("SELECT status FROM demo_bot_invoices WHERE invoice_id='INV-1'").fetchone()[0]
         self.assertEqual(status, "PAID")
