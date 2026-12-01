@@ -6,6 +6,13 @@ SOURCE = (Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="ut
 
 
 class CompactPublicMenuLabelsTests(unittest.TestCase):
+    def test_main_menu_labels_app_remesas_and_preserves_callback(self):
+        start = SOURCE.index("def main_menu(user=None):")
+        end = SOURCE.index("\n\n# =====================================", start)
+        menu = SOURCE[start:end]
+        self.assertIn('"💸 APP REMESAS"', menu)
+        self.assertIn('callback_data="remesas"', menu)
+
     def test_tools_menu_uses_short_labels_and_preserves_callbacks(self):
         start = SOURCE.index("def tools_menu():")
         end = SOURCE.index("\n\n# =====================================", start)
