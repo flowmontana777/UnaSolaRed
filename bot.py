@@ -1614,6 +1614,44 @@ def credit_wallet_topup(db, invoice_id, telegram_id, amount):
     )
     return True
 
+def get_wallet_balance(db, telegram_id):
+    """Devuelve el saldo persistido del cliente sin crear ni modificar tablas."""
+    exists = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_wallets'"
+    ).fetchone()
+    if not exists:
+        return "0.00"
+    row = db.execute(
+        "SELECT balance FROM unared_wallets WHERE telegram_id=?",
+        (int(telegram_id),),
+    ).fetchone()
+    try:
+        return format(Decimal(str(row[0] if row else "0.00")).quantize(Decimal("0.01")), ".2f")
+    except (InvalidOperation, TypeError, ValueError):
+        logger.exception("Saldo de billetera inválido para cliente %s.", telegram_id)
+        return "0.00"
+
+
+def wallet_topup_admin_message(username, telegram_id, amount, balance, invoice_id):
+    """Construye el aviso administrativo emitido únicamente tras acreditar una recarga."""
+    return (
+        "💰 FONDO ACREDITADO | UNARED\n\n"
+        f"👤 Cliente: {username or 'Sin username público'}\n"
+        f"🆔 Telegram ID: {int(telegram_id)}\n"
+        f"💵 Saldo acreditado: US${Decimal(str(amount)).quantize(Decimal('0.01')):.2f}\n"
+        f"💰 Saldo actual: US${Decimal(str(balance)).quantize(Decimal('0.01')):.2f}\n"
+        f"🧾 Factura: {invoice_id}\n"
+        "✅ Estado: RECARGA ACREDITADA"
+    )
+
+
+def wallet_topup_admin_keyboard(telegram_id):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("👤 IR AL PERFIL", url=f"tg://user?id={int(telegram_id)}")],
+        [InlineKeyboardButton("👥 VER CLIENTES", callback_data="admin_customers")],
+    ])
+
+
 def save_customer(user):
     """Guarda/actualiza al cliente y devuelve True únicamente en su primer registro."""
     if not user or is_admin(user):
@@ -4103,6 +4141,19 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     ),
                 }
 
+            wallet_table_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_wallets'"
+            ).fetchone()
+            if wallet_table_exists:
+                for tid, balance in db.execute(
+                    "SELECT telegram_id, balance FROM unared_wallets"
+                ).fetchall():
+                    tid = int(tid)
+                    current = customers.setdefault(tid, {
+                        "username": "", "name": "", "last_seen": ""
+                    })
+                    current["balance"] = get_wallet_balance(db, tid)
+
             paid_counts = get_paid_customer_counts(db)
 
             delivery_counts = {}
@@ -4129,6 +4180,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
         customers.pop(int(BOT_OWNER_ID), None)
         for tid, data in customers.items():
             data["paid_count"] = paid_counts.get(int(tid), 0)
+            data["balance"] = data.get("balance", "0.00")
             data["delivery_counts"] = delivery_counts.get(int(tid), {})
             data["delivery_attention_count"] = sum(
                 data["delivery_counts"].get(state, 0)
@@ -4193,6 +4245,7 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"│  ESTADO DE PERFIL: {profile_state}\n"
                 f"│  @{username if username else 'no_disponible'}\n"
                 f"│  FACTURACIÓN: {purchase_state}\n"
+                f"│  💰 SALDO: US${Decimal(str(data.get('balance', '0.00'))).quantize(Decimal('0.01')):.2f}\n"
                 f"│  ENTREGAS: {delivery_state}\n"
                 f"╰─ ÚLTIMA ACTIVIDAD: {last_seen}"
             )
@@ -7335,9 +7388,15 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 db.commit()
             username = "@" + update.effective_user.username if update.effective_user.username else "Sin username público"
             notification_bot = admin_bot or context.application.bot
-            await notification_bot.send_message(
-                chat_id=int(BOT_OWNER_ID),
-                text=(
+            if table_name == "wallet_topup_invoices":
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    wallet_balance = get_wallet_balance(db, telegram_id)
+                admin_notice = wallet_topup_admin_message(
+                    username, telegram_id, expected_amount, wallet_balance, invoice_id
+                )
+                admin_keyboard = wallet_topup_admin_keyboard(telegram_id)
+            else:
+                admin_notice = (
                     "💚 PAGO VERIFICADO CON WOLVPAY | UNARED\n\n"
                     f"👤 Cliente: {username}\n"
                     f"🆔 Telegram ID: {update.effective_user.id}\n"
@@ -7345,8 +7404,12 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"💵 Importe: USD {expected_amount}\n"
                     f"🧾 Factura: {invoice_id}\n"
                     "✅ Estado: PAID, confirmado consultando WolvPay."
-                ),
-                reply_markup=wolvpay_delivery_keyboard(invoice_id, table_name),
+                )
+                admin_keyboard = wolvpay_delivery_keyboard(invoice_id, table_name)
+            await notification_bot.send_message(
+                chat_id=int(BOT_OWNER_ID),
+                text=admin_notice,
+                reply_markup=admin_keyboard,
             )
             await query.message.reply_text(
                 "✅ WolvPay confirma el pago. Tu factura quedó marcada como PAGADA y el equipo de UnaRed fue notificado."
@@ -12232,6 +12295,14 @@ async def wolvpay_webhook(request):
         f"Factura WolvPay: {invoice_id}\n"
         "Estado: PAGADO (verificado con WolvPay)."
     )
+    admin_reply_markup = wolvpay_delivery_keyboard(invoice_id, table_name)
+    if invoice_type == "wallet_topup":
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            wallet_balance = get_wallet_balance(db, telegram_id)
+        admin_text = wallet_topup_admin_message(
+            customer_username, telegram_id, expected_amount, wallet_balance, invoice_id
+        )
+        admin_reply_markup = wallet_topup_admin_keyboard(telegram_id)
 
     # Una confirmación manual que ya está enviando (o envió) la imagen es
     # propietaria de los avisos al cliente/admin. Evita que el webhook duplique
@@ -12295,7 +12366,7 @@ async def wolvpay_webhook(request):
                         chat_id=int(BOT_OWNER_ID),
                         photo=payment_image_url,
                         caption=admin_text,
-                        reply_markup=review_keyboard,
+                        reply_markup=admin_reply_markup if invoice_type == "wallet_topup" else review_keyboard,
                     )
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
