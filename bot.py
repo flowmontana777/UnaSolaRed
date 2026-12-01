@@ -2642,6 +2642,7 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
     page_size = 8
     total = 0
     rows = []
+    status_counts = {}
     read_error = None
     try:
         with sqlite3.connect(
@@ -2658,6 +2659,14 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
                     raise sqlite3.OperationalError("El esquema del historial no contiene las columnas esperadas.")
                 admin_col = "admin_id" if "admin_id" in columns else "NULL"
                 error_col = "error" if "error" in columns else "NULL"
+                status_counts = {
+                    str(status or "UNKNOWN").upper(): int(count or 0)
+                    for status, count in db.execute(
+                        """SELECT UPPER(COALESCE(status, 'UNKNOWN')), COUNT(*)
+                           FROM admin_customer_notifications
+                           GROUP BY UPPER(COALESCE(status, 'UNKNOWN'))"""
+                    ).fetchall()
+                }
                 where_sql = " WHERE UPPER(status)=?" if notification_filter == "FAILED" else ""
                 params = ("FAILED",) if notification_filter == "FAILED" else ()
                 total = int(db.execute(
@@ -2704,10 +2713,17 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
 
     page_count = max(1, (total + page_size - 1) // page_size)
     filter_label = "SOLO FALLIDAS" if notification_filter == "FAILED" else "TODAS"
+    status_summary = (
+        f"⏳ EN CURSO: {status_counts.get('SENDING', 0)}  ·  "
+        f"✓ ENVIADAS: {status_counts.get('SENT', 0)}\n"
+        f"✕ FALLIDAS: {status_counts.get('FAILED', 0)}  ·  "
+        f"⚠ DESCONOCIDAS: {status_counts.get('UNKNOWN', 0)}"
+    )
     report = (
         "▤ UNARED // HISTORIAL DE NOTIFICACIONES\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"FILTRO: {filter_label} · REGISTROS: {total} · PÁGINA: {page}/{page_count}\n\n"
+        + status_summary + "\n"
+        + f"FILTRO: {filter_label} · REGISTROS: {total} · PÁGINA: {page}/{page_count}\n\n"
         + body
         + "\n\n▸ Reintentos disponibles solo con confirmación manual"
     )
