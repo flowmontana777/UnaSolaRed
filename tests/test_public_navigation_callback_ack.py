@@ -39,6 +39,18 @@ class PublicNavigationCallbackAckTests(unittest.TestCase):
             with self.subTest(callback=callback):
                 self.assert_callback_acknowledged(callback)
 
+    def test_public_information_and_pagination_acknowledge_callbacks(self):
+        for callback in ("amazon_have", "apple_have", "apple_info", "flight_request"):
+            with self.subTest(callback=callback):
+                self.assert_callback_acknowledged(callback)
+        for prefix in ("more_", "tool_"):
+            with self.subTest(prefix=prefix):
+                marker = f'    if choice.startswith("{prefix}"):'
+                start = HANDLER.index(marker)
+                next_branch = HANDLER.find("\\n    if choice", start + len(marker))
+                block = HANDLER[start:next_branch if next_branch >= 0 else len(HANDLER)]
+                self.assertIn("await query.answer()", block)
+
     def test_profile_navigation_acknowledges_callbacks(self):
         for callback in ("my_profile", "profile_orders", "profile_invoices", "profile_movements", "profile_pages_info"):
             with self.subTest(callback=callback):
