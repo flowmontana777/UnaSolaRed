@@ -1421,16 +1421,16 @@ async def notify_admin_delivery_completed(context, invoice_id, telegram_id, prod
         full_name = (customer[1] or "").strip() if customer else ""
         admin_bot = context.application.bot_data.get("admin_bot") or context.application.bot
         customer_name = full_name or "Cliente UnaRed"
-        username_line = f"\\n🔗 Usuario: @{username}" if username else ""
+        username_line = f"\n🔗 Usuario: @{username}" if username else ""
         await admin_bot.send_message(
             chat_id=int(ADMIN_CHAT_ID),
             text=(
-                "📦 UNARED | ENTREGA COMPLETADA\\n"
-                "━━━━━━━━━━━━━━━━━━\\n\\n"
-                f"🛍 Producto: {product_label}\\n"
-                f"👤 Cliente: {customer_name}{username_line}\\n"
-                f"🆔 Telegram ID: {int(telegram_id)}\\n"
-                f"🧾 Factura: {invoice_id}\\n\\n"
+                "📦 UNARED | ENTREGA COMPLETADA\n"
+                "━━━━━━━━━━━━━━━━━━\n\n"
+                f"🛍 Producto: {product_label}\n"
+                f"👤 Cliente: {customer_name}{username_line}\n"
+                f"🆔 Telegram ID: {int(telegram_id)}\n"
+                f"🧾 Factura: {invoice_id}\n\n"
                 "✅ Estado: ENVIADA AL CLIENTE"
             ),
             reply_markup=InlineKeyboardMarkup([
