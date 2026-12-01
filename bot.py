@@ -7891,13 +7891,18 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 status TEXT NOT NULL DEFAULT 'PENDING',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )""")
+            total_songs = db.execute(
+                "SELECT COUNT(*) FROM digital_music WHERE status = 'APPROVED'"
+            ).fetchone()[0]
+            if total_songs:
+                last_page_offset = ((total_songs - 1) // 20) * 20
+                catalog_offset = min((catalog_offset // 20) * 20, last_page_offset)
+            else:
+                catalog_offset = 0
             songs = db.execute(
                 "SELECT id, title, performer FROM digital_music WHERE status = 'APPROVED' ORDER BY id DESC LIMIT 20 OFFSET ?",
                 (catalog_offset,),
             ).fetchall()
-            total_songs = db.execute(
-                "SELECT COUNT(*) FROM digital_music WHERE status = 'APPROVED'"
-            ).fetchone()[0]
         if not songs:
             await query.message.reply_text(
                 public_terminal_message(
