@@ -499,8 +499,7 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
                     f"🎵 {safe_title}\n"
                     f"👤 {safe_performer}\n\n"
                     f"{wave}  ♫  {wave}\n"
-                    "▰▰▰ EFECTO VISUAL DECORATIVO\n"
-                    "El estado real se controla desde Telegram.\n\n"
+                    "▰▰▰ UNARED DIGITAL AUDIO\n\n"
                     "UNARED AUDIO SYSTEM · LIVE",
                 ),
             )
