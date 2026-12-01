@@ -20,6 +20,18 @@ class PublicMainCoverFallbackTests(unittest.TestCase):
         self.assertNotIn("LA PORTADA SE ESTA RECUPERANDO", HANDLER)
         self.assertIn("Nunca mostrar mensajes técnicos", HANDLER)
 
+    def test_only_invalid_telegram_file_id_clears_cover_cache(self):
+        cached_start = HANDLER.index("if cached_file_id:")
+        download_start = HANDLER.index("# Primera carga o renovación", cached_start)
+        cached_block = HANDLER[cached_start:download_start]
+        bad_request_start = cached_block.index("except BadRequest:")
+        generic_start = cached_block.index("except Exception:", bad_request_start)
+        bad_request_block = cached_block[bad_request_start:generic_start]
+        generic_block = cached_block[generic_start:]
+        self.assertIn("clear_public_main_cover_file_id()", bad_request_block)
+        self.assertNotIn("clear_public_main_cover_file_id()", generic_block)
+        self.assertIn("sin invalidar la caché", generic_block)
+
     def test_successful_upload_caches_telegram_file_id(self):
         self.assertIn("sent_message = await message.reply_photo(", HANDLER)
         self.assertIn("save_public_main_cover_file_id(sent_message.photo[-1].file_id)", HANDLER)
