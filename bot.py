@@ -462,7 +462,7 @@ def digital_music_menu():
     ])
 
 
-async def animate_music_visualizer(bot, chat_id, message_id, title, duration):
+async def animate_music_visualizer(bot, chat_id, message_id, title, performer, duration):
     """Muestra un ecualizador de texto durante la duración del audio enviado."""
     frames = (
         "▂▄▆█▆▄▂",
@@ -475,6 +475,7 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, duration):
     interval = 5
     started_at = asyncio.get_running_loop().time()
     safe_title = str(title or "Pista musical").strip()[:70]
+    safe_performer = str(performer or "UnaRed Digital").strip()[:50]
     try:
         while True:
             elapsed = int(asyncio.get_running_loop().time() - started_at)
@@ -491,7 +492,8 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, duration):
                 text=public_terminal_message(
                     "DIGITAL // VISUALIZER",
                     f"🟢 NOW PLAYING\n\n"
-                    f"🎵 {safe_title}\n\n"
+                    f"🎵 {safe_title}\n"
+                    f"👤 {safe_performer}\n\n"
                     f"{wave}  ♫  {wave}\n"
                     f"[{bars}] {progress}%\n"
                     f"⏱ {current} / {total}\n\n"
@@ -511,7 +513,7 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, duration):
             message_id=message_id,
             text=public_terminal_message(
                 "DIGITAL // VISUALIZER",
-                f"⏹ VISUALIZADOR FINALIZADO\n\n🎵 {safe_title}\n\n"
+                f"⏹ VISUALIZADOR FINALIZADO\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
                 "La pista fue enviada al reproductor nativo de Telegram.",
             ),
         )
@@ -7919,7 +7921,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     chat_id=update.effective_chat.id,
                     text=public_terminal_message(
                         "DIGITAL // VISUALIZER",
-                        f"🟢 NOW PLAYING\n\n🎵 {str(title)[:70]}\n\n"
+                        f"🟢 NOW PLAYING\n\n🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
                         "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
                         "UNARED AUDIO SYSTEM · LIVE",
                     ),
@@ -7930,6 +7932,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         update.effective_chat.id,
                         visualizer_message.message_id,
                         title,
+                        performer,
                         audio_duration,
                     ),
                     name=f"music-visualizer-{song_id}",
