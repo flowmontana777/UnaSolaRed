@@ -3741,7 +3741,11 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         )
         return
 
-    if not customer["name"] and not customer["username"] and not invoice_count and not recent_activity:
+    if (
+        not customer["name"] and not customer["username"]
+        and not invoice_count and not recent_activity
+        and Decimal(str(wallet_balance)) == Decimal("0.00")
+    ):
         await update.effective_message.reply_text(
             "No encontramos registros de ese cliente en la base de datos."
         )
