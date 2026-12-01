@@ -7638,6 +7638,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "bill_info":
+        await query.answer()
         await ask_for_details(
             query,
             context,
