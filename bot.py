@@ -10867,7 +10867,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(public_terminal_message("DATOS REQUERIDOS", "Escribe los detalles de tu solicitud."))
         return
     if len(detail) > 3000:
-        await update.message.reply_text(public_terminal_message("INPUT LIMIT", "Tu mensaje es demasiado largo. Envíalo en menos de 3000 caracteres."))
+        await update.message.reply_text(public_terminal_message("LÍMITE DE MENSAJE", "Tu mensaje es demasiado largo. Envíalo en menos de 3000 caracteres."))
         return
 
     user = update.effective_user
