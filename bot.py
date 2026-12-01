@@ -85,7 +85,7 @@ def get_wallet_topup_lock(telegram_id):
 GROUP_LINK = "https://t.me/+slI1SJL6HIQ4Nzcx"
 ADMIN_PANEL_PHOTO_URL = "https://i.ibb.co/mFzByN0p/Transform-this-image-into-a-1e85576e-2-K.jpg"
 # Enlace directo de la imagen aprobada para las alertas a clientes.
-CUSTOMER_ALERT_IMAGE_URL = "https://i.ibb.co/sJqnfCPG/50-FDEC59-BC9-A-40-EC-9-AF8-E19-B16-C4931-C.png"
+CUSTOMER_ALERT_IMAGE_URL = "https://i.ibb.co/L3WskDx/Alerta.jpg"
 
 # =====================================
 # UTILIDADES DE ADMINISTRACIÓN
@@ -6152,9 +6152,10 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             customer_keyboard = InlineKeyboardMarkup([[
                 public_menu_button("📩 CONTACTAR SOPORTE", url="https://t.me/flowmontana777", style="success")
             ]])
-            caption = (
-                "💚 UNARED | NOTIFICACIÓN IMPORTANTE\\n\\n"
-                "Tenemos una notificación para ti. "
+            caption = public_terminal_message(
+                "ALERTA",
+                "💚 NOTIFICACIÓN IMPORTANTE\n\n"
+                "Tenemos una notificación para ti.\n"
                 "Pulsa el botón de abajo para contactar con nuestro administrador."
             )
 
