@@ -10916,7 +10916,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text(
         public_terminal_message(
-            "SESSION RESET",
+            "SESIÓN REINICIADA",
             "⚠ SOLICITUD CANCELADA\n\n"
             "Puedes iniciar una nueva operación desde el menú principal."
         ),
