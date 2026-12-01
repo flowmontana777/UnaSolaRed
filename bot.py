@@ -220,7 +220,7 @@ async def notify_invoice_pending(
         customer_rows.append([InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)])
     customer_rows.extend([
         [
-            InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}"),
+            public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}"),
             InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}"),
         ],
         [InlineKeyboardButton("❌ Cancelar pago", callback_data=f"cancel_invoice:{table_name}:{invoice_id}")],
@@ -5568,7 +5568,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 return
 
             customer_keyboard = InlineKeyboardMarkup([[
-                InlineKeyboardButton("📩 CONTACTAR SOPORTE", url="https://t.me/flowmontana777")
+                public_menu_button("📩 CONTACTAR SOPORTE", url="https://t.me/flowmontana777", style="success")
             ]])
             caption = (
                 "💚 UNARED | NOTIFICACIÓN IMPORTANTE\\n\\n"
@@ -6335,7 +6335,7 @@ async def open_private_menu_from_group(update: Update, context: ContextTypes.DEF
         await message.reply_text("Abre el bot de UnaRed desde su perfil para acceder al menú.")
         return
     keyboard = InlineKeyboardMarkup([[
-        InlineKeyboardButton(
+        public_menu_button(
             "💚 Abrir menú de UnaRed",
             url=f"https://t.me/{bot_user.username}?start=grupo",
         )
@@ -6370,7 +6370,7 @@ async def welcome_new_members(update: Update, context: ContextTypes.DEFAULT_TYPE
             "abre el bot privado con el botón inferior."
         )
         keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton(
+            public_menu_button(
                 "💚 Abrir UnaRed",
                 url=f"https://t.me/{bot_user.username}?start=grupo",
             )
@@ -9964,7 +9964,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                         "Pulsa el botón para abrir el recurso."
                     ),
                     reply_markup=InlineKeyboardMarkup([[
-                        InlineKeyboardButton(f"🤖 ABRIR BOT CHECK · OPCIÓN {choice}", url=raw_link)
+                        public_menu_button(f"🤖 ABRIR BOT CHECK · OPCIÓN {choice}", url=raw_link, style="success")
                     ]]),
                     disable_web_page_preview=True,
                 )
@@ -10042,7 +10042,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                         "Utiliza el recurso para informarte sobre los trámites de tu propia licencia."
                     ),
                     reply_markup=InlineKeyboardMarkup([[
-                        InlineKeyboardButton(f"🤖 ABRIR BOT LICENCIA · OPCIÓN {choice}", url=raw_link)
+                        public_menu_button(f"🤖 ABRIR BOT LICENCIA · OPCIÓN {choice}", url=raw_link, style="success")
                     ]]),
                     disable_web_page_preview=True,
                 )
@@ -10277,8 +10277,8 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     await loading.edit_text(
                         "❌ Fondo insuficiente. Necesitas US$10.00 para enviar la solicitud.",
                         reply_markup=InlineKeyboardMarkup([
-                            [InlineKeyboardButton("➕ Recargar saldo", callback_data="wallet_topup_start")],
-                            [InlineKeyboardButton("👤 Mi perfil", callback_data="license_status")],
+                            [public_menu_button("➕ Recargar saldo", callback_data="wallet_topup_start", style="success")],
+                            [public_menu_button("👤 Mi perfil", callback_data="license_status")],
                         ]),
                     )
                     return
@@ -10387,8 +10387,8 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     await loading.edit_text(
                         "❌ Fondo insuficiente. Necesitas US$3.00 para enviar esta solicitud.",
                         reply_markup=InlineKeyboardMarkup([
-                            [InlineKeyboardButton("➕ Recargar saldo", callback_data="wallet_topup_start")],
-                            [InlineKeyboardButton("👤 Mi perfil", callback_data="ssn_status")],
+                            [public_menu_button("➕ Recargar saldo", callback_data="wallet_topup_start", style="success")],
+                            [public_menu_button("👤 Mi perfil", callback_data="ssn_status")],
                         ]),
                     )
                     return
@@ -10534,9 +10534,9 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Completa el pago desde la factura. El saldo se acreditará automáticamente "
                 "cuando WolvPay confirme el importe exacto.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("💳 Abrir factura y pagar", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("👤 Ver mi perfil", callback_data="ssn_status")],
+                    [public_menu_button("💳 Abrir factura y pagar", url=invoice_url, style="success")],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("👤 Ver mi perfil", callback_data="ssn_status")],
                 ]),
             )
         except Exception:
@@ -11417,9 +11417,9 @@ async def wolvpay_webhook(request):
                         chat_id=int(telegram_id),
                         text=customer_text,
                         reply_markup=(
-                            InlineKeyboardMarkup([[InlineKeyboardButton("📋 Ver estado de mi solicitud", callback_data="ssn_status")]])
+                            InlineKeyboardMarkup([[public_menu_button("📋 Ver estado de mi solicitud", callback_data="ssn_status")]])
                             if invoice_type == "ssn_assistance" else
-                            InlineKeyboardMarkup([[InlineKeyboardButton("👤 Ver mi perfil", callback_data="ssn_status")]])
+                            InlineKeyboardMarkup([[public_menu_button("👤 Ver mi perfil", callback_data="ssn_status")]])
                             if invoice_type == "wallet_topup" else None
                         ),
                         disable_web_page_preview=True,
