@@ -7882,7 +7882,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(
                 chat_id=int(row[0]),
-                text=(public_terminal_message("DIGITAL // APPROVED", "✅ Tu canción fue aprobada y ya está disponible en el catálogo de UnaRed.")
+                text=(public_terminal_message("DIGITAL // APROBADO", "✅ Tu canción fue aprobada y ya está disponible en el catálogo de UnaRed.")
                       if new_status == "APPROVED"
                       else public_terminal_message("DIGITAL // REVIEW", "ℹ️ Tu canción no fue aprobada para el catálogo de UnaRed."))
             )
