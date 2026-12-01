@@ -7986,7 +7986,11 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         playback_key = (update.effective_chat.id, "music_playback")
         pending_playbacks = context.user_data.setdefault("digital_playback_inflight", set())
         if playback_key in pending_playbacks:
-            return                if media_type == "document":
+            return
+        pending_playbacks.add(playback_key)
+        try:
+            try:
+                if media_type == "document":
                     media_message = await context.bot.send_document(
                         chat_id=update.effective_chat.id,
                         document=file_id,
@@ -8035,7 +8039,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             exc_info=True,
                         )
                 context.user_data["digital_last_media_message_id"] = media_message.message_id
-                context.user_data["digital_last_media_chat_id"] = current_chat_idamos una barra independiente que pueda aparentar un estado de reproducción.
+                context.user_data["digital_last_media_chat_id"] = current_chat_id
             except Exception:
                 logger.exception("No se pudo reproducir la pista digital %s.", song_id)
                 await query.message.reply_text(
