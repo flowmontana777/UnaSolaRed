@@ -8,6 +8,7 @@ from invoice_reminders import (
     defer_invoice_reminder,
     ensure_invoice_reminder_schema,
     invoice_reminder_claim_is_active,
+    mark_invoice_reminder_delivery_unknown,
     schedule_invoice_reminders,
     stop_invoice_reminders,
     stop_invoice_reminders_for_provider_status,
@@ -115,16 +116,45 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(row[0], "ACTIVE")
 
-    def test_only_verified_paid_or_expired_status_stops_provider_reminders(self):
+    def test_ambiguous_telegram_delivery_is_not_retried_automatically(self):
+        self.schedule()
+        self.db.execute(
+            "UPDATE unared_invoice_reminders SET next_at=datetime('now','-1 second')"
+        )
+        self.db.commit()
+        claim = claim_due_invoice_reminder(self.db)
+        self.assertTrue(mark_invoice_reminder_delivery_unknown(
+            self.db, "INV-1", claim["claim_token"], "Telegram send outcome unknown"
+        ))
+        self.db.commit()
+        row = self.db.execute(
+            "SELECT status, last_error, claim_token FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
+        ).fetchone()
+        self.assertEqual(row[0], "DELIVERY_UNKNOWN")
+        self.assertIn("outcome unknown", row[1])
+        self.assertIsNone(row[2])
+
+    def test_provider_active_status_cannot_stop_reminders_but_paid_can(self):
         self.schedule()
         with self.assertRaises(ValueError):
-            stop_invoice_reminders_for_provider_status(self.db, "INV-1", "CANCELLED")
+            stop_invoice_reminders_for_provider_status(self.db, "INV-1", "AWAITING_PAYMENT")
         self.assertTrue(stop_invoice_reminders_for_provider_status(self.db, "INV-1", "PAID"))
         self.db.commit()
         row = self.db.execute(
             "SELECT status, stop_reason FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
         ).fetchone()
         self.assertEqual(row, ("STOPPED", "provider_paid"))
+
+    def test_verified_nonpayable_provider_status_stops_reminders(self):
+        self.schedule()
+        self.assertTrue(stop_invoice_reminders_for_provider_status(
+            self.db, "INV-1", "CANCELLED"
+        ))
+        self.db.commit()
+        row = self.db.execute(
+            "SELECT status, stop_reason FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
+        ).fetchone()
+        self.assertEqual(row, ("STOPPED", "provider_cancelled"))
 
 
 if __name__ == "__main__":

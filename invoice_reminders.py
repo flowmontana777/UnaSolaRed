@@ -180,11 +180,27 @@ def stop_invoice_reminders(db, invoice_id, telegram_id, reason="customer_request
     return cursor.rowcount == 1
 
 
+def mark_invoice_reminder_delivery_unknown(db, invoice_id, claim_token, error):
+    """Stop after an ambiguous Telegram send so a possibly delivered alert is not duplicated."""
+    cursor = db.execute(
+        """UPDATE unared_invoice_reminders
+           SET status='DELIVERY_UNKNOWN', last_error=?, claimed_until=NULL,
+               claim_token=NULL, updated_at=CURRENT_TIMESTAMP
+           WHERE invoice_id=? AND status='ACTIVE' AND claim_token=?""",
+        (str(error)[:500], str(invoice_id), str(claim_token)),
+    )
+    return cursor.rowcount == 1
+
+
 def stop_invoice_reminders_for_provider_status(db, invoice_id, provider_status):
-    """Stop reminders after a provider status is verified as terminal."""
+    """Stop reminders after a verified provider status is no longer payable."""
     status = str(provider_status or "").upper()
-    if status not in {"PAID", "EXPIRED"}:
-        raise ValueError("Only verified PAID or EXPIRED statuses are terminal here")
+    active_statuses = {
+        "AWAITING_SELECTION", "AWAITING_PAYMENT",
+        "CONFIRMING_PAYMENT", "UNDERPAID",
+    }
+    if not status or status in active_statuses:
+        raise ValueError("Provider status is not terminal")
     cursor = db.execute(
         """UPDATE unared_invoice_reminders
            SET status='STOPPED', stop_reason=?, claimed_until=NULL,
