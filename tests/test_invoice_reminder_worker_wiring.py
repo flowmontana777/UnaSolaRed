@@ -35,6 +35,18 @@ class InvoiceReminderWorkerWiringTests(unittest.TestCase):
         self.assertIn("send_admin=False", source)
         self.assertIn("mark_invoice_reminder_delivery_unknown(", source)
 
+    def test_ambiguous_telegram_send_is_never_retried_as_a_fresh_reminder(self):
+        source = function_source = next(
+            ast.get_source_segment(SOURCE, node)
+            for node in TREE.body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == "invoice_reminder_worker"
+        )
+        self.assertIn("send_attempted = True", source)
+        self.assertIn("if send_attempted:", source)
+        self.assertIn("mark_invoice_reminder_delivery_unknown(", source)
+        self.assertIn("Telegram accepted the reminder but ledger completion was not confirmed", source)
+
     def test_worker_is_started_only_by_the_main_application(self):
         main = next(
             node for node in TREE.body

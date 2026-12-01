@@ -352,6 +352,7 @@ async def invoice_reminder_worker(application):
     }
     while True:
         claim = None
+        send_attempted = False
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("PRAGMA busy_timeout=20000")
@@ -419,6 +420,7 @@ async def invoice_reminder_worker(application):
                 continue
 
             next_reminder = int(claim["sent_count"]) + 1
+            send_attempted = True
             delivered = await notify_invoice_pending(
                 application,
                 claim["telegram_id"],
@@ -433,9 +435,18 @@ async def invoice_reminder_worker(application):
             )
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 if delivered:
-                    complete_invoice_reminder(
+                    completed = complete_invoice_reminder(
                         db, claim["invoice_id"], claim["claim_token"], next_reminder,
                     )
+                    if not completed:
+                        logger.warning(
+                            "Reminder %s was sent but its ledger claim could not be completed.",
+                            claim["invoice_id"],
+                        )
+                        mark_invoice_reminder_delivery_unknown(
+                            db, claim["invoice_id"], claim["claim_token"],
+                            "Telegram accepted the reminder but ledger completion was not confirmed",
+                        )
                 else:
                     mark_invoice_reminder_delivery_unknown(
                         db, claim["invoice_id"], claim["claim_token"],
@@ -448,10 +459,16 @@ async def invoice_reminder_worker(application):
             if claim:
                 try:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                        defer_invoice_reminder(
-                            db, claim["invoice_id"], claim["claim_token"],
-                            f"{type(exc).__name__}: {exc}",
-                        )
+                        if send_attempted:
+                            mark_invoice_reminder_delivery_unknown(
+                                db, claim["invoice_id"], claim["claim_token"],
+                                f"Reminder send outcome ambiguous: {type(exc).__name__}: {exc}",
+                            )
+                        else:
+                            defer_invoice_reminder(
+                                db, claim["invoice_id"], claim["claim_token"],
+                                f"{type(exc).__name__}: {exc}",
+                            )
                 except Exception:
                     logger.exception("Could not release failed invoice reminder claim.")
         await asyncio.sleep(10)
