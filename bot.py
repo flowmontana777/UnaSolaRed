@@ -8420,7 +8420,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "menu_tools":
         await query.answer()
         await query.message.reply_photo(
-            photo="https://i.ibb.co/b5M1gb0B/Digital-banner-design-for-Una-Red-3fa03483-2-K.jpg",
+            photo="https://i.ibb.co/tTbSCsvN/Herramientas.jpg",
             caption=(
                 "🧰 UNARED | CENTRO DE HERRAMIENTAS\n\n"
                 "Selecciona el servicio que necesitas:"
