@@ -110,14 +110,17 @@ async def find_reusable_invoice(
         # Validate provider identity and financial details before trusting ANY
         # status, including PAID. A mismatched response must never close a local
         # invoice or allow a second checkout to be created.
-        if str(invoice.get("invoice_id", invoice_id)) != str(invoice_id):
+        provider_invoice_id = invoice.get("invoice_id")
+        if provider_invoice_id is not None and str(provider_invoice_id) != str(invoice_id):
             return {"state": "blocked", "reason": "invoice_id_mismatch", "invoice_id": str(invoice_id)}
-        provider_currency = str(invoice.get("currency") or "USD").upper()
-        if provider_currency != "USD":
+        provider_currency = invoice.get("currency")
+        if provider_currency is not None and str(provider_currency).upper() != "USD":
             return {"state": "blocked", "reason": "currency_mismatch", "invoice_id": str(invoice_id)}
         provider_amount = invoice.get("amount")
-        if provider_amount is None or not _same_amount(provider_amount, amount):
+        if provider_amount is not None and not _same_amount(provider_amount, amount):
             return {"state": "blocked", "reason": "amount_mismatch", "invoice_id": str(invoice_id)}
+        if provider_status == "PAID" and provider_invoice_id is None:
+            return {"state": "blocked", "reason": "provider_identity_missing", "invoice_id": str(invoice_id)}
 
         if provider_status == "EXPIRED":
             with sqlite3.connect(database_path, timeout=20) as db:
