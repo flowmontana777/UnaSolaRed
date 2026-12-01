@@ -485,6 +485,17 @@ async def reuse_pending_invoice_if_available(message, telegram_id, table_name, s
 
     invoice_id = existing["invoice_id"]
     invoice_url = existing["invoice_url"]
+    # Cubre facturas antiguas creadas antes del sistema de recordatorios.
+    # INSERT OR IGNORE conserva una solicitud previa del cliente para detener avisos.
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute("PRAGMA busy_timeout=20000")
+            schedule_invoice_reminders(
+                db, invoice_id, table_name, telegram_id, amount,
+                service, invoice_url,
+            )
+    except Exception:
+        logger.exception("No se pudo asegurar el recordatorio de la factura reutilizada %s.", invoice_id)
     expires_line = (
         f"\n⏳ Vence: {existing['expires_at']}"
         if existing.get("expires_at") else

@@ -108,6 +108,16 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
         self.assertEqual(row[1], "customer_request")
         self.assertIsNotNone(row[2])
 
+    def test_duplicate_schedule_does_not_reactivate_customer_stopped_reminders(self):
+        self.schedule()
+        self.assertTrue(stop_invoice_reminders(self.db, "INV-1", 77))
+        self.db.commit()
+        self.assertFalse(self.schedule())
+        row = self.db.execute(
+            "SELECT status, stop_reason FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
+        ).fetchone()
+        self.assertEqual(row, ("STOPPED", "customer_request"))
+
     def test_other_customer_cannot_stop_reminders(self):
         self.schedule()
         self.assertFalse(stop_invoice_reminders(self.db, "INV-1", 88))
