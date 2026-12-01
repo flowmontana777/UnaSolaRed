@@ -7924,12 +7924,19 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for song_id, title, performer in songs
         ]
         catalog_count = len(songs)
+        current_page = catalog_offset // 20 + 1
         if catalog_offset > 0:
             previous_offset = max(0, catalog_offset - 20)
-            keyboard.append([public_menu_button("⬅️ Pistas anteriores", callback_data=f"music_catalog_page_{previous_offset}")])
+            keyboard.append([public_menu_button(
+                f"⬅️ Página {current_page - 1}",
+                callback_data=f"music_catalog_page_{previous_offset}",
+            )])
         if catalog_offset + catalog_count < total_songs:
             next_offset = catalog_offset + 20
-            keyboard.append([public_menu_button("➡️ Más pistas", callback_data=f"music_catalog_page_{next_offset}")])
+            keyboard.append([public_menu_button(
+                f"➡️ Página {current_page + 1}",
+                callback_data=f"music_catalog_page_{next_offset}",
+            )])
         keyboard.append([public_menu_button("⬅️ Volver a Modo Digital", callback_data="digital")])
         if total_songs > catalog_count:
             first_song_number = catalog_offset + 1
