@@ -502,6 +502,18 @@ async def reuse_pending_invoice_if_available(message, telegram_id, table_name, s
     if existing is None:
         return False
 
+    if existing.get("state") == "paid":
+        await message.reply_text(
+            public_terminal_message(
+                "PAGO YA REGISTRADO",
+                "WolvPay ya registra esta factura como PAGADA.\n"
+                "No crearemos otra factura ni solicitaremos un segundo pago.\n\n"
+                f"🧾 Factura: {existing.get('invoice_id', 'No disponible')}\n"
+                "Si todavía no recibiste la confirmación o entrega, contacta al equipo de UnaRed."
+            )
+        )
+        return True
+
     if existing.get("state") != "active":
         await message.reply_text(
             public_terminal_message(
