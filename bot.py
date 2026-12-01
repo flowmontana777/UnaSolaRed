@@ -516,7 +516,7 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
             message_id=message_id,
             caption=public_terminal_message(
                 "DIGITAL // REPRODUCTOR",
-                f"⏹ EFECTO VISUAL FINALIZADO\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
+                f"▰▰▰ UNARED DIGITAL AUDIO\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
                 "UNARED AUDIO SYSTEM · READY",
             ),
         )
