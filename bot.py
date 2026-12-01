@@ -7816,14 +7816,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for song_id, title, performer in songs
         ]
         keyboard.append([public_menu_button("⬅️ Volver a Modo Digital", callback_data="digital")])
-        await query.message.reply_text("🎼 UNARED | CATÁLOGO MUSICAL", reply_markup=InlineKeyboardMarkup(keyboard))
+        await query.message.reply_text(public_terminal_message("DIGITAL // CATALOG", "🎼 CATÁLOGO MUSICAL\n\nSelecciona una canción para escucharla directamente en Telegram."), reply_markup=InlineKeyboardMarkup(keyboard))
         return
 
     if choice.startswith("music_play_"):
         try:
             song_id = int(choice.rsplit("_", 1)[1])
         except ValueError:
-            await query.message.reply_text("Canción no válida.")
+            await query.message.reply_text(public_terminal_message("DIGITAL // ERROR", "Canción no válida."))
             return
         with sqlite3.connect(DATABASE_PATH) as db:
             columns = {item[1] for item in db.execute("PRAGMA table_info(digital_music)")}
@@ -7836,7 +7836,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 (song_id,),
             ).fetchone()
         if not row:
-            await query.message.reply_text("Esta canción ya no está disponible.")
+            await query.message.reply_text(public_terminal_message("DIGITAL // UNAVAILABLE", "Esta canción ya no está disponible."))
             return
         file_id, title, performer, media_type, file_name = row
         if media_type == "document":
@@ -7844,7 +7844,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 chat_id=update.effective_chat.id,
                 document=file_id,
                 filename=file_name or None,
-                caption=f"🎵 UNARED | MODO DIGITAL\n{title}",
+                caption=public_terminal_message("DIGITAL // PLAYER", f"🎵 {title}"),
             )
         else:
             await context.bot.send_audio(
@@ -7852,7 +7852,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 audio=file_id,
                 title=title,
                 performer=performer or None,
-                caption=f"🎵 UNARED | MODO DIGITAL\n{title}",
+                caption=public_terminal_message("DIGITAL // PLAYER", f"🎵 {title}"),
             )
         return
 
@@ -7882,9 +7882,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(
                 chat_id=int(row[0]),
-                text=("✅ Tu canción fue aprobada y ya está disponible en el catálogo de UnaRed."
+                text=(public_terminal_message("DIGITAL // APPROVED", "✅ Tu canción fue aprobada y ya está disponible en el catálogo de UnaRed.")
                       if new_status == "APPROVED"
-                      else "ℹ️ Tu canción no fue aprobada para el catálogo de UnaRed.")
+                      else public_terminal_message("DIGITAL // REVIEW", "ℹ️ Tu canción no fue aprobada para el catálogo de UnaRed."))
             )
         except Exception:
             logger.warning("No se pudo notificar al usuario sobre la revisión musical %s.", song_id)
