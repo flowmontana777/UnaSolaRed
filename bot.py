@@ -3561,6 +3561,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         return
 
     customer = {"username": "", "name": "", "first_seen": "", "last_seen": ""}
+    wallet_balance = Decimal("0.00")
     invoice_count = 0
     paid_count = 0
     paid_total = Decimal("0")
@@ -3573,7 +3574,9 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     recent_invoices = []
     paid_without_delivery = []
     delivery_invoice_ids = set()
+    delivery_status_by_invoice = {}
     delivery_lookup_ready = False
+    pending_delivery_actions = []
 
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
@@ -3685,11 +3688,14 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                 }
                 if {"invoice_id", "telegram_id"}.issubset(delivery_lookup_columns):
                     delivery_lookup_ready = True
-                    delivery_invoice_ids = {
-                        str(row[0]) for row in db.execute(
-                            "SELECT invoice_id FROM invoice_delivery_status WHERE telegram_id=?",
-                            (telegram_id,),
-                        ).fetchall()
+                    delivery_rows_all = db.execute(
+                        "SELECT invoice_id, status FROM invoice_delivery_status WHERE telegram_id=?",
+                        (telegram_id,),
+                    ).fetchall()
+                    delivery_invoice_ids = {str(row[0]) for row in delivery_rows_all}
+                    delivery_status_by_invoice = {
+                        str(row[0]): str(row[1] or "").strip().upper()
+                        for row in delivery_rows_all
                     }
 
             for table in INVOICE_TABLES:
@@ -3730,10 +3736,19 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
                         paid_count += 1
                         if amount_label != "N/D" and amount_value >= 0:
                             paid_total += amount_value
-                        if delivery_lookup_ready and "invoice_id" in columns and str(invoice_id) not in delivery_invoice_ids:
-                            paid_without_delivery.append((
-                                str(created_at or ""), str(table), str(invoice_id), amount_label
-                            ))
+                        if delivery_lookup_ready and "invoice_id" in columns:
+                            delivery_state = delivery_status_by_invoice.get(str(invoice_id), "")
+                            if not delivery_state:
+                                paid_without_delivery.append((
+                                    str(created_at or ""), str(table), str(invoice_id), amount_label
+                                ))
+                                pending_delivery_actions.append((
+                                    str(created_at or ""), str(table), str(invoice_id), amount_label
+                                ))
+                            elif delivery_state == "RETRY_READY":
+                                pending_delivery_actions.append((
+                                    str(created_at or ""), str(table), str(invoice_id), amount_label
+                                ))
     except sqlite3.Error:
         logger.exception("No se pudo construir la ficha administrativa del cliente %s.", telegram_id)
         await update.effective_message.reply_text(
@@ -3791,6 +3806,23 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         f"• {service_labels.get(table_name, table_name)} · Factura #{invoice_id} · {amount_label} · {created_at or 'Fecha N/D'}"
         for created_at, table_name, invoice_id, amount_label in sorted(
             paid_without_delivery, key=lambda item: item[0], reverse=True
+        )[:10]
+    ]
+    pending_invoice_lines = [
+        f"• {service_labels.get(table_name, table_name)} · Factura #{invoice_id} · "
+        f"{status_labels.get(state, state.title())} · {amount_label} · {created_at or 'Fecha N/D'}"
+        for created_at, table_name, invoice_id, state, amount_label in sorted(
+            recent_invoices,
+            key=lambda item: item[0],
+            reverse=True,
+        )
+        if state in {"PENDING", "CONFIRMING_PAYMENT", "PAYMENT_DETECTED", "UNDERPAID", "INCOMPLETE", "PAYMENT_PROCESSING"}
+    ][:10]
+    pending_delivery_lines = [
+        f"• {service_labels.get(table_name, table_name)} · Factura #{invoice_id} · "
+        f"{amount_label} · {'REINTENTO AUTORIZADO' if delivery_status_by_invoice.get(invoice_id) == 'RETRY_READY' else 'PAGO CONFIRMADO / SIN ENTREGA'}"
+        for created_at, table_name, invoice_id, amount_label in sorted(
+            pending_delivery_actions, key=lambda item: item[0], reverse=True
         )[:10]
     ]
     delivery_labels = {
@@ -3890,6 +3922,10 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         + ("\n".join(invoice_history_lines) if invoice_history_lines else "• Sin facturas localizadas") +
         "\n\n▸ PAGADAS SIN REGISTRO DE ENTREGA\n"
         + ("\n".join(paid_without_delivery_lines) if paid_without_delivery_lines else "• No se detectan facturas pagadas sin registro de entrega") +
+        "\n\n▸ FACTURAS PENDIENTES DE PAGO\n"
+        + ("\n".join(pending_invoice_lines) if pending_invoice_lines else "• No hay facturas pendientes de pago") +
+        "\n\n▸ ENTREGAS PENDIENTES / AUTORIZADAS\n"
+        + ("\n".join(pending_delivery_lines) if pending_delivery_lines else "• No hay entregas listas para ejecutar") +
         "\n\n▸ ESTADO ACTUAL DE ENTREGAS\n"
         + ("\n".join(delivery_summary_lines) if delivery_summary_lines else "• Sin estados de entrega registrados") +
         "\n\n▸ RECONCILIACIÓN POR FACTURA (ÚLTIMAS 8)\n"
@@ -3901,11 +3937,25 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         "\n\n▸ ACTIVIDAD RECIENTE\n"
         + ("\n".join(activity_lines) if activity_lines else "• Sin actividad registrada")
     )
+    delivery_buttons = [
+        [InlineKeyboardButton(
+            f"📦 ENTREGAR · #{invoice_id}",
+            callback_data=f"delivered:{invoice_id}",
+        )]
+        for created_at, table_name, invoice_id, amount_label in sorted(
+            pending_delivery_actions, key=lambda item: item[0], reverse=True
+        )[:5]
+    ]
     keyboard = InlineKeyboardMarkup(
         customer_action_rows(telegram_id, customer["name"] or "Cliente", customer["username"])
+        + delivery_buttons
         + [[InlineKeyboardButton("‹ VOLVER A CLIENTES", callback_data="admin_customers")],
            [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")]]
     )
+    # Telegram limita los mensajes de texto a 4096 caracteres. Mantener margen
+    # para la cabecera Retro Terminal que agrega present_admin_text_report().
+    if len(report) > 3500:
+        report = report[:3400].rsplit("\n", 1)[0] + "\n\n⚠️ FICHA RESUMIDA: abre los módulos de facturación y entregas para consultar el historial completo."
     await present_admin_text_report(update, report, keyboard)
 
 def fetch_latest_customer_interaction_rows(db, owner_id):
