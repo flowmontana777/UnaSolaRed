@@ -7865,7 +7865,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ).fetchall()
         if not songs:
             await query.message.reply_text(
-                "🎵 El catálogo todavía está vacío. Puedes enviar una canción para que UnaRed la revise.",
+                public_terminal_message(
+                    "DIGITAL // CATÁLOGO VACÍO",
+                    "📡 SIN PISTAS DISPONIBLES\n\n"
+                    "El catálogo todavía no tiene canciones aprobadas.\n"
+                    "Puedes enviar una pista para revisión de UnaRed.\n\n"
+                    "AUDIO SYSTEM · EN ESPERA",
+                ),
                 reply_markup=digital_music_menu(),
             )
             return
