@@ -486,11 +486,11 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
             current = f"{elapsed // 60:02d}:{elapsed % 60:02d}"
             total = f"{int(duration) // 60:02d}:{int(duration) % 60:02d}"
             wave = frames[(elapsed // interval) % len(frames)]
-            await bot.edit_message_text(
+            await bot.edit_message_caption(
                 chat_id=chat_id,
                 message_id=message_id,
-                text=public_terminal_message(
-                    "DIGITAL // VISUALIZER",
+                caption=public_terminal_message(
+                    "DIGITAL // REPRODUCTOR",
                     f"🟢 NOW PLAYING\n\n"
                     f"🎵 {safe_title}\n"
                     f"👤 {safe_performer}\n\n"
@@ -508,13 +508,13 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
         return
 
     try:
-        await bot.edit_message_text(
+        await bot.edit_message_caption(
             chat_id=chat_id,
             message_id=message_id,
-            text=public_terminal_message(
-                "DIGITAL // VISUALIZER",
-                f"⏹ VISUALIZADOR FINALIZADO\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
-                "La pista fue enviada al reproductor nativo de Telegram.",
+            caption=public_terminal_message(
+                "DIGITAL // REPRODUCTOR",
+                f"⏹ REPRODUCCIÓN FINALIZADA\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
+                "UNARED AUDIO SYSTEM · READY",
             ),
         )
     except Exception:
@@ -7930,30 +7930,33 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 audio=file_id,
                 title=title,
                 performer=performer or None,
-                caption=public_terminal_message("DIGITAL // REPRODUCTOR", f"🎵 {title}"),
+                caption=public_terminal_message(
+                    "DIGITAL // REPRODUCTOR",
+                    f"🟢 NOW PLAYING\n\n🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
+                    "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
+                    "UNARED AUDIO SYSTEM · LIVE",
+                ),
             )
             audio_duration = getattr(getattr(audio_message, "audio", None), "duration", 0)
             if audio_duration and int(audio_duration) > 0:
-                visualizer_message = await context.bot.send_message(
-                    chat_id=update.effective_chat.id,
-                    text=public_terminal_message(
-                        "DIGITAL // VISUALIZER",
-                        f"🟢 NOW PLAYING\n\n🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
-                        "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
-                        "UNARED AUDIO SYSTEM · LIVE",
-                    ),
-                )
                 context.application.create_task(
                     animate_music_visualizer(
                         context.bot,
                         update.effective_chat.id,
-                        visualizer_message.message_id,
+                        audio_message.message_id,
                         title,
                         performer,
                         audio_duration,
                     ),
                     name=f"music-visualizer-{song_id}",
                 )
+        # Telegram no permite convertir un mensaje de texto en un mensaje de audio.
+        # Enviamos primero el reproductor y retiramos el catálogo anterior para que
+        # el usuario vea una sola tarjeta: el audio nativo con su visualizador en el caption.
+        try:
+            await query.message.delete()
+        except Exception:
+            logger.debug("No se pudo retirar el catálogo tras iniciar la reproducción.", exc_info=True)
         return
 
     if choice.startswith("music_approve_") or choice.startswith("music_reject_"):
