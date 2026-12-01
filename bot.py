@@ -5235,7 +5235,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     (invoice_id,),
                 )
                 customer_text = public_terminal_message("REQUEST STATUS", (
-                    "⌛️ UNARED | SOLICITUD EN PROCESO\n\n"
+                    "⌛️ UNARED | SOLICITUD EN PROCESO\\n\\n"
                     "Tu pago fue confirmado y nuestro equipo está trabajando en tu solicitud. "
                     "Te avisaremos cuando esté completada."
                 ))
@@ -5248,7 +5248,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     (invoice_id,),
                 )
                 customer_text = public_terminal_message("REQUEST STATUS", (
-                    "✅ UNARED | SOLICITUD COMPLETADA\n\n"
+                    "✅ UNARED | SOLICITUD COMPLETADA\\n\\n"
                     "Tu solicitud de orientación fue completada. Para recuperar tu SSN, utiliza los canales oficiales de la SSA: "
                     "https://t.me/ForestSearch4_bot?start=r_5864523026"
                 ))
@@ -5261,7 +5261,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             main_bot = context.application.bot_data.get("main_bot") or context.application.bot
             await notify_order_status_once(main_bot, invoice_id, int(telegram_id), target_status, customer_text)
             await query.message.reply_text(
-                "✅ Estado actualizado: " + ("EN PROCESO" if target_status == "PROCESSING" else "COMPLETADA") + f"\nFactura: {invoice_id}"
+                "✅ Estado actualizado: " + ("EN PROCESO" if target_status == "PROCESSING" else "COMPLETADA") + f"\\nFactura: {invoice_id}"
             )
             await query.message.edit_reply_markup(reply_markup=keyboard)
         except Exception:
@@ -6082,13 +6082,13 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 return
             safe_error = " ".join(str(error or "Sin detalle").split())[:220]
             confirm_text = (
-                "⚠️ UNARED // CONFIRMAR REENVÍO\n"
-                "━━━━━━━━━━━━━━━━━━━━\n"
-                f"Registro fallido: #{notification_id}\n"
-                f"Cliente Telegram: {telegram_id}\n"
-                f"Fecha del intento: {created_at or 'N/D'}\n"
-                f"Error registrado: {safe_error}\n\n"
-                "¿Confirmas enviar una nueva notificación a este cliente?\n\n"
+                "⚠️ UNARED // CONFIRMAR REENVÍO\\n"
+                "━━━━━━━━━━━━━━━━━━━━\\n"
+                f"Registro fallido: #{notification_id}\\n"
+                f"Cliente Telegram: {telegram_id}\\n"
+                f"Fecha del intento: {created_at or 'N/D'}\\n"
+                f"Error registrado: {safe_error}\\n\\n"
+                "¿Confirmas enviar una nueva notificación a este cliente?\\n\\n"
                 "IMPORTANTE: si el intento anterior terminó por un tiempo de espera, "
                 "Telegram pudo haberlo entregado aunque no recibimos confirmación. "
                 "Un reintento podría duplicar el aviso."
@@ -6141,7 +6141,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 public_menu_button("📩 CONTACTAR SOPORTE", url="https://t.me/flowmontana777", style="success")
             ]])
             caption = (
-                "💚 UNARED | NOTIFICACIÓN IMPORTANTE\n\n"
+                "💚 UNARED | NOTIFICACIÓN IMPORTANTE\\n\\n"
                 "Tenemos una notificación para ti. "
                 "Pulsa el botón de abajo para contactar con nuestro administrador."
             )
