@@ -8,7 +8,7 @@ SOURCE = (Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="ut
 class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
     def test_public_buttons_keep_original_balanced_color_rules(self):
         start = SOURCE.index("def public_menu_button(")
-        end = SOURCE.index("\\n\\ndef public_terminal_message", start)
+        end = SOURCE.index("\n\ndef public_terminal_message", start)
         helper = SOURCE[start:end]
         self.assertNotIn("primary_sections", helper)
         self.assertNotIn("if style is None and callback_data and not action.startswith(", helper)
