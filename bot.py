@@ -10160,7 +10160,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["wallet_topup_step"] = "amount"
         await query.message.reply_text(
             public_terminal_message(
-                "NOKIA // WALLET",
+                "UNARED // WALLET",
                 "UNARED\n\n"
                 "SELECCIONA EL MONTO\n"
                 "--------------------\n"
@@ -10186,7 +10186,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["wallet_topup_step"] = "amount"
         await query.message.reply_text(
             public_terminal_message(
-                "NOKIA // INPUT",
+                "UNARED // INPUT",
                 "INTRODUCE TU MONTO EN USD\n"
                 "MIN: 5.00 / MAX: 5000.00\n\n"
                 "Ejemplo: 25.00\n"
@@ -10199,7 +10199,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer("Recarga cancelada.")
         context.user_data.pop("wallet_topup_step", None)
         await query.message.reply_text(
-            public_terminal_message("NOKIA // CANCEL", "OPERACION CANCELADA."),
+            public_terminal_message("UNARED // CANCEL", "OPERACION CANCELADA."),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("◂ VOLVER A MI PERFIL", callback_data="ssn_status")]
             ]),
@@ -11392,7 +11392,7 @@ async def create_wallet_topup_invoice(message, context, user, amount):
     amount_text = format(amount, ".2f")
     progress_message = await message.reply_text(
         public_terminal_message(
-            "NOKIA // RECARGA",
+            "UNARED // RECARGA",
             "UNARED\n\n"
             f"MONTO: USD {amount_text}\n"
             "ESTADO: CONECTANDO A WOLVPAY...\n\n"
@@ -11411,7 +11411,7 @@ async def create_wallet_topup_invoice(message, context, user, amount):
 
         await progress_message.edit_text(
             public_terminal_message(
-                "NOKIA // GENERANDO",
+                "UNARED // GENERANDO",
                 "UNARED\n\n"
                 f"MONTO: USD {amount_text}\n"
                 "WOLVPAY: PROCESANDO...\n"
@@ -11449,7 +11449,7 @@ async def create_wallet_topup_invoice(message, context, user, amount):
         context.user_data.pop("wallet_topup_step", None)
         await progress_message.edit_text(
             public_terminal_message(
-                "NOKIA // FACTURA LISTA",
+                "UNARED // FACTURA LISTA",
                 "UNARED\n\n"
                 "RECARGA CREADA\n"
                 f"MONTO: USD {amount_text}\n"
@@ -11481,7 +11481,7 @@ async def create_wallet_topup_invoice(message, context, user, amount):
         try:
             await progress_message.edit_text(
                 public_terminal_message(
-                    "NOKIA // ERROR",
+                    "UNARED // ERROR",
                     "NO SE PUDO CONFIRMAR LA FACTURA.\n\n"
                     "No vuelvas a enviar el monto todavía. Contacta a UnaRed para comprobar "
                     "si WolvPay llegó a crearla. Tu saldo no fue modificado."
@@ -11814,7 +11814,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except (InvalidOperation, ValueError):
             await update.message.reply_text(
                 public_terminal_message(
-                    "NOKIA // INVALID INPUT",
+                    "UNARED // INVALID INPUT",
                     "MONTO NO VALIDO.\n\n"
                     "Introduce una cantidad entre USD 5.00 y USD 5,000.00.\n"
                     "Ejemplo: 25.00"
