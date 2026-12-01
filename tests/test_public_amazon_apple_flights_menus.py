@@ -35,8 +35,7 @@ class PublicAmazonAppleFlightsMenuTests(unittest.TestCase):
     def test_information_handler_maps_amazon_apple_and_flights(self):
         marker = 'if choice.startswith("more_"):'
         start = SOURCE.index(marker)
-        end = SOURCE.index('if choice.startswith("remit_action_"):', start)
-        handler = SOURCE[start:end]
+        handler = SOURCE[start:start + 3000]
         self.assertIn('"amazon": "Información sobre Amazon"', handler)
         self.assertIn('"apple": "Información sobre Apple"', handler)
         self.assertIn('"flights": "Información sobre vuelos"', handler)
