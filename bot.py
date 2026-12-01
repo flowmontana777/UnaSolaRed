@@ -6414,10 +6414,14 @@ def clear_public_main_cover_file_id():
 async def send_public_main_menu(message, user):
     """Envía la portada y el menú; reutiliza el file_id para que la imagen cargue rápido."""
     welcome = (
-        "💚 UNARED | LA RED QUE MUEVE TU DINERO\n\n"
-        "Todos tus servicios en un solo lugar.\n"
-        "Selecciona la opción que necesitas y nuestro equipo "
-        "recibirá tu solicitud.\n\n"
+        "╔════════════════════════════╗\n"
+        "║     UNARED // NETWORK      ║\n"
+        "╚════════════════════════════╝\n"
+        "▸ LA RED QUE MUEVE TU DINERO\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "▸ SYSTEM: ONLINE\n"
+        "▸ ACCESO: CATÁLOGO PRINCIPAL\n\n"
+        "Selecciona un módulo para continuar.\n"
     )
     keyboard = main_menu(user)
     timeouts = {
