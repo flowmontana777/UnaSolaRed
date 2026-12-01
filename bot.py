@@ -33,6 +33,7 @@ from telegram import (
 from telegram.constants import KeyboardButtonStyle
 from telegram.ext import (
     Application,
+    ApplicationHandlerStop,
     CommandHandler,
     CallbackQueryHandler,
     MessageHandler,
@@ -1348,6 +1349,77 @@ def log_customer_interaction(user, button_key):
             button_key,
         )
 
+def get_public_bot_maintenance():
+    """Lee el interruptor persistente del bot público; por defecto permanece activo."""
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=10) as db:
+            db.execute("PRAGMA busy_timeout=10000")
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_runtime_settings'"
+            ).fetchone()
+            if not exists:
+                return False
+            row = db.execute(
+                "SELECT setting_value FROM unared_runtime_settings WHERE setting_key='public_bot_maintenance'"
+            ).fetchone()
+            return str(row[0]).strip().lower() in ("1", "true", "on", "enabled") if row else False
+    except sqlite3.Error:
+        logger.exception("No se pudo consultar el estado de mantenimiento del bot público.")
+        # Ante un fallo de lectura no bloquear las compras por una bandera desconocida.
+        return False
+
+
+def set_public_bot_maintenance(enabled, admin_id):
+    """Guarda el estado del bot público y quién activó el cambio."""
+    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+        db.execute("PRAGMA busy_timeout=20000")
+        db.execute("""CREATE TABLE IF NOT EXISTS unared_runtime_settings (
+            setting_key TEXT PRIMARY KEY,
+            setting_value TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_by TEXT NOT NULL DEFAULT ''
+        )""")
+        db.execute(
+            """INSERT INTO unared_runtime_settings
+               (setting_key, setting_value, updated_at, updated_by)
+               VALUES ('public_bot_maintenance', ?, CURRENT_TIMESTAMP, ?)
+               ON CONFLICT(setting_key) DO UPDATE SET
+                 setting_value=excluded.setting_value,
+                 updated_at=CURRENT_TIMESTAMP,
+                 updated_by=excluded.updated_by""",
+            ("1" if enabled else "0", str(admin_id)),
+        )
+
+
+async def public_bot_maintenance_gate(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Detiene las interacciones privadas del público sin afectar el bot administrador."""
+    chat = update.effective_chat
+    user = update.effective_user
+    if not chat or chat.type != "private" or is_admin(user):
+        return
+    if not get_public_bot_maintenance():
+        return
+
+    if update.callback_query:
+        await update.callback_query.answer("UNARED // MANTENIMIENTO ACTIVO", show_alert=True)
+    else:
+        message = update.effective_message
+        if message:
+            await message.reply_text(
+                "╔════════════════════════════╗\n"
+                "║       UNARED // SYSTEM     ║\n"
+                "╚════════════════════════════╝\n\n"
+                "⚠ ACCESO TEMPORALMENTE SUSPENDIDO\n"
+                "▸ ESTADO: MANTENIMIENTO ACTIVO\n"
+                "▸ MÓDULO: BOT PRINCIPAL\n\n"
+                "Estamos actualizando el sistema para ofrecerte una mejor experiencia.\n"
+                "Tus solicitudes y compras estarán disponibles cuando el servicio vuelva a estar ONLINE.\n\n"
+                "⌁ INTENTA DE NUEVO MÁS TARDE\n"
+                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            )
+    raise ApplicationHandlerStop
+
+
 def is_admin(user):
     # Únicamente la cuenta propietaria puede ver y usar el panel.
     return bool(user and str(user.id) == BOT_OWNER_ID)
@@ -1397,6 +1469,13 @@ async def publish_channel_menu(update: Update, context: ContextTypes.DEFAULT_TYP
         )
 
 def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=None, health_alert_count=None):
+    # El interruptor controla únicamente el bot público; esta consola permanece operativa.
+    maintenance_enabled = get_public_bot_maintenance()
+    maintenance_label = (
+        "⛔ DESACTIVAR MANTENIMIENTO" if maintenance_enabled
+        else "⚡ ACTIVAR MANTENIMIENTO"
+    )
+    maintenance_style = "success" if maintenance_enabled else "danger"
     # Una acción por fila para que Telegram no recorte los textos en pantallas estrechas.
     paid_label = "◉ PAGADAS SIN ENTREGA" if paid_without_delivery is None else f"◉ PAGADAS SIN ENTREGA · {paid_without_delivery}"
     review_label = "⚠ REVISIÓN / REINTENTO" if delivery_review_count is None else f"⚠ REVISIÓN / REINTENTO · {delivery_review_count}"
@@ -1405,6 +1484,7 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
         else ("⌁ DIAGNÓSTICO" if health_alert_count is None else "✓ DIAGNÓSTICO · OK")
     )
     return InlineKeyboardMarkup([
+        [InlineKeyboardButton(maintenance_label, callback_data="admin_maintenance_toggle", style=maintenance_style)],
         [
             InlineKeyboardButton("▥ ESTADÍSTICAS", callback_data="admin_stats", style="success"),
             InlineKeyboardButton("♙ CLIENTES", callback_data="admin_customers"),
@@ -2971,6 +3051,8 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "╚══════════════════════╝\n"
         "▸ SYSTEM: ONLINE   ▸ ACCESS: ROOT\n"
         "▸ MODE: RETRO TERMINAL / CYBERPUNK\n"
+        + ("▸ PUBLIC BOT: MAINTENANCE\n" if get_public_bot_maintenance() else "▸ PUBLIC BOT: ONLINE\n")
+        + "▸ ADMIN BOT: ONLINE\n"
         "▸ WOLVPAY: /reenviarconfirmacion ID_FACTURA (solo FAILED)\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         "CONSOLA PRIVADA DE CONTROL\n"
@@ -4327,13 +4409,24 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     # Navegación del panel: procesar primero los botones admin_.
     if query.data in {
-        "admin_home", "admin_stats", "admin_stats_more", "admin_alert_priority", "admin_invoice_reconciliation", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
+        "admin_home", "admin_maintenance_toggle", "admin_stats", "admin_stats_more", "admin_alert_priority", "admin_invoice_reconciliation", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:", "admin_notification_history:", "admin_invoice_reconciliation:", "admin_invoice_reconciliation_export:")):
         await query.answer()
         if query.data != "admin_search_prompt":
             context.user_data.pop("admin_customer_search_pending", None)
+        if query.data == "admin_maintenance_toggle":
+            try:
+                enabled = not get_public_bot_maintenance()
+                set_public_bot_maintenance(enabled, update.effective_user.id)
+                await admin_panel(update, context)
+            except Exception:
+                logger.exception("No se pudo cambiar el modo mantenimiento del bot público.")
+                await query.message.reply_text(
+                    "⚠️ SYSTEM ERROR // No se pudo cambiar el estado. Revisa los registros."
+                )
+            return
         try:
             admin_routes = {
                 "admin_home": admin_panel,
@@ -11348,6 +11441,8 @@ async def stop_webhook_server(application):
 
 def build_main_application():
     app = Application.builder().token(TOKEN).build()
+    # Este filtro corre antes de cualquier flujo público y no se registra en ADMIN_BOT_TOKEN.
+    app.add_handler(TypeHandler(Update, public_bot_maintenance_gate), group=-2)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("menu", publish_group_menu))
     app.add_handler(CommandHandler("publicar_canal", publish_channel_menu))
