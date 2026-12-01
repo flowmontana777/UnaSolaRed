@@ -6617,8 +6617,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/JjrJPb5D/585027523-1795792703954278.jpg",
-            caption=(
-                "💚 UNARED | BOT EXTRATO BANCARIO\n\n"
+            caption=public_terminal_message(
+                "BOT EXTRATO",
+                "💚 BOT EXTRATO BANCARIO\n\n"
                 "Servicio para gestionar extractos de cuentas propias o cuentas con autorización del titular.\n\n"
                 "💵 Precio: US$45"
             ),
@@ -6633,18 +6634,21 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if choice == "bothelp_statement":
         await query.answer()
-        await query.message.reply_text(
-            "❓ AYUDA | BOT EXTRATO BANCARIO\n\n"
+        await query.message.reply_text(public_terminal_message(
+            "BOT EXTRATO // AYUDA",
             "El servicio es únicamente para cuentas propias o autorizadas. "
             "Nunca compartas contraseñas, PIN, CVV ni códigos de verificación. "
             "El equipo te indicará los documentos y pasos necesarios por un canal seguro."
-        )
+        ))
         return
 
     if choice == "botbuy_statement":
         await query.answer()
         if not WOLVPAY_API_KEY:
-            await query.message.reply_text("El pago automático no está configurado. Contacta al equipo.")
+            await query.message.reply_text(public_terminal_message(
+                "PAYMENT SYSTEM",
+                "⚠ El pago automático no está configurado. Contacta al equipo para continuar."
+            ))
             return
         user = update.effective_user
         try:
@@ -6678,7 +6682,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, "45", "BOT EXTRATO BANCARIO", "bank_statement_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
             await query.message.reply_text(
-                f"💚 UNARED | FACTURA\nProducto: BOT EXTRATO BANCARIO\nImporte: US$45\nFactura: {invoice_id}\n\nEl servicio se procesa tras verificar el pago y revisar la autorización.",
+                public_terminal_message(
+                    "INVOICE",
+                    f"💚 FACTURA CREADA\nProducto: BOT EXTRATO BANCARIO\nImporte: US$45\nFactura: {invoice_id}\n\nEl servicio se procesa tras verificar el pago y revisar la autorización."
+                ),
                 reply_markup=InlineKeyboardMarkup([
                     [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
                     [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
