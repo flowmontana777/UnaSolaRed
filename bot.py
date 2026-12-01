@@ -7829,32 +7829,31 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )""")
             banner = db.execute("SELECT file_id FROM digital_banner WHERE id = 1").fetchone()
 
-        # Primero intenta usar el file_id guardado por Telegram; si no existe
-        # o queda inválido, utiliza la portada fija configurada en el código.
+        # La nueva portada oficial se prioriza sobre cualquier file_id antiguo guardado.
         banner_file_id = banner[0].strip() if banner and banner[0] else ""
-        banner_url = "https://i.ibb.co/C5NDDGjZ/743800-F9-4-E12-4093-91-E2-4-F05-EB16161-E.png"
-        if banner_file_id and not banner_file_id.startswith(("http://", "https://")):
-            try:
-                await query.message.reply_photo(
-                    photo=banner_file_id,
-                    caption=digital_caption,
-                    reply_markup=digital_music_menu(),
-                )
-                logger.info("Banner de Modo Digital enviado usando file_id guardado.")
-                await remove_previous_digital_message(query.message)
-                return
-            except Exception:
-                logger.exception("Falló el file_id guardado; se usará la portada fija.")
+        banner_url = "https://i.ibb.co/jZ4Rs0wZ/music.jpg"
         try:
             await query.message.reply_photo(
                 photo=banner_url,
                 caption=digital_caption,
                 reply_markup=digital_music_menu(),
             )
-            logger.info("Banner de Modo Digital enviado desde la URL fija.")
+            logger.info("Nueva portada de Modo Digital enviada desde la URL oficial.")
             await remove_previous_digital_message(query.message)
         except Exception:
-            logger.exception("No se pudo enviar la portada fija de Modo Digital.")
+            logger.exception("No se pudo enviar la nueva portada de Modo Digital.")
+            if banner_file_id and not banner_file_id.startswith(("http://", "https://")):
+                try:
+                    await query.message.reply_photo(
+                        photo=banner_file_id,
+                        caption=digital_caption,
+                        reply_markup=digital_music_menu(),
+                    )
+                    logger.info("Se utilizó el file_id guardado como respaldo de la portada.")
+                    await remove_previous_digital_message(query.message)
+                    return
+                except Exception:
+                    logger.exception("También falló el file_id de respaldo de Modo Digital.")
             await query.message.reply_text(
                 public_terminal_message(
                     "DIGITAL // PORTADA",
