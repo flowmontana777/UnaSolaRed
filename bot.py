@@ -394,12 +394,22 @@ async def invoice_reminder_worker(application):
                 continue
 
             invoice = payload.get("data") or payload
-            provider_status = str(invoice.get("status", "")).upper()
+            provider_status = str(invoice.get("status", "")).strip().upper().replace(" ", "_")
+            if provider_status == "PAYMENT_DETECTED":
+                provider_status = "CONFIRMING_PAYMENT"
+            elif provider_status == "PAYMENT_RECEIVED":
+                provider_status = "PAID"
             if provider_status in {"PAID", "EXPIRED"}:
                 with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                     stop_invoice_reminders_for_provider_status(
                         db, claim["invoice_id"], provider_status,
                     )
+                continue
+
+            if provider_status == "CONFIRMING_PAYMENT":
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    ensure_invoice_reminder_schema(db)
+                    stop_invoice_reminders_for_provider_status(db, claim["invoice_id"], provider_status)
                 continue
 
             if provider_status not in active_provider_statuses:
@@ -11748,7 +11758,11 @@ async def wolvpay_webhook(request):
                     return web.Response(status=502, text="Could not verify invoice.")
         invoice = invoice_payload.get("data") or invoice_payload
         verified_amount = Decimal(str(invoice.get("amount", "0")))
-        provider_status = str(invoice.get("status", "")).upper()
+        provider_status = str(invoice.get("status", "")).strip().upper().replace(" ", "_")
+        if provider_status == "PAYMENT_DETECTED":
+            provider_status = "CONFIRMING_PAYMENT"
+        elif provider_status == "PAYMENT_RECEIVED":
+            provider_status = "PAID"
         event_amount = event.get("amount")
         if (
             str(invoice.get("invoice_id", invoice_id)) != invoice_id
@@ -11760,16 +11774,24 @@ async def wolvpay_webhook(request):
             return web.Response(status=400, text="Invoice verification mismatch.")
 
         if provider_status != "PAID":
+            if provider_status == "CONFIRMING_PAYMENT":
+                try:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        ensure_invoice_reminder_schema(db)
+                        stop_invoice_reminders_for_provider_status(db, invoice_id, provider_status)
+                except sqlite3.Error:
+                    logger.exception("Could not stop reminders after WolvPay detected payment for %s.", invoice_id)
+                    return web.Response(status=500, text="Could not stop payment reminders.")
             if str(current_status or "").upper() == "PAID":
                 return web.Response(status=200, text="Invoice already paid locally; stale intermediate status ignored.")
             intermediate_statuses = {
                 "CONFIRMING_PAYMENT": (
-                    "⌛️ PAGO EN CONFIRMACIÓN | UNARED",
-                    "WolvPay detectó tu pago. Está esperando confirmaciones de la red blockchain. "
-                    "No necesitas volver a pagar; UnaRed te avisará cuando quede confirmado.",
-                    "⌛️ PAGO EN CONFIRMACIÓN | UNARED",
-                    "WolvPay detectó un pago para esta factura, pero todavía espera confirmaciones blockchain. "
-                    "No entregar ni acreditar saldo hasta recibir PAID.",
+                    "💚 PAYMENT DETECTED | UNARED",
+                    "WolvPay detectó tu pago y lo está procesando. No vuelvas a pagar ni generes otra factura. "
+                    "Te avisaremos cuando WolvPay confirme PAYMENT RECEIVED.",
+                    "💚 PAYMENT DETECTED | UNARED",
+                    "WolvPay detectó el pago y está esperando la confirmación final. "
+                    "No entregar ni acreditar saldo hasta recibir PAYMENT RECEIVED (PAID).",
                 ),
                 "UNDERPAID": (
                     "⚠️ PAGO INCOMPLETO | UNARED",
@@ -12010,16 +12032,16 @@ async def wolvpay_webhook(request):
                 db.commit()
             if claimed.rowcount == 1:
                 try:
-                    await application.bot.send_message(
+                    await application.bot.send_photo(
                         chat_id=int(telegram_id),
-                        text=customer_text,
+                        photo=payment_image_url,
+                        caption=customer_text,
                         reply_markup=(
                             InlineKeyboardMarkup([[public_menu_button("📋 Ver estado de mi solicitud", callback_data="ssn_status")]])
                             if invoice_type == "ssn_assistance" else
                             InlineKeyboardMarkup([[public_menu_button("👤 Ver mi perfil", callback_data="ssn_status")]])
                             if invoice_type == "wallet_topup" else None
                         ),
-                        disable_web_page_preview=True,
                     )
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute(
