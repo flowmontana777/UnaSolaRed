@@ -6875,65 +6875,74 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 def build_username_profile_banner(username):
-    """Crea la identidad del cliente sobre el arte oficial de UnaRed."""
+    """Genera el banner oficial de UnaRed con el @username grande en la pizarra."""
     from pathlib import Path
     from PIL import Image, ImageDraw, ImageFont
-    from urllib.request import urlopen
+    from urllib.request import Request, urlopen
 
     clean_username = str(username or "").strip().lstrip("@")
     display_username = f"@{clean_username}" if clean_username else "USUARIO NO CONFIGURADO"
     template_url = "https://i.ibb.co/KcZybBWP/perfil.jpg"
-    template_cache = "/tmp/unared-profile-template.jpg"
+    template_cache = Path("/tmp/unared-profile-template.jpg")
 
+    image = None
     try:
-        if not os.path.exists(template_cache):
-            with urlopen(template_url, timeout=10) as response:
-                with open(template_cache, "wb") as template_file:
-                    template_file.write(response.read())
-        image = Image.open(template_cache).convert("RGB")
+        if not template_cache.is_file() or template_cache.stat().st_size < 10_000:
+            request = Request(template_url, headers={"User-Agent": "UnaRedBot/1.0"})
+            with urlopen(request, timeout=20) as response:
+                image_bytes = response.read()
+            template_cache.write_bytes(image_bytes)
+        with Image.open(template_cache) as source_image:
+            source_image.verify()
+        with Image.open(template_cache) as source_image:
+            image = source_image.convert("RGB")
     except Exception:
-        image = Image.new("RGB", (1280, 520), "#080b09")
-        fallback_draw = ImageDraw.Draw(image)
-        fallback_draw.rounded_rectangle((24, 24, 1256, 496), radius=20, outline="#a8e63a", width=4)
-        fallback_draw.rectangle((48, 48, 1232, 472), fill="#101510")
+        logger.exception("No se pudo cargar la plantilla oficial de perfil desde ImgBB")
+        # Nunca enviar una imagen vacía: si la plantilla no está disponible,
+        # el caller activará el perfil de texto y conservará todos sus botones.
+        raise RuntimeError("No se pudo cargar la plantilla oficial de perfil")
 
     width, height = image.size
     draw = ImageDraw.Draw(image)
 
-    # Buscar una fuente TrueType incluida con Pillow; no caer en la fuente bitmap diminuta.
+    # Pillow >=10 incluye una fuente escalable interna. Así no dependemos de
+    # paquetes de fuentes del sistema ni de rutas que Railway puede no tener.
+    font_path = None
     pil_fonts = Path(ImageFont.__file__).resolve().parent / "fonts"
-    font_candidates = (
+    for candidate in (
         pil_fonts / "DejaVuSans-Bold.ttf",
         pil_fonts / "DejaVuSans.ttf",
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"),
-    )
-    font_path = next((str(path) for path in font_candidates if path.is_file()), None)
-    if not font_path:
-        raise RuntimeError("No se encontró una fuente TrueType escalable para el banner de perfil")
+    ):
+        if candidate.is_file():
+            font_path = candidate
+            break
 
-    # La pizarra visible ocupa casi todo el ancho central de la imagen.
     board_left = int(width * 0.075)
     board_right = int(width * 0.925)
     board_top = int(height * 0.585)
     board_bottom = int(height * 0.835)
-    padding_x = int(width * 0.035)
-    padding_y = int(height * 0.035)
-    max_text_width = board_right - board_left - (padding_x * 2)
-    max_text_height = board_bottom - board_top - (padding_y * 2)
+    padding_x = int(width * 0.025)
+    padding_y = int(height * 0.025)
+    max_text_width = board_right - board_left - 2 * padding_x
+    max_text_height = board_bottom - board_top - 2 * padding_y
 
-    # Empezar grande y reducir solo lo necesario para que el username quepa completo.
-    font_size = int(height * 0.30)
-    font = ImageFont.truetype(font_path, font_size)
-    while font_size > 24:
+    def load_profile_font(size):
+        if font_path is not None:
+            return ImageFont.truetype(str(font_path), size)
+        # Esta opción es escalable en Pillow 10+, que ya está fijado en requirements.
+        return ImageFont.load_default(size=size)
+
+    font_size = int(height * 0.34)
+    font = load_profile_font(font_size)
+    while font_size > 18:
         bounds = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
-        text_width = bounds[2] - bounds[0]
-        text_height = bounds[3] - bounds[1]
-        if text_width <= max_text_width and text_height <= max_text_height:
+        if (bounds[2] - bounds[0] <= max_text_width
+                and bounds[3] - bounds[1] <= max_text_height):
             break
         font_size -= 2
-        font = ImageFont.truetype(font_path, font_size)
+        font = load_profile_font(font_size)
 
     bounds = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
     text_width = bounds[2] - bounds[0]
@@ -6941,11 +6950,10 @@ def build_username_profile_banner(username):
     text_x = (width - text_width) // 2 - bounds[0]
     text_y = board_top + (board_bottom - board_top - text_height) // 2 - bounds[1]
 
-    # Texto blanco grande, con sombra negra y borde verde fino.
-    draw.text((text_x + 5, text_y + 6), display_username, font=font, fill="#000000",
-              stroke_width=5, stroke_fill="#000000")
-    draw.text((text_x, text_y), display_username, font=font, fill="#ffffff",
-              stroke_width=2, stroke_fill="#a8e63a")
+    draw.text((text_x + 5, text_y + 6), display_username, font=font,
+              fill="#000000", stroke_width=5, stroke_fill="#000000")
+    draw.text((text_x, text_y), display_username, font=font,
+              fill="#ffffff", stroke_width=2, stroke_fill="#a8e63a")
 
     photo = BytesIO()
     image.save(photo, format="JPEG", quality=95, optimize=True)
