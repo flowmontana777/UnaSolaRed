@@ -101,6 +101,29 @@ class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
             with self.subTest(callback=callback):
                 self.assertIn(f'callback_data="{callback}"', tools)
 
+    def test_public_profile_history_and_request_status_use_terminal_frame(self):
+        profile_start = SOURCE.index('if choice == "my_profile":')
+        profile_end = SOURCE.index('if choice == "profile_orders":', profile_start)
+        profile = SOURCE[profile_start:profile_end]
+        self.assertIn('public_terminal_message("PROFILE"', profile)
+        self.assertIn('callback_data="profile_invoices"', profile)
+        self.assertIn('callback_data="profile_orders"', profile)
+        self.assertIn('callback_data="profile_movements"', profile)
+
+        history_start = SOURCE.index('if choice == "profile_orders":')
+        history_end = SOURCE.index("# BANCOS", history_start)
+        history = SOURCE[history_start:history_end]
+        for module in ('"ORDERS"', '"INVOICES"', '"WALLET"', '"PROFILE // REQUESTS"'):
+            with self.subTest(module=module):
+                self.assertIn(f"public_terminal_message({module}", history)
+        self.assertIn("unared_wallet_ledger", history)
+        self.assertIn("INVOICE_TABLES", history)
+
+        self.assertIn('"REQUEST // LICENSE"', SOURCE)
+        self.assertIn('"REQUEST // PROFILE"', SOURCE)
+        self.assertIn('INSERT INTO license_requests', SOURCE)
+        self.assertIn('INSERT INTO ssn_profile_requests', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()
