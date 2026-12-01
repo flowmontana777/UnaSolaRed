@@ -31,6 +31,7 @@ from telegram import (
     KeyboardButton,
 )
 from telegram.constants import KeyboardButtonStyle
+from telegram.error import BadRequest
 from telegram.ext import (
     Application,
     ApplicationHandlerStop,
@@ -6501,9 +6502,11 @@ async def send_public_main_menu(message, user):
                 **timeouts,
             )
             return
-        except Exception:
-            logger.warning("Telegram rechazó el file_id guardado de la portada; se renovará.")
+        except BadRequest:
+            logger.warning("Telegram rechazó el file_id guardado de la portada; se invalidará la caché.")
             clear_public_main_cover_file_id()
+        except Exception:
+            logger.exception("No se pudo reutilizar la portada guardada; se intentará renovar sin invalidar la caché.")
 
     # Primera carga o renovación de la caché: descargar y subir una sola vez.
     try:
