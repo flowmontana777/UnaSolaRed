@@ -34,6 +34,11 @@ class PublicNavigationCallbackAckTests(unittest.TestCase):
                 self.assertIn("await query.answer()", block)
         self.assert_callback_acknowledged("remit_schedule_call")
 
+    def test_tools_navigation_acknowledges_callbacks(self):
+        for callback in ("tool_dayler", "tool_bots", "tool_pyp", "tool_pages", "tool_profiles", "tool_amazon", "tool_loans", "tool_icloud", "tool_giftcards", "tool_edit_upload", "edit_buy_paper"):
+            with self.subTest(callback=callback):
+                self.assert_callback_acknowledged(callback)
+
     def test_profile_navigation_acknowledges_callbacks(self):
         for callback in ("my_profile", "profile_orders", "profile_invoices", "profile_movements", "profile_pages_info"):
             with self.subTest(callback=callback):
