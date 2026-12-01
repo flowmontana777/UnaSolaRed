@@ -6342,7 +6342,7 @@ async def open_private_menu_from_group(update: Update, context: ContextTypes.DEF
     ]])
     await message.reply_text(
         public_terminal_message(
-            "PRIVATE ACCESS",
+            "ACCESO PRIVADO",
             f"{message.from_user.mention_html()}, aquí tienes el acceso al menú privado de UnaRed."
         ),
         parse_mode="HTML",
