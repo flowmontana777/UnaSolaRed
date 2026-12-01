@@ -18,7 +18,7 @@ def function_source(name):
 class ThirdInvoiceReminderCancelTests(unittest.TestCase):
     def test_cancel_button_is_only_added_to_third_reminder(self):
         source = function_source("notify_invoice_pending")
-        self.assertIn("if reminder_number == REMINDER_COUNT", source)
+        self.assertIn("reminder_number == REMINDER_COUNT", source)
         self.assertIn('"❌ CANCELAR PAGO"', source)
         self.assertIn('callback_data=f"cancel_invoice:{invoice_id}"', source)
 
@@ -31,7 +31,7 @@ class ThirdInvoiceReminderCancelTests(unittest.TestCase):
 
     def test_first_and_second_reminders_do_not_offer_cancel_button(self):
         source = function_source("notify_invoice_pending")
-        button_condition = source.index("if reminder_number == REMINDER_COUNT")
+        button_condition = source.index("if cancel_button_available:")
         button_creation = source.index('"❌ CANCELAR PAGO"', button_condition)
         self.assertGreater(button_creation, button_condition)
         self.assertIn("REMINDER_COUNT = 3", (
