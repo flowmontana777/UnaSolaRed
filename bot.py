@@ -7964,13 +7964,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     ),
                     name=f"music-visualizer-{song_id}",
                 )
-        # Telegram no permite convertir un mensaje de texto en un mensaje de audio.
-        # Enviamos primero el reproductor y retiramos el catálogo anterior para que
-        # el usuario vea una sola tarjeta: el audio nativo con su visualizador en el caption.
-        try:
-            await query.message.delete()
-        except Exception:
-            logger.debug("No se pudo retirar el catálogo tras iniciar la reproducción.", exc_info=True)
+        # Conservamos el catálogo visible para que el usuario pueda elegir
+        # otra canción; el reproductor se envía como un mensaje independiente debajo.
         return
 
     if choice.startswith("music_approve_") or choice.startswith("music_reject_"):
