@@ -1,7 +1,6 @@
 import unittest
 from pathlib import Path
 
-
 SOURCE = (Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="utf-8")
 
 
@@ -11,8 +10,9 @@ class PublicPagesCatalogPresentationTests(unittest.TestCase):
         end = SOURCE.index('if choice == "pages_qty_display":', start)
         pages = SOURCE[start:end]
         self.assertEqual(pages.count('public_terminal_message(\n                "TOOLS // PÁGINAS WEB"'), 2)
-        self.assertEqual(pages.count('f"🧾 Total a pagar: US$\u007btotal\u007d\\n\\n"'), 2)
-        self.assertEqual(pages.count('f"📦 Cantidad: \u007bquantity\u007d'), 2)
+        self.assertEqual(pages.count('f"🧾 Total a pagar: US$${total}\\n\\n"'), 2)
+        self.assertEqual(pages.count('f"📦 Cantidad: {quantity}'), 2)
+        self.assertEqual(pages.count('photo="https://i.ibb.co/XZDT5Ncg/BUY-CC.jpg"'), 1)
         self.assertIn('callback_data="pages_qty_minus"', pages)
         self.assertIn('callback_data="pages_qty_plus"', pages)
         self.assertIn('callback_data="pages_pay"', pages)
