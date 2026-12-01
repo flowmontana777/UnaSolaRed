@@ -260,7 +260,11 @@ async def notify_invoice_pending(
             public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}", style="success"),
         ],
     ])
-    if reminder_number == REMINDER_COUNT and len(f"cancel_invoice:{invoice_id}".encode("utf-8")) <= 64:
+    cancel_button_available = (
+        reminder_number == REMINDER_COUNT
+        and len(f"cancel_invoice:{invoice_id}".encode("utf-8")) <= 64
+    )
+    if cancel_button_available:
         customer_rows.append([
             public_menu_button(
                 "❌ CANCELAR PAGO",
@@ -274,7 +278,7 @@ async def notify_invoice_pending(
     cancellation_line = (
         "❌ Si no deseas recibir más avisos, pulsa CANCELAR PAGO. "
         "La factura seguirá activa en WolvPay hasta que venza."
-        if reminder_number == REMINDER_COUNT else
+        if cancel_button_available else
         "❌ Si no deseas continuar, no completes el pago. La factura seguirá activa hasta que WolvPay confirme su vencimiento."
     )
     customer_caption = public_terminal_message("INVOICE", (
