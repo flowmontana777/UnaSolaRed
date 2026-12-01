@@ -70,6 +70,18 @@ WOLVPAY_WEBHOOK_SECRET = os.getenv("WOLVPAY_WEBHOOK_SECRET")
 WOLVPAY_API_URL = "https://wolvpay.com/api/v1"
 DATABASE_PATH = resolve_database_path()
 
+# Serializa recargas del mismo usuario dentro del proceso del bot.
+_WALLET_TOPUP_LOCKS = {}
+
+
+def get_wallet_topup_lock(telegram_id):
+    key = int(telegram_id)
+    lock = _WALLET_TOPUP_LOCKS.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _WALLET_TOPUP_LOCKS[key] = lock
+    return lock
+
 GROUP_LINK = "https://t.me/+slI1SJL6HIQ4Nzcx"
 ADMIN_PANEL_PHOTO_URL = "https://i.ibb.co/mFzByN0p/Transform-this-image-into-a-1e85576e-2-K.jpg"
 # Enlace directo de la imagen aprobada para las alertas a clientes.
@@ -11639,6 +11651,8 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Estamos comprobando si ya tienes una factura pendiente. "
             "No envíes el monto otra vez."
         )
+        topup_lock = get_wallet_topup_lock(user.id)
+        await topup_lock.acquire()
         try:
             if await reuse_pending_invoice_if_available(
                 update.message, user.id, "wallet_topup_invoices",
@@ -11714,6 +11728,8 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
             except Exception:
                 logger.exception("No se pudo actualizar el mensaje de estado de la recarga para el cliente.")
+        finally:
+            topup_lock.release()
         return
 
     # El administrador puede configurar la portada de Modo Digital
