@@ -7084,7 +7084,6 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(
             public_terminal_message("PROFILE", (
             "👤 INFORMACIÓN DE LA CUENTA\n"
-            "👤 INFORMACIÓN DE LA CUENTA\n"
             f"Nombre: {user.full_name or 'No disponible'}\n"
             f"Usuario: @{user.username if user.username else 'Sin username'}\n"
             f"ID: {user.id}\n\n"
@@ -7191,7 +7190,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ]
         await query.message.reply_text(
             public_terminal_message("ORDERS", (
-            + ("\n\n".join(order_lines) if order_lines else "Todavía no tienes pedidos registrados.")
+            ("\n\n".join(order_lines) if order_lines else "Todavía no tienes pedidos registrados.")
             + "\n\n🔄 Consulta esta sección nuevamente para ver los cambios de estado."
             )),
             reply_markup=InlineKeyboardMarkup([
@@ -7255,7 +7254,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ]
         await query.message.reply_text(
             public_terminal_message("INVOICES", (
-            + ("\n\n".join(lines) if lines else "Todavía no tienes facturas registradas.")
+            ("\n\n".join(lines) if lines else "Todavía no tienes facturas registradas.")
             )),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
@@ -7287,7 +7286,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ]
         await query.message.reply_text(
             public_terminal_message("WALLET", (
-            + ("\n\n".join(lines) if lines else "Todavía no tienes movimientos de saldo.")
+            ("\n\n".join(lines) if lines else "Todavía no tienes movimientos de saldo.")
             )),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
