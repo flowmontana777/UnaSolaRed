@@ -235,7 +235,6 @@ async def notify_invoice_pending(
             public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}"),
             public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}", style="success"),
         ],
-        [public_menu_button("❌ Cancelar pago", callback_data=f"cancel_invoice:{table_name}:{invoice_id}", style="danger")],
     ])
     customer_keyboard = InlineKeyboardMarkup(customer_rows)
     reminder_line = f"🔔 Recordatorio {reminder_number}/3\n\n" if reminder_number else ""
@@ -354,7 +353,6 @@ async def reuse_pending_invoice_if_available(message, telegram_id, table_name, s
             [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url, style="success")],
             [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
             [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-            [public_menu_button("❌ Cancelar factura", callback_data=f"cancel_invoice:{table_name}:{invoice_id}", style="danger")],
         ]),
     )
     return True
@@ -8397,7 +8395,6 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
                     [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
                     [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [public_menu_button("❌ Cancelar factura", callback_data=f"cancel_invoice:dayler_invoices:{invoice_id}")]
                 ]),
             )
 
