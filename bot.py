@@ -462,6 +462,14 @@ def digital_music_menu():
     ])
 
 
+async def remove_previous_digital_message(message):
+    """Retira la pantalla anterior solo después de enviar correctamente la nueva."""
+    try:
+        await message.delete()
+    except Exception:
+        logger.debug("No se pudo retirar la pantalla anterior de Modo Digital.", exc_info=True)
+
+
 async def animate_music_visualizer(bot, chat_id, message_id, title, performer, duration):
     """Muestra un ecualizador de texto durante la duración del audio enviado."""
     frames = (
@@ -7823,6 +7831,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     reply_markup=digital_music_menu(),
                 )
                 logger.info("Banner de Modo Digital enviado usando file_id guardado.")
+                await remove_previous_digital_message(query.message)
                 return
             except Exception:
                 logger.exception("Falló el file_id guardado; se usará la portada fija.")
@@ -7833,12 +7842,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 reply_markup=digital_music_menu(),
             )
             logger.info("Banner de Modo Digital enviado desde la URL fija.")
+            await remove_previous_digital_message(query.message)
         except Exception:
             logger.exception("No se pudo enviar la portada fija de Modo Digital.")
             await query.message.reply_text(
                 "⚠️ No se pudo cargar la portada de Modo Digital. Inténtalo de nuevo más tarde.",
                 reply_markup=digital_music_menu(),
             )
+            await remove_previous_digital_message(query.message)
         return
 
     if choice == "music_submit":
@@ -7846,6 +7857,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(
             public_terminal_message("DIGITAL // SUBIR AUDIO", "📥 ENVIAR CANCIÓN\n\nEnvía tu canción en formato audio MP3 usando la opción «Enviar como audio» de Telegram. La canción quedará pendiente de aprobación antes de aparecer en el catálogo.\n\nEnvía /cancel si deseas salir.")
         )
+        await remove_previous_digital_message(query.message)
         return
 
     if choice == "music_catalog":
@@ -7874,6 +7886,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ),
                 reply_markup=digital_music_menu(),
             )
+            await remove_previous_digital_message(query.message)
             return
         keyboard = [
             [public_menu_button(
@@ -7895,6 +7908,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ),
             reply_markup=InlineKeyboardMarkup(keyboard),
         )
+        await remove_previous_digital_message(query.message)
         return
 
     if choice.startswith("music_play_"):
