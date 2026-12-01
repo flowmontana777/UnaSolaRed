@@ -79,6 +79,14 @@ class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
         self.assertIn('callback_data=f"ip:{invoice_id}"', payments)
         self.assertIn('INSERT INTO bill_invoices', payments)
 
+    def test_tools_center_uses_replacement_banner_image(self):
+        tools_start = SOURCE.index('if choice == "menu_tools":')
+        tools_end = SOURCE.index('if choice == "pyp_pay":', tools_start)
+        tools_menu = SOURCE[tools_start:tools_end]
+        self.assertIn('photo="https://i.ibb.co/tTbSCsvN/Herramientas.jpg"', tools_menu)
+        self.assertNotIn("Digital-banner-design-for-Una-Red", tools_menu)
+        self.assertIn("reply_markup=tools_menu()", tools_menu)
+
     def test_public_tools_catalog_cards_use_terminal_frames(self):
         tools_start = SOURCE.index('if choice == "tool_bots":')
         tools_end = SOURCE.index("# DEMOS AISLADAS", tools_start)
