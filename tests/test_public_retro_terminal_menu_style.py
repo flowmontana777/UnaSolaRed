@@ -43,10 +43,12 @@ class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
     def test_public_service_screens_use_terminal_message_wrapper(self):
         for marker in (
             '"BANKING"', '"AMAZON"', '"APPLE"', '"VUELOS"',
-            '"APP REMESAS"', '"DIGITAL"', '"PROFILE"',
+            '"APP REMESAS"', '"PROFILE"',
         ):
             with self.subTest(module=marker):
                 self.assertIn(f'public_terminal_message({marker}', SOURCE)
+        self.assertIn('digital_caption = public_terminal_message(', SOURCE)
+        self.assertIn('"DIGITAL",', SOURCE)
 
     def test_banking_and_bill_payment_status_screens_use_terminal_frame(self):
         banking_start = SOURCE.index('if choice.startswith("banklimit_"):')
