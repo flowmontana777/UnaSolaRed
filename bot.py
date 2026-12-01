@@ -496,8 +496,8 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
     )
     interval = 5
     started_at = asyncio.get_running_loop().time()
-    safe_title = str(title or "Pista musical").strip()[:70]
-    safe_performer = str(performer or "UnaRed Digital").strip()[:50]
+    safe_title = " ".join(str(title or "Pista musical").split())[:70]
+    safe_performer = " ".join(str(performer or "UnaRed Digital").split())[:50]
     try:
         while True:
             elapsed = int(asyncio.get_running_loop().time() - started_at)
