@@ -8936,8 +8936,18 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
             await notify_invoice_pending(context.application, user.id, invoice_id, "35", labels[product], "demo_bot_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
             await query.message.reply_text(
-                f"💚 UNARED | FACTURA\nProducto: {labels[product]}\nImporte: US$35\nFactura: {invoice_id}\n"
-                "Uso de demostración con datos ficticios únicamente.",
+                (
+                "╔════════════════════════════╗\n"
+                "║ UNARED // INVOICE          ║\n"
+                "╚════════════════════════════╝\n"
+                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                "💚 FACTURA CREADA\n"
+                f"Producto: {labels[product]}\n"
+                "Importe: US$35\n"
+                f"Factura: {invoice_id}\n\n"
+                "El servicio se procesa tras verificar el pago y revisar la autorización.\n"
+                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            ),
                 reply_markup=InlineKeyboardMarkup([
                     [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
                     [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
