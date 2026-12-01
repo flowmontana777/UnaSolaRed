@@ -7082,8 +7082,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [public_menu_button("⬅️ Volver al menú principal", callback_data="menu_home")],
         ])
         await query.message.reply_text(
-            "💚 UNARED | MI PERFIL\n"
-            "━━━━━━━━━━━━━━━━━━\n\n"
+            public_terminal_message("PROFILE", (
+            "👤 INFORMACIÓN DE LA CUENTA\n"
             "👤 INFORMACIÓN DE LA CUENTA\n"
             f"Nombre: {user.full_name or 'No disponible'}\n"
             f"Usuario: @{user.username if user.username else 'Sin username'}\n"
@@ -7093,7 +7093,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "📂 GESTIÓN DE CUENTA\n"
             "Consulta tus facturas, pedidos, movimientos y solicitudes.\n\n"
             "🛍️ SERVICIOS\n"
-            "Accede a los servicios disponibles desde los botones.",
+            "Accede a los servicios disponibles desde los botones."
+            )),
             reply_markup=profile_keyboard,
         )
         return
