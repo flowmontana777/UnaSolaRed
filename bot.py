@@ -3749,15 +3749,26 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
             username = str(data.get("username") or "").strip().lstrip("@")
             if username:
                 buttons.append([
-                    InlineKeyboardButton("👤 PERFIL", url=f"https://t.me/{username}"),
-                    InlineKeyboardButton("🔔 ALERTA", callback_data=f"notify_customer:{int(tid)}"),
+                    InlineKeyboardButton(
+                        "👤 IR AL PERFIL",
+                        url=f"https://t.me/{username}",
+                    ),
+                    InlineKeyboardButton(
+                        "🔔 NOTIFICAR",
+                        callback_data=f"notify_customer:{int(tid)}",
+                        style="danger",
+                    ),
                 ])
             else:
                 buttons.append([
-                    InlineKeyboardButton("🔔 ENVIAR ALERTA", callback_data=f"notify_customer:{int(tid)}"),
+                    InlineKeyboardButton(
+                        "🔔 NOTIFICAR",
+                        callback_data=f"notify_customer:{int(tid)}",
+                        style="danger",
+                    ),
                 ])
             buttons.append([
-                InlineKeyboardButton("▣ FICHA", callback_data=f"customer_details:{int(tid)}"),
+                InlineKeyboardButton("▣ VER FICHA", callback_data=f"customer_details:{int(tid)}"),
                 InlineKeyboardButton("📋 COPIAR ID", callback_data=f"copy_id:{int(tid)}"),
             ])
 
