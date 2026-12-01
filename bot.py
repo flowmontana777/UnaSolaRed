@@ -454,6 +454,20 @@ def back_button(destination="menu_home"):
 # MODO DIGITAL - MUSICA
 # =====================================
 
+def compact_music_button_label(title, performer):
+    """Mantiene los nombres legibles en los botones del catálogo musical."""
+    def compact(value, limit):
+        value = " ".join(str(value or "").split())
+        if len(value) <= limit:
+            return value
+        shortened = value[:limit - 1].rsplit(" ", 1)[0].rstrip(" ,.-")
+        return (shortened or value[:limit - 1]) + "…"
+
+    title_label = compact(title, 30)
+    performer_label = compact(performer, 18)
+    return f"🎧 {title_label} · {performer_label}" if performer_label else f"🎧 {title_label}"
+
+
 def digital_music_menu():
     return InlineKeyboardMarkup([
         [public_menu_button("🎧 Escuchar música", callback_data="music_catalog")],
@@ -7889,7 +7903,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         keyboard = [
             [public_menu_button(
-                f"🎧 {title[:30]} · {performer[:18]}".strip(" ·"),
+                compact_music_button_label(title, performer),
                 callback_data=f"music_play_{song_id}",
             )]
             for song_id, title, performer in songs
