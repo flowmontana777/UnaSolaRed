@@ -7836,7 +7836,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 (song_id,),
             ).fetchone()
         if not row:
-            await query.message.reply_text(public_terminal_message("DIGITAL // UNAVAILABLE", "Esta canción ya no está disponible."))
+            await query.message.reply_text(public_terminal_message("DIGITAL // NO DISPONIBLE", "Esta canción ya no está disponible."))
             return
         file_id, title, performer, media_type, file_name = row
         if media_type == "document":
