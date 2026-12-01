@@ -471,7 +471,7 @@ async def remove_previous_digital_message(message):
 
 
 async def animate_music_visualizer(bot, chat_id, message_id, title, performer, duration):
-    """Muestra un ecualizador de texto durante la duración del audio enviado."""
+    """Muestra una animación visual; no lee el estado real del reproductor de Telegram."""
     frames = (
         "▂▄▆█▆▄▂",
         "▄▆█▇▄▂▅",
@@ -499,11 +499,11 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
                 message_id=message_id,
                 caption=public_terminal_message(
                     "DIGITAL // REPRODUCTOR",
-                    f"🟢 NOW PLAYING\n\n"
+                    f"🟢 AUDIO ENVIADO\n\n"
                     f"🎵 {safe_title}\n"
                     f"👤 {safe_performer}\n\n"
                     f"{wave}  ♫  {wave}\n"
-                    f"[{bars}] {progress}%\n"
+                    f"📶 SEÑAL VISUAL · {progress}%\n"
                     f"⏱ {current} / {total}\n\n"
                     "UNARED AUDIO SYSTEM · LIVE",
                 ),
@@ -521,7 +521,7 @@ async def animate_music_visualizer(bot, chat_id, message_id, title, performer, d
             message_id=message_id,
             caption=public_terminal_message(
                 "DIGITAL // REPRODUCTOR",
-                f"⏹ REPRODUCCIÓN FINALIZADA\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
+                f"⏹ VISUALIZADOR FINALIZADO\n\n🎵 {safe_title}\n👤 {safe_performer}\n\n"
                 "UNARED AUDIO SYSTEM · READY",
             ),
         )
