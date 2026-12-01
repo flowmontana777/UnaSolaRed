@@ -9540,7 +9540,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "edit_buy_paper":
         await query.message.reply_text(
             public_terminal_message(
-                "TOOLS // PAPER",
+                "HERRAMIENTAS // PAPEL",
                 "📄 QUIERO COMPRAR PAPEL\n\n"
                 "Para consultar la compra de papel, comunícate directamente con UnaRed."
             ),
