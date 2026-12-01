@@ -7934,7 +7934,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             public_terminal_message(
                 "DIGITAL // CATÁLOGO",
                 f"🎼 CATÁLOGO MUSICAL\n\n"
-                f"🟢 {catalog_label}\n\n"
+                f"🟢 {catalog_label}\n"
+                f"📄 PÁGINA {catalog_offset // 20 + 1} · {max(1, (total_songs + 19) // 20)}\n\n"
                 "Selecciona una pista para escucharla directamente en Telegram.\n"
                 "AUDIO SYSTEM · ONLINE",
             ),
