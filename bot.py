@@ -28,6 +28,7 @@ from invoice_reminders import (
     invoice_reminder_claim_is_active,
     mark_invoice_reminder_delivery_unknown,
     schedule_invoice_reminders,
+    stop_invoice_reminders,
     stop_invoice_reminders_for_provider_status,
 )
 
@@ -258,18 +259,33 @@ async def notify_invoice_pending(
             public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}", style="success"),
         ],
     ])
+    if reminder_number == REMINDER_COUNT and len(f"cancel_invoice:{invoice_id}".encode("utf-8")) <= 64:
+        customer_rows.append([
+            public_menu_button(
+                "❌ CANCELAR PAGO",
+                callback_data=f"cancel_invoice:{invoice_id}",
+                style="danger",
+            )
+        ])
     customer_keyboard = InlineKeyboardMarkup(customer_rows)
-    reminder_line = f"🔔 Recordatorio {reminder_number}/3\n\n" if reminder_number else ""
-    customer_caption = public_terminal_message("INVOICE", (
-        "💚 FACTURA CREADA | UNARED\n\n"
-        f"{reminder_line}"
-        f"🧾 Tu factura de {service} fue creada correctamente.\n"
-        "⏳ Estado: Pendiente de pago\n"
-        f"💵 Importe: USD {amount}\n"
-        f"🔖 Factura: {invoice_id}\n\n"
-        "🔐 Tu pago todavía no se ha confirmado.\n"
-        "💳 Abre la factura para completar el pago.\n"
+    reminder_line = f"🔔 Recordatorio {reminder_number}/3\\n\\n" if reminder_number else ""
+    heading = "💚 RECORDATORIO DE PAGO | UNARED" if reminder_number else "💚 FACTURA CREADA | UNARED"
+    cancellation_line = (
+        "❌ Si no deseas recibir más avisos, pulsa CANCELAR PAGO. "
+        "La factura seguirá activa en WolvPay hasta que venza."
+        if reminder_number == REMINDER_COUNT else
         "❌ Si no deseas continuar, no completes el pago. La factura seguirá activa hasta que WolvPay confirme su vencimiento."
+    )
+    customer_caption = public_terminal_message("INVOICE", (
+        f"{heading}\\n\\n"
+        f"{reminder_line}"
+        f"🧾 Tu factura de {service} fue creada correctamente.\\n"
+        "⏳ Estado: Pendiente de pago\\n"
+        f"💵 Importe: USD {amount}\\n"
+        f"🔖 Factura: {invoice_id}\\n\\n"
+        "🔐 Tu pago todavía no se ha confirmado.\\n"
+        "💳 Abre la factura para completar el pago.\\n"
+        f"{cancellation_line}"
     ))
     admin_caption = (
         "💚 UNARED | NUEVA FACTURA PENDIENTE\n\n"
@@ -7183,11 +7199,95 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice.startswith("cancel_invoice:"):
-        # Botón heredado de mensajes antiguos. No se puede cancelar una factura
-        # alojada en WolvPay desde este callback; nunca marcarla CANCELLED solo localmente.
+        parts = choice.split(":", 2)
+        if len(parts) == 2:
+            invoice_id = parts[1].strip()
+            legacy_table = None
+        elif len(parts) == 3:
+            legacy_table = parts[1].strip()
+            invoice_id = parts[2].strip()
+        else:
+            await query.answer("Factura no válida.", show_alert=True)
+            return
+
+        telegram_id = update.effective_user.id if update.effective_user else None
+        if not telegram_id or not invoice_id:
+            await query.answer("No pudimos validar tu factura.", show_alert=True)
+            return
+
+        try:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("PRAGMA busy_timeout=20000")
+                resolved, identity_error = resolve_invoice_source(
+                    db, invoice_id, telegram_id=telegram_id,
+                )
+                if not resolved:
+                    await query.answer(
+                        "Esta factura no existe, no te pertenece o no está disponible.",
+                        show_alert=True,
+                    )
+                    return
+                table_name, invoice_record = resolved
+                if legacy_table and legacy_table != table_name:
+                    await query.answer("La factura no coincide con su registro.", show_alert=True)
+                    return
+                local_status = str(invoice_record.get("status") or "").upper()
+                if local_status not in {
+                    "PENDING", "WAITING_PAYMENT", "CONFIRMING_PAYMENT", "UNDERPAID",
+                }:
+                    await query.answer(
+                        "Esta factura ya no figura como pendiente. No se cambió su estado.",
+                        show_alert=True,
+                    )
+                    return
+
+                stopped = stop_invoice_reminders(
+                    db, invoice_id, telegram_id, reason="customer_request",
+                )
+                reminder_state = db.execute(
+                    "SELECT status, stop_reason FROM unared_invoice_reminders "
+                    "WHERE invoice_id=? AND telegram_id=?",
+                    (invoice_id, int(telegram_id)),
+                ).fetchone()
+                already_stopped = bool(
+                    reminder_state
+                    and reminder_state[0] == "STOPPED"
+                    and reminder_state[1] == "customer_request"
+                )
+                if not stopped and not already_stopped:
+                    await query.answer(
+                        "No encontramos recordatorios activos para esta factura.",
+                        show_alert=True,
+                    )
+                    return
+        except sqlite3.Error:
+            logger.exception("No se pudo registrar la solicitud para detener recordatorios de %s.", invoice_id)
+            await query.answer("No pudimos registrar tu solicitud. Inténtalo más tarde.", show_alert=True)
+            return
+
         await query.answer(
-            "WolvPay no ofrece cancelación manual desde el bot. No completes el pago; espera el vencimiento de la factura.",
+            "Solicitud registrada. No recibirás más recordatorios.",
             show_alert=True,
+        )
+        try:
+            if query.message and query.message.reply_markup:
+                remaining_rows = [
+                    [button for button in row if button.callback_data != choice]
+                    for row in query.message.reply_markup.inline_keyboard
+                ]
+                remaining_rows = [row for row in remaining_rows if row]
+                await query.edit_message_reply_markup(
+                    reply_markup=InlineKeyboardMarkup(remaining_rows) if remaining_rows else None
+                )
+        except Exception:
+            logger.exception("No se pudo retirar el botón de cancelar de la alerta %s.", invoice_id)
+        await query.message.reply_text(
+            public_terminal_message(
+                "RECORDATORIOS DETENIDOS",
+                "💚 Registramos tu solicitud. No recibirás más recordatorios de esta factura.\\n\\n"
+                "⚠️ Esto no cancela la factura alojada en WolvPay: el enlace puede seguir aceptando el pago "
+                "hasta que el proveedor confirme su vencimiento."
+            )
         )
         return
     if should_track_customer(
