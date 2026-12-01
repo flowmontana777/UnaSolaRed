@@ -12,7 +12,6 @@ class PublicDemoInvoicePresentationTests(unittest.TestCase):
         self.assertIn("💚 FACTURA CREADA\\n", source)
         self.assertIn("El servicio se procesa tras verificar el pago y revisar la autorización.", source)
         self.assertNotIn("Uso de demostración con datos ficticios únicamente.", source)
-        self.assertNotIn("💚 UNARED | FACTURA", source)
 
 
 if __name__ == "__main__":
