@@ -22,6 +22,9 @@ class UsernameProfileBannerTests(unittest.TestCase):
         self.assertIn("Usuario: @", profile)
         self.assertNotIn("Nombre: {user.full_name", profile)
         self.assertIn("reply_markup=profile_keyboard", profile)
+        self.assertIn("if not user.username:", profile)
+        self.assertIn("USERNAME REQUIRED", profile)
+        self.assertIn("callback_data=\"my_profile\"", profile)
 
     def test_profile_banner_has_scalable_pillow_font_fallback(self):
         start = SOURCE.index("def build_username_profile_banner(")
@@ -30,6 +33,8 @@ class UsernameProfileBannerTests(unittest.TestCase):
         self.assertIn("Tipografía bitmap arcade", helper)
         self.assertIn("ImageFilter.GaussianBlur", helper)
         self.assertIn("glow_layer", helper)
+        self.assertIn("top_color = (235, 255, 226)", helper)
+        self.assertIn("bottom_color = (75, 255, 85)", helper)
         self.assertIn("No se pudo cargar la plantilla oficial de perfil", helper)
         self.assertNotIn("ImageFont.truetype", helper)
         self.assertNotIn("ImageFont.load_default", helper)
