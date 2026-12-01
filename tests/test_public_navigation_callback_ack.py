@@ -24,6 +24,16 @@ class PublicNavigationCallbackAckTests(unittest.TestCase):
                 block = HANDLER[start:next_branch if next_branch >= 0 else len(HANDLER)]
                 self.assertIn("await query.answer()", block)
 
+    def test_remittance_navigation_acknowledges_callbacks(self):
+        for prefix in ("remit_action_", "remit_"):
+            with self.subTest(prefix=prefix):
+                marker = f'    if choice.startswith("{prefix}"):'
+                start = HANDLER.index(marker)
+                next_branch = HANDLER.find("\\n    if choice", start + len(marker))
+                block = HANDLER[start:next_branch if next_branch >= 0 else len(HANDLER)]
+                self.assertIn("await query.answer()", block)
+        self.assert_callback_acknowledged("remit_schedule_call")
+
     def test_profile_navigation_acknowledges_callbacks(self):
         for callback in ("my_profile", "profile_orders", "profile_invoices", "profile_movements", "profile_pages_info"):
             with self.subTest(callback=callback):
