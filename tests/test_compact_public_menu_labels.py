@@ -13,6 +13,27 @@ class CompactPublicMenuLabelsTests(unittest.TestCase):
         self.assertIn('"💸 Remesas"', menu)
         self.assertIn('callback_data="remesas"', menu)
 
+    def test_all_main_menu_entries_keep_their_public_routes(self):
+        start = SOURCE.index("def main_menu(user=None):")
+        end = SOURCE.index("\n\n# =====================================", start)
+        menu = SOURCE[start:end]
+        expected = (
+            ('"🏦 Bancos"', 'callback_data="menu_banks"'),
+            ('"💸 Remesas"', 'callback_data="remesas"'),
+            ('"💡 Pago de servicios"', 'callback_data="pagos"'),
+            ('"🛒 Amazon"', 'callback_data="amazon"'),
+            ('"🍏 Apple"', 'callback_data="apple"'),
+            ('"✈️ Vuelos"', 'callback_data="vuelos"'),
+            ('"📟 Modo Digital"', 'callback_data="digital"'),
+            ('"💻ＨＥＲＲＡＭＩＥＮＴＡＳ💸"', 'callback_data="menu_tools"'),
+            ('"🥷🏻𝐌𝐈 𝐏𝐄𝐑𝐅𝐈𝐋"', 'callback_data="my_profile"'),
+        )
+        for label, route in expected:
+            with self.subTest(label=label):
+                self.assertIn(label, menu)
+                self.assertIn(route, menu)
+        self.assertIn('url=GROUP_LINK', menu)
+
     def test_services_menu_label_is_clear_and_preserves_callback(self):
         start = SOURCE.index("def main_menu(user=None):")
         end = SOURCE.index("\n\n# =====================================", start)
