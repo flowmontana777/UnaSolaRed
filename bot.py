@@ -7809,9 +7809,30 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "music_submit":
-        context.user_data["music_upload_mode"] = True
         await query.message.reply_text(
-            public_terminal_message("DIGITAL // SUBIR AUDIO", "📥 ENVIAR CANCIÓN\n\nEnvía tu canción en formato audio MP3 usando la opción «Enviar como audio» de Telegram. La canción quedará pendiente de aprobación antes de aparecer en el catálogo.\n\nEnvía /cancel si deseas salir.")
+            public_terminal_message(
+                "DIGITAL // SUBIR AUDIO",
+                "📥 ENVIAR CANCIÓN\n\n"
+                "Envía tu canción como audio o archivo compatible.\n"
+                "Quedará pendiente de revisión y solo aparecerá en el catálogo si UnaRed la aprueba.\n\n"
+                "Usa «Cancelar envío» si cambiaste de idea.",
+            ),
+            reply_markup=InlineKeyboardMarkup([
+                [public_menu_button("✖️ Cancelar envío", callback_data="digital_upload_cancel")],
+            ]),
+        )
+        context.user_data["music_upload_mode"] = True
+        await remove_previous_digital_message(query.message)
+        return
+
+    if choice == "digital_upload_cancel":
+        context.user_data.pop("music_upload_mode", None)
+        await query.message.reply_text(
+            public_terminal_message(
+                "DIGITAL // ENVÍO CANCELADO",
+                "El envío de canciones se ha cancelado.\nTu catálogo musical sigue disponible.",
+            ),
+            reply_markup=digital_music_menu(),
         )
         await remove_previous_digital_message(query.message)
         return
