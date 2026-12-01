@@ -7931,39 +7931,48 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(public_terminal_message("DIGITAL // NO DISPONIBLE", "Esta canción ya no está disponible."))
             return
         file_id, title, performer, media_type, file_name = row
-        if media_type == "document":
-            await context.bot.send_document(
-                chat_id=update.effective_chat.id,
-                document=file_id,
-                filename=file_name or None,
-                caption=public_terminal_message("DIGITAL // REPRODUCTOR", f"🎵 {title}"),
-            )
-        else:
-            audio_message = await context.bot.send_audio(
-                chat_id=update.effective_chat.id,
-                audio=file_id,
-                title=title,
-                performer=performer or None,
-                caption=public_terminal_message(
-                    "DIGITAL // REPRODUCTOR",
-                    f"🟢 NOW PLAYING\n\n🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
-                    "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
-                    "UNARED AUDIO SYSTEM · LIVE",
-                ),
-            )
-            audio_duration = getattr(getattr(audio_message, "audio", None), "duration", 0)
-            if audio_duration and int(audio_duration) > 0:
-                context.application.create_task(
-                    animate_music_visualizer(
-                        context.bot,
-                        update.effective_chat.id,
-                        audio_message.message_id,
-                        title,
-                        performer,
-                        audio_duration,
-                    ),
-                    name=f"music-visualizer-{song_id}",
+        try:
+            if media_type == "document":
+                await context.bot.send_document(
+                    chat_id=update.effective_chat.id,
+                    document=file_id,
+                    filename=file_name or None,
+                    caption=public_terminal_message("DIGITAL // REPRODUCTOR", f"🎵 {title}"),
                 )
+            else:
+                audio_message = await context.bot.send_audio(
+                    chat_id=update.effective_chat.id,
+                    audio=file_id,
+                    title=title,
+                    performer=performer or None,
+                    caption=public_terminal_message(
+                        "DIGITAL // REPRODUCTOR",
+                        f"🟢 NOW PLAYING\n\n🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
+                        "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
+                        "UNARED AUDIO SYSTEM · LIVE",
+                    ),
+                )
+                audio_duration = getattr(getattr(audio_message, "audio", None), "duration", 0)
+                if audio_duration and int(audio_duration) > 0:
+                    context.application.create_task(
+                        animate_music_visualizer(
+                            context.bot,
+                            update.effective_chat.id,
+                            audio_message.message_id,
+                            title,
+                            performer,
+                            audio_duration,
+                        ),
+                        name=f"music-visualizer-{song_id}",
+                    )
+        except Exception:
+            logger.exception("No se pudo reproducir la pista digital %s.", song_id)
+            await query.message.reply_text(
+                public_terminal_message(
+                    "DIGITAL // ERROR DE REPRODUCCIÓN",
+                    "No se pudo cargar esta canción. El catálogo sigue disponible; selecciona otra pista o inténtalo de nuevo.",
+                )
+            )
         # Conservamos el catálogo visible para que el usuario pueda elegir
         # otra canción; el reproductor se envía como un mensaje independiente debajo.
         return
