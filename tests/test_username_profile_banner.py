@@ -23,6 +23,14 @@ class UsernameProfileBannerTests(unittest.TestCase):
         self.assertNotIn("Nombre: {user.full_name", profile)
         self.assertIn("reply_markup=profile_keyboard", profile)
 
+    def test_profile_banner_has_scalable_pillow_font_fallback(self):
+        start = SOURCE.index("def build_username_profile_banner(")
+        end = SOURCE.index("\\n\\nasync def select_option(", start)
+        helper = SOURCE[start:end]
+        self.assertIn("ImageFont.load_default(size=size)", helper)
+        self.assertNotIn("raise RuntimeError(\"No se encontró una fuente TrueType", helper)
+        self.assertIn("No se pudo cargar la plantilla oficial de perfil", helper)
+
 
 if __name__ == "__main__":
     unittest.main()
