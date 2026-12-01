@@ -12337,12 +12337,21 @@ async def wolvpay_webhook(request):
                                 )
 
                 application = request.app["telegram_application"]
-                for target, flag_column, chat_id, message_text in (
-                    ("customer", "customer_sent", int(telegram_id),
-                     f"{customer_title}\n\n{customer_detail}\n\n🧾 Factura: {invoice_id}"),
-                    ("admin", "admin_sent", int(BOT_OWNER_ID),
-                     f"{admin_title}\n\n{admin_detail}\n\nCliente Telegram ID: {telegram_id}\nFactura: {invoice_id}"),
-                ):
+                # PAYMENT_DETECTED solo genera una alerta administrativa:
+                # el cliente conserva su factura pendiente y recibe el aviso de pago
+                # realizado únicamente cuando WolvPay confirme PAYMENT_RECEIVED.
+                notification_targets = (
+                    [("admin", "admin_sent", int(ADMIN_CHAT_ID),
+                      f"{admin_title}\n\n{admin_detail}\n\nCliente Telegram ID: {telegram_id}\nFactura: {invoice_id}")]
+                    if provider_status == "CONFIRMING_PAYMENT"
+                    else [
+                        ("customer", "customer_sent", int(telegram_id),
+                         f"{customer_title}\n\n{customer_detail}\n\n🧾 Factura: {invoice_id}"),
+                        ("admin", "admin_sent", int(ADMIN_CHAT_ID),
+                         f"{admin_title}\n\n{admin_detail}\n\nCliente Telegram ID: {telegram_id}\nFactura: {invoice_id}"),
+                    ]
+                )
+                for target, flag_column, chat_id, message_text in notification_targets:
                     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                         db.execute("BEGIN IMMEDIATE")
                         claimed = db.execute(
@@ -12556,7 +12565,7 @@ async def wolvpay_webhook(request):
                     admin_bot = application.bot_data["admin_bot"]
                     review_keyboard = wolvpay_delivery_keyboard(invoice_id, table_name)
                     await admin_bot.send_photo(
-                        chat_id=int(BOT_OWNER_ID),
+                        chat_id=int(ADMIN_CHAT_ID),
                         photo=payment_image_url,
                         caption=admin_text,
                         reply_markup=admin_reply_markup if invoice_type == "wallet_topup" else review_keyboard,
