@@ -18,9 +18,6 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         ensure_invoice_reminder_schema(self.db)
-        self.db.execute(
-            "UPDATE sqlite_sequence SET seq=0 WHERE name='unused'"
-        )
 
     def tearDown(self):
         self.db.close()
