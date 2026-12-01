@@ -13,6 +13,8 @@ class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
         self.assertIn('"menu_banks", "remesas", "pagos", "amazon", "apple"', helper)
         self.assertIn('"vuelos", "digital", "menu_tools", "my_profile"', helper)
         self.assertIn('if style is None and action in primary_sections:', helper)
+        self.assertIn('elif style is None and callback_data and not action.startswith(', helper)
+        self.assertIn('("av:", "ap:", "view_customer:", "notify_customer:", "admin_")', helper)
         self.assertIn('style = "success"', helper)
 
     def test_main_menu_keeps_original_callbacks_and_labels(self):
