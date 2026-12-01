@@ -7384,6 +7384,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
     if choice.startswith("bankinfo_"):
+        await query.answer()
         parts = choice.split("_")
         if len(parts) != 3:
             return
@@ -7409,6 +7410,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice.startswith("bank_"):
+        await query.answer()
         bank_id = choice.replace("bank_", "", 1)
         bank_name = BANKS.get(bank_id)
 
