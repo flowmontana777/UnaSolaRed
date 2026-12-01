@@ -7542,7 +7542,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "remitly": "https://i.ibb.co/sJjzgYX7/Creating-promotional-image-for-R-42f525cf.jpg",
                 "boss": "https://i.ibb.co/4Rm90Fw9/Create-promotional-image-for-Bos-852877e1.jpg",
             }
-            caption = f"💸 UNARED | {app_name}\n\nSelecciona una opción:"
+            caption = public_terminal_message("REMITTANCE // SERVICE", f"💸 {app_name}\n\nSelecciona una opción:")
             image_url = remittance_images.get(app_id)
             if image_url:
                 await query.message.reply_photo(
