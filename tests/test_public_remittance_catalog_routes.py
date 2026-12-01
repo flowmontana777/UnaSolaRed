@@ -36,7 +36,7 @@ class PublicRemittanceCatalogRoutesTests(unittest.TestCase):
         menu = SOURCE[start:end]
         self.assertIn('callback_data=f"remit_action_{app_id}_obtener"', menu)
         self.assertIn('callback_data=f"remit_action_{app_id}_historial"', menu)
-        self.assertIn('"Ya tengo historial"', menu)
+        self.assertIn('"Historial"', menu)
 
 
 if __name__ == "__main__":
