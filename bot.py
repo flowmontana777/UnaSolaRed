@@ -7814,6 +7814,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "DIGITAL // SUBIR AUDIO",
                 "📥 ENVIAR CANCIÓN\n\n"
                 "Envía tu canción como audio o archivo compatible.\n"
+                "Formatos: MP3, M4A/M4B, AAC, OGG/OGA, OPUS, WAV, FLAC, WMA, AIFF/AIF, ALAC, AMR, MIDI y WEBA.\n"
                 "Quedará pendiente de revisión y solo aparecerá en el catálogo si UnaRed la aprueba.\n\n"
                 "Usa «Cancelar envío» si cambiaste de idea.",
             ),
