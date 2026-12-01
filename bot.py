@@ -7473,6 +7473,25 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
         except Exception:
             logger.exception("No se pudo enviar el banner de Pago Bill.")
+            # Si Telegram invalidó un file_id antiguo, renovar desde la URL.
+            if banner_file_id:
+                try:
+                    sent_message = await query.message.reply_photo(
+                        photo=banner_url,
+                        caption=caption,
+                        reply_markup=bills_menu(),
+                        connect_timeout=4,
+                        read_timeout=8,
+                        write_timeout=8,
+                        pool_timeout=4,
+                    )
+                    if sent_message.photo:
+                        save_cached_bot_asset_file_id(
+                            "public_bills_menu_banner", sent_message.photo[-1].file_id
+                        )
+                    return
+                except Exception:
+                    logger.exception("Tampoco se pudo renovar el banner de Pago Bill.")
             await query.message.reply_text(
                 caption,
                 reply_markup=bills_menu(),
