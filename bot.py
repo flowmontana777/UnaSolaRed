@@ -7997,8 +7997,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         filename=file_name or None,
                         caption=public_terminal_message(
                             "DIGITAL // ARCHIVO MUSICAL",
-                            f"🎵 {str(title)[:70]}\\n"
-                            f"👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\\n\\n"
+                            f"🎵 {str(title)[:70]}\n"
+                            f"👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
                             "Este archivo se comparte como documento. "
                             "Si deseas los controles de audio de Telegram, envía la pista como «Audio».",
                         ),
@@ -8011,11 +8011,11 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         performer=performer or None,
                         caption=public_terminal_message(
                             "DIGITAL // REPRODUCTOR",
-                            f"🎧 REPRODUCTOR DISPONIBLE\\n"
-                            "Pulsa ▶ en Telegram para iniciar el audio.\\n\\n"
-                            f"🎵 {str(title)[:70]}\\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\\n\\n"
-                            "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\\n"
-                            "▰▰▰ UNARED DIGITAL AUDIO\\n\\n"
+                            f"🎧 REPRODUCTOR DISPONIBLE\n"
+                            "Pulsa ▶ en Telegram para iniciar el audio.\n\n"
+                            f"🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
+                            "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
+                            "▰▰▰ UNARED DIGITAL AUDIO\n\n"
                             "UNARED AUDIO SYSTEM · READY",
                         ),
                     )
