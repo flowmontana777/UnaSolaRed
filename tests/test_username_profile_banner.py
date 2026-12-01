@@ -27,9 +27,12 @@ class UsernameProfileBannerTests(unittest.TestCase):
         start = SOURCE.index("def build_username_profile_banner(")
         end = SOURCE.index("\n\nasync def select_option(", start)
         helper = SOURCE[start:end]
-        self.assertIn("ImageFont.load_default(size=size)", helper)
-        self.assertNotIn("raise RuntimeError(\"No se encontró una fuente TrueType", helper)
+        self.assertIn("Tipografía bitmap arcade", helper)
+        self.assertIn("ImageFilter.GaussianBlur", helper)
+        self.assertIn("glow_layer", helper)
         self.assertIn("No se pudo cargar la plantilla oficial de perfil", helper)
+        self.assertNotIn("ImageFont.truetype", helper)
+        self.assertNotIn("ImageFont.load_default", helper)
 
 
 if __name__ == "__main__":
