@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from invoice_reuse import find_reusable_invoice
+from invoice_reuse import find_reusable_invoice, _ALLOWED_TABLES
+from invoice_reminders import _ALLOWED_INVOICE_TABLES
 
 
 class FakeResponse:
@@ -78,6 +79,9 @@ class InvoiceReuseTests(unittest.IsolatedAsyncioTestCase):
             {"product": "otp"},
             session_factory=FakeSession,
         )
+
+    def test_reminder_ledger_supports_every_hosted_invoice_reuse_table(self):
+        self.assertEqual(set(_ALLOWED_TABLES), _ALLOWED_INVOICE_TABLES)
 
     async def test_active_invoice_is_reused(self):
         FakeSession.response_payload = {
