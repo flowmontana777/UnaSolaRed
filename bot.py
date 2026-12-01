@@ -5548,6 +5548,12 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "telegram_id": telegram_id,
                     "invoice_id": invoice_id,
                 }
+                # La ficha/lista de entregas del cliente queda como vista fija.
+                # Se elimina la pantalla intermedia de selección al abrir el formulario.
+                try:
+                    await query.message.delete()
+                except Exception:
+                    logger.debug("No se pudo retirar la selección manual de entrega %s.", invoice_id, exc_info=True)
                 return
         except Exception:
             logger.exception("No se pudo preparar el formulario de entrega para %s.", invoice_id)
@@ -10862,16 +10868,13 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             prompt_chat_id = admin_prompt.get("chat_id")
             prompt_message_id = admin_prompt.get("message_id")
             if prompt_chat_id and prompt_message_id:
-                await context.bot.edit_message_text(
-                    chat_id=prompt_chat_id,
-                    message_id=prompt_message_id,
-                    text=(
-                        "✅ UNARED | ENTREGA COMPLETADA\n\n"
-                        f"🧾 Factura: {invoice_id}\n"
-                        f"🆔 Cliente: {telegram_id}\n\n"
-                        "El contenido fue enviado correctamente. La ficha del cliente y sus demás entregas permanecen en el panel."
-                    ),
-                )
+                try:
+                    await context.bot.delete_message(
+                        chat_id=prompt_chat_id,
+                        message_id=prompt_message_id,
+                    )
+                except Exception:
+                    logger.debug("No se pudo retirar el formulario manual completado %s.", invoice_id, exc_info=True)
             else:
                 await update.message.reply_text(f"✅ Entrega enviada al cliente. Factura: {invoice_id}")
         except Exception:
