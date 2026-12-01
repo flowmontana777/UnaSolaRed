@@ -6387,8 +6387,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     is_new_customer = save_customer(user) if is_customer_event else False
     if is_customer_event:
         log_customer_interaction(user, "start")
-    if is_new_customer:
-        await notify_new_customer(context.application, user)
 
     # Enlace privado: /start admin_panel abre el panel solo al propietario.
     if context.args and context.args[0] == "admin_panel":
@@ -6415,7 +6413,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 (user.id, user.username or "", user.full_name or ""),
             )
 
+    # Mostrar primero el catálogo: una alerta administrativa lenta nunca debe
+    # retrasar la pantalla que necesita el cliente para comprar.
     await send_public_main_menu(update.effective_message, update.effective_user)
+
+    if is_new_customer:
+        try:
+            await notify_new_customer(context.application, user)
+        except Exception:
+            logger.exception("No se pudo enviar la alerta administrativa de nuevo cliente.")
 
 
 
