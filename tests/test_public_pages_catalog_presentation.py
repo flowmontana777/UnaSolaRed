@@ -25,7 +25,7 @@ class PublicPagesCatalogPresentationTests(unittest.TestCase):
         self.assertIn("Precio especial por unidad: US$17", pages)
         self.assertIn("<del>US$20</del>", pages)
         self.assertIn("reuse_pending_invoice_if_available(", SOURCE)
-        self.assertIn('"pages_invoices", "Páginas Web"', pages)
+        self.assertIn('"pages_invoices", "Páginas Web"', SOURCE)
 
 
 if __name__ == "__main__":
