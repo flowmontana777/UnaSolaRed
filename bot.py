@@ -10571,7 +10571,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         message = update.message
         media = message.audio or message.document
         if not media:
-            await message.reply_text(public_terminal_message("DIGITAL // INPUT", "🎵 Envía un archivo de audio (MP3, M4A, AAC, OGG, OPUS, WAV, FLAC, WMA, AIFF o AMR). Puedes enviarlo como «Audio» o como «Archivo»."))
+            await message.reply_text(public_terminal_message("DIGITAL // ARCHIVO DE AUDIO", "🎵 Envía un archivo de audio (MP3, M4A, AAC, OGG, OPUS, WAV, FLAC, WMA, AIFF o AMR). Puedes enviarlo como «Audio» o como «Archivo»."))
             return
 
         file_name = (getattr(media, "file_name", None) or "").strip()
