@@ -7,7 +7,7 @@ SOURCE = (Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="ut
 
 def function_block(name, next_name):
     start = SOURCE.index(f"def {name}(")
-    end = SOURCE.index(f"\\n\\ndef {next_name}(", start)
+    end = SOURCE.index(chr(10) + chr(10) + f"def {next_name}(", start)
     return SOURCE[start:end]
 
 
