@@ -7485,14 +7485,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_photo(
             photo=build_username_profile_banner(user.username),
             caption=public_terminal_message("PROFILE", (
-            "👤 INFORMACIÓN DE LA CUENTA\\n"
-            f"Usuario: @{user.username if user.username else 'Sin username'}\\n"
-            f"ID: {user.id}\\n\\n"
-            "💰 SALDO DISPONIBLE\\n"
-            f"US${balance}\\n\\n"
-            "📂 GESTIÓN DE CUENTA\\n"
-            "Consulta tus facturas, pedidos, movimientos y solicitudes.\\n\\n"
-            "🛍️ SERVICIOS\\n"
+            "👤 INFORMACIÓN DE LA CUENTA\n"
+            f"Usuario: @{user.username if user.username else 'Sin username'}\n"
+            f"ID: {user.id}\n\n"
+            "💰 SALDO DISPONIBLE\n"
+            f"US${balance}\n\n"
+            "📂 GESTIÓN DE CUENTA\n"
+            "Consulta tus facturas, pedidos, movimientos y solicitudes.\n\n"
+            "🛍️ SERVICIOS\n"
             "Accede a los servicios disponibles desde los botones."
             )),
             reply_markup=profile_keyboard,
