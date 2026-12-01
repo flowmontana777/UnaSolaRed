@@ -7894,7 +7894,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         keyboard = [
             [public_menu_button(
-                f"🎧 {title[:35]} - {performer[:25]}".strip(" -"),
+                f"🎧 {title[:30]} · {performer[:18]}".strip(" ·"),
                 callback_data=f"music_play_{song_id}",
             )]
             for song_id, title, performer in songs
