@@ -9560,16 +9560,16 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return
             with sqlite3.connect(DATABASE_PATH) as db:
                 db.execute("UPDATE demo_bot_invoices SET status = 'PAID' WHERE invoice_id = ?", (invoice_id,))
-            await query.message.reply_text("✅ WolvPay confirma el pago de la demo sandbox.")
+            await query.message.reply_text("✅ WolvPay confirma el pago de " + labels[product] + ".")
             await context.application.bot_data["admin_bot"].send_message(
                 chat_id=int(BOT_OWNER_ID),
-                text=("💚 DEMO SANDBOX PAGADA | " + labels[product] +
+                text=("💚 PAGO CONFIRMADO | " + labels[product] +
                       "\nCliente Telegram ID: " + str(update.effective_user.id) +
                       "\nImporte: US$" + str(amount) + "\nFactura: " + invoice_id +
                       "\nEstado: PAID verificado con WolvPay."),
             )
         except (aiohttp.ClientError, asyncio.TimeoutError, sqlite3.Error, InvalidOperation, ValueError, TypeError):
-            logger.exception("Error verificando pago de demo sandbox.")
+            logger.exception("Error verificando pago de producto UnaRed.")
             await query.message.reply_text("No pudimos verificar el pago en este momento.")
         return
 
@@ -12634,7 +12634,7 @@ async def wolvpay_webhook(request):
         ("Tu solicitud está en cola. Puedes consultar el estado desde el botón «Ver estado»." if invoice_type == "ssn_assistance" else "Tu saldo ya está disponible en Mi perfil." if invoice_type == "wallet_topup" else "El equipo de UnaRed continuará con la preparación de tu servicio.")
     )
     admin_text = (
-        "💚 PAGO " + ({"dayler": "DAYLER", "pyp": "MÉTODO PyP", "pages": "PÁGINAS WEB", "icloud": "ICLOUD", "demo": "DEMO SANDBOX", "bill": "PAGO DE SERVICIOS", "edit_upload": "EDITAR Y SUBIR PAPEL", "bank_statement": "BOT EXTRATO BANCARIO", "ssn_assistance": "ASISTENCIA SSN", "wallet_topup": "RECARGA DE SALDO", "loans": "PRÉSTAMOS"}[invoice_type]) + " CONFIRMADO | UNARED\n\n"
+        "💚 PAGO " + ({"dayler": "DAYLER", "pyp": "MÉTODO PyP", "pages": "PÁGINAS WEB", "icloud": "ICLOUD", "demo": "PRODUCTOS UNARED", "bill": "PAGO DE SERVICIOS", "edit_upload": "EDITAR Y SUBIR PAPEL", "bank_statement": "BOT EXTRATO BANCARIO", "ssn_assistance": "ASISTENCIA SSN", "wallet_topup": "RECARGA DE SALDO", "loans": "PRÉSTAMOS"}[invoice_type]) + " CONFIRMADO | UNARED\n\n"
         f"Cliente: {customer_username}\n"
         f"Cliente Telegram ID: {telegram_id}\n{admin_detail}\n"
         f"Factura WolvPay: {invoice_id}\n"
