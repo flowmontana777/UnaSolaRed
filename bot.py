@@ -7779,7 +7779,6 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
-        await notify_admin_coin_selected(context.application, update.effective_user.id, "Pago de servicios", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -7792,6 +7791,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         username = user.username or ""
         if await reuse_pending_invoice_if_available(query.message, user.id, "bill_invoices", category, amount, {"category": category}):
             return
+
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Pago de servicios", coin)
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -8185,7 +8186,6 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
-        await notify_admin_coin_selected(context.application, update.effective_user.id, "Método PyP", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -8193,6 +8193,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         username = user.username or ""
         if await reuse_pending_invoice_if_available(query.message, user.id, "pyp_invoices", "Método PyP", "100.00"):
             return
+
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Método PyP", coin)
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -8317,7 +8319,6 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
-        await notify_admin_coin_selected(context.application, update.effective_user.id, "Dayler", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text(
                 "El pago automático no está configurado todavía. "
@@ -8332,6 +8333,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         if await reuse_pending_invoice_if_available(query.message, update.effective_user.id, "dayler_invoices", "Dayler", "150.00", {"username": username}):
             return
+
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Dayler", coin)
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -8881,7 +8884,6 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
-        await notify_admin_coin_selected(context.application, update.effective_user.id, "Páginas web", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -8890,6 +8892,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user = update.effective_user
         if await reuse_pending_invoice_if_available(query.message, user.id, "pages_invoices", "Páginas Web", str(total), {"quantity": quantity}):
             return
+
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Páginas web", coin)
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -9533,7 +9537,6 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
-        await notify_admin_coin_selected(context.application, update.effective_user.id, "Préstamos", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -9542,6 +9545,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         total = quantity * 25
         if await reuse_pending_invoice_if_available(query.message, user.id, "loans_invoices", "Préstamos", str(total), {"quantity": quantity}):
             return
+
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Préstamos", coin)
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -9594,7 +9599,6 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
-        await notify_admin_coin_selected(context.application, update.effective_user.id, "iCloud", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
@@ -9603,6 +9607,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         total = quantity * 25
         if await reuse_pending_invoice_if_available(query.message, user.id, "icloud_invoices", "iCloud", str(total), {"quantity": quantity}):
             return
+
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "iCloud", coin)
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -9763,13 +9769,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if coin not in ("btc", "trc20_usdt", "ltc", "bch", "eth", "trx"):
             await query.message.reply_text("Método de pago no disponible.")
             return
-        await notify_admin_coin_selected(context.application, update.effective_user.id, "Editar y subir papel", coin)
         if not WOLVPAY_API_KEY:
             await query.message.reply_text("El pago automático no está configurado. Contacta al equipo de UnaRed.")
             return
         user = update.effective_user
         if await reuse_pending_invoice_if_available(query.message, user.id, "edit_upload_invoices", "Editar y subir papel", "250.00"):
             return
+
+        await notify_admin_coin_selected(context.application, update.effective_user.id, "Editar y subir papel", coin)
 
         try:
             async with aiohttp.ClientSession() as session:
