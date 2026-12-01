@@ -7368,16 +7368,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data.clear()
             context.user_data["bank_input_step"] = "time"
             context.user_data["bank_input_id"] = bank_id
-            await query.message.reply_text(
-                f"🏦 {bank_name}\n\nEscribe cuánto tiempo tienes con este banco (ejemplo: 2 años y 6 meses)."
-            )
+            await query.message.reply_text(public_terminal_message("BANKING // STEP 1", f"🏦 {bank_name}\n\nEscribe cuánto tiempo tienes con este banco (ejemplo: 2 años y 6 meses)."))
         else:
             context.user_data.clear()
             context.user_data["bank_input_step"] = "limit"
             context.user_data["bank_input_id"] = bank_id
             context.user_data["bank_limit_value"] = ""
             await query.message.reply_text(
-                f"🏦 {bank_name}\n\nIntroduce el límite que aparece en tu cuenta con los botones numéricos y pulsa Confirmar.",
+                public_terminal_message("BANKING // STEP 2", f"🏦 {bank_name}\n\nIntroduce el límite que aparece en tu cuenta con los botones numéricos y pulsa Confirmar."),
                 reply_markup=bank_limit_keyboard(),
             )
         return
@@ -10842,26 +10840,25 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data.get("bank_input_step") == "time":
         duration = update.message.text.strip()
         if not duration or len(duration) > 100:
-            await update.message.reply_text("Escribe un tiempo válido con el banco.")
+            await update.message.reply_text(public_terminal_message("INPUT ERROR", "Escribe un tiempo válido con el banco."))
             return
         context.user_data["bank_time_value"] = duration
         context.user_data["bank_input_step"] = "limit"
         context.user_data["bank_limit_value"] = ""
         bank_name = BANKS.get(context.user_data.get("bank_input_id"), "Banco")
         await update.message.reply_text(
-            f"✅ Tiempo recibido para {bank_name}.\n\n"
-            "📊 Ahora introduce el límite de tu cuenta en USD con los botones y pulsa Confirmar.",
+            public_terminal_message("BANKING // STEP 2", f"✅ Tiempo recibido para {bank_name}.\n\n📊 Ahora introduce el límite de tu cuenta en USD con los botones y pulsa Confirmar."),
             reply_markup=bank_limit_keyboard(),
         )
         return
 
     if not update.message.text:
-        await update.message.reply_text("Por favor, envía el texto de tu solicitud.")
+        await update.message.reply_text(public_terminal_message("INPUT REQUIRED", "Por favor, envía el texto de tu solicitud."))
         return
 
     if not context.user_data.get("waiting_detail"):
         await update.message.reply_text(
-            "Selecciona primero un servicio:",
+            public_terminal_message("SYSTEM", "Selecciona primero un servicio:"),
             reply_markup=main_menu(update.effective_user),
         )
         return
@@ -10869,15 +10866,10 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     detail = update.message.text.strip()
 
     if not detail:
-        await update.message.reply_text(
-            "Escribe los detalles de tu solicitud."
-        )
+        await update.message.reply_text(public_terminal_message("INPUT REQUIRED", "Escribe los detalles de tu solicitud."))
         return
     if len(detail) > 3000:
-        await update.message.reply_text(
-            "Tu mensaje es demasiado largo. "
-            "Envíalo en menos de 3000 caracteres."
-        )
+        await update.message.reply_text(public_terminal_message("INPUT LIMIT", "Tu mensaje es demasiado largo. Envíalo en menos de 3000 caracteres."))
         return
 
     user = update.effective_user
@@ -10905,9 +10897,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.clear()
 
         await update.message.reply_text(
-            "✅ ¡Solicitud enviada correctamente!\n\n"
-            "Nuestro equipo de UnaRed recibió tu mensaje.\n"
-            "Gracias por confiar en nosotros. 💚",
+            public_terminal_message("REQUEST SENT", "✅ ¡Solicitud enviada correctamente!\n\nNuestro equipo de UnaRed recibió tu mensaje.\nGracias por confiar en nosotros. 💚"),
             reply_markup=main_menu(update.effective_user),
         )
 
@@ -10916,10 +10906,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Error enviando solicitud al administrador."
         )
 
-        await update.message.reply_text(
-            "❌ No pudimos enviar tu solicitud "
-            "en este momento. Inténtalo más tarde."
-        )
+        await update.message.reply_text(public_terminal_message("TRANSMISSION ERROR", "❌ No pudimos enviar tu solicitud en este momento. Inténtalo más tarde."))
 
 
 # =====================================
