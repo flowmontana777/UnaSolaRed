@@ -7297,11 +7297,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if choice == "profile_pages_info":
         await query.message.reply_text(
-            "🗂️ UNARED | PÁGINAS WEB\n\n"
+            public_terminal_message("WEB SERVICES", (
+            "🗂️ PÁGINAS WEB\n\n"
             "Podemos orientar sobre desarrollo y diseño de páginas web legítimas. "
             "No ofrecemos páginas destinadas a suplantar servicios, capturar credenciales "
             "ni recopilar datos de tarjetas o códigos de seguridad.\n\n"
-            "Contacta al equipo para solicitar una página web legítima.",
+            "Contacta al equipo para solicitar una página web legítima."
+            )),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("💬 Contactar a UnaRed", url="https://t.me/flowmontana777")],
                 [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
@@ -7314,10 +7316,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "menu_banks":
         await query.message.reply_photo(
             photo="https://i.ibb.co/sptC6Y0J/photo-2026-11-09-01-00-59.jpg",
-            caption=(
-                "🏦 UNARED | BANCOS\n\n"
-                "Selecciona tu banco:"
-            ),
+            caption=public_terminal_message("BANKING", "🏦 SELECCIONA TU BANCO:"),
             reply_markup=banks_menu(),
         )
         return
@@ -7408,8 +7407,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         }
         bank_image = bank_images.get(bank_id)
         caption = (
-            f"🏦 UNARED | {bank_name}\n\n"
+            public_terminal_message("BANKING", (
+            f"🏦 {bank_name}\n\n"
             "Selecciona el servicio que necesitas:"
+            ))
         )
         if bank_image:
             await query.message.reply_photo(
@@ -7429,10 +7430,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "amazon":
         await query.message.reply_photo(
             photo="https://i.ibb.co/21HDrxmJ/photo-2026-11-09-00-49-50.jpg",
-            caption=(
-                "🛒 UNARED | AMAZON\n\n"
-                "Selecciona una opción:"
-            ),
+            caption=public_terminal_message("AMAZON", "🛒 SELECCIONA UNA OPCIÓN:"),
             reply_markup=amazon_menu(),
         )
         return
@@ -7446,10 +7444,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "apple":
         await query.message.reply_photo(
             photo="https://i.ibb.co/nscvpdVp/photo-2026-11-09-01-02-28.jpg",
-            caption=(
-                "🍎 UNARED | APPLE\n\n"
-                "Selecciona una opción:"
-            ),
+            caption=public_terminal_message("APPLE", "🍎 SELECCIONA UNA OPCIÓN:"),
             reply_markup=apple_menu(),
         )
         return
@@ -7471,10 +7466,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "vuelos":
         await query.message.reply_photo(
             photo="https://i.ibb.co/pvwR93w6/Green-financial-brand-display-9c28aa1d-2-K.jpg",
-            caption=(
-                "✈️ UNARED | SERVICIOS DE VUELOS\n\n"
-                "¿Qué necesitas?"
-            ),
+            caption=public_terminal_message("FLIGHTS", "✈️ ¿QUÉ NECESITAS?"),
             reply_markup=flights_menu(),
         )
         return
@@ -7488,10 +7480,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "remesas":
         await query.message.reply_photo(
             photo="https://i.ibb.co/N67F70xw/photo-2026-11-09-01-22-27.jpg",
-            caption=(
-                "💸 UNARED | ENVÍOS Y REMESAS\n\n"
-                "Selecciona la aplicación:"
-            ),
+            caption=public_terminal_message("REMITTANCES", "💸 SELECCIONA LA APLICACIÓN:"),
             reply_markup=remittances_menu(),
         )
         return
