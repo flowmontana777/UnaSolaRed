@@ -6695,7 +6695,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
         except Exception:
             logger.exception("Error creando factura BOT EXTRATO BANCARIO.")
-            await query.message.reply_text("No pudimos generar la factura. Inténtalo más tarde.")
+            await query.message.reply_text(public_terminal_message("INVOICE ERROR", "No pudimos generar la factura. Inténtalo más tarde."))
         return
 
     if choice == "bot_coming_soon_1":
@@ -6726,11 +6726,11 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (invoice_id,),
                 ).fetchone()
             if not invoice_record:
-                await query.message.reply_text("⚠️ La factura cambió mientras se consultaba. Actualiza el menú.")
+                await query.message.reply_text(public_terminal_message("INVOICE STATUS", "La factura cambió mientras se consultaba. Actualiza el menú."))
                 return
             telegram_id, expected_amount, current_status = invoice_record
             if int(telegram_id) != int(update.effective_user.id):
-                await query.message.reply_text("⛔ Esta factura no pertenece a tu cuenta.")
+                await query.message.reply_text(public_terminal_message("ACCESS DENIED", "Esta factura no pertenece a tu cuenta."))
                 return
             status_now = str(current_status or "").upper()
             service_names = {
@@ -6760,10 +6760,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if product_row:
                     service_name = product_labels.get(str(product_row[0]).lower(), str(product_row[0]))
             if status_now == "PAID":
-                await query.message.reply_text("✅ Esta factura ya figura como PAGADA. El equipo de UnaRed continuará con tu solicitud.")
+                await query.message.reply_text(public_terminal_message("PAYMENT CONFIRMED", "Esta factura ya figura como PAGADA. El equipo de UnaRed continuará con tu solicitud."))
                 return
             if status_now in ("CANCELLED", "CANCELED", "REJECTED"):
-                await query.message.reply_text("⛔ Esta factura está cancelada o rechazada. Genera una nueva si deseas continuar.")
+                await query.message.reply_text(public_terminal_message("INVOICE CLOSED", "Esta factura está cancelada o rechazada. Genera una nueva si deseas continuar."))
                 return
 
             admin_bot = context.application.bot_data.get("admin_bot")
@@ -6799,11 +6799,11 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         [public_menu_button("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}")],
                     ]),
                 )
-                await query.message.reply_text("📩 Avisamos al equipo de UnaRed. Tu factura sigue pendiente hasta que WolvPay confirme el pago.")
+                await query.message.reply_text(public_terminal_message("PAYMENT PENDING", "Avisamos al equipo de UnaRed. Tu factura sigue pendiente hasta que WolvPay confirme el pago."))
                 return
 
             if not WOLVPAY_API_KEY:
-                await query.message.reply_text("⚠️ La verificación con WolvPay no está configurada. Contacta al equipo de UnaRed.")
+                await query.message.reply_text(public_terminal_message("PAYMENT SYSTEM", "La verificación con WolvPay no está configurada. Contacta al equipo de UnaRed."))
                 return
             async with aiohttp.ClientSession() as session:
                 async with session.get(
@@ -6814,7 +6814,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     payload = await response.json(content_type=None)
                     if response.status != 200:
                         logger.error("WolvPay customer verification HTTP %s for invoice %s", response.status, invoice_id)
-                        await query.message.reply_text("⚠️ No pudimos consultar WolvPay ahora mismo. Inténtalo de nuevo en unos minutos.")
+                        await query.message.reply_text(public_terminal_message("PAYMENT CHECK", "No pudimos consultar WolvPay ahora mismo. Inténtalo de nuevo en unos minutos."))
                         return
             invoice = payload.get("data") or payload
             provider_status = str(invoice.get("status", "")).upper()
@@ -6822,14 +6822,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             provider_amount = Decimal(str(invoice.get("amount", "0")))
             provider_currency = str(invoice.get("currency") or "USD").upper()
             if provider_id != str(invoice_id):
-                await query.message.reply_text("⚠️ WolvPay devolvió una factura diferente. No se modificó tu registro.")
+                await query.message.reply_text(public_terminal_message("SECURITY CHECK", "WolvPay devolvió una factura diferente. No se modificó tu registro."))
                 return
             if provider_status != "PAID":
-                await query.message.reply_text("⌛ WolvPay todavía no confirma el pago. Espera unos minutos y vuelve a verificar.")
+                await query.message.reply_text(public_terminal_message("PAYMENT PENDING", "WolvPay todavía no confirma el pago. Espera unos minutos y vuelve a verificar."))
                 return
             if provider_amount != Decimal(str(expected_amount)) or provider_currency != "USD":
                 logger.warning("WolvPay customer verification mismatch for invoice %s", invoice_id)
-                await query.message.reply_text("⛔ El importe o la moneda no coinciden con el registro. No se confirmó el pago; contacta a UnaRed.")
+                await query.message.reply_text(public_terminal_message("SECURITY CHECK", "El importe o la moneda no coinciden con el registro. No se confirmó el pago; contacta a UnaRed."))
                 return
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("BEGIN IMMEDIATE")
@@ -6865,7 +6865,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
                 if updated.rowcount != 1:
                     db.rollback()
-                    await query.message.reply_text("ℹ️ La factura ya fue procesada por otro evento. No se repitió el cambio.")
+                    await query.message.reply_text(public_terminal_message("INVOICE STATUS", "La factura ya fue procesada por otro evento. No se repitió el cambio."))
                     return
                 if table_name == "ssn_assistance_invoices":
                     db.execute(
@@ -6925,10 +6925,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
         except (aiohttp.ClientError, asyncio.TimeoutError, sqlite3.Error, InvalidOperation, ValueError, TypeError):
             logger.exception("Error processing customer invoice action %s for %s", choice, update.effective_user.id)
-            await query.message.reply_text("⚠️ No pudimos procesar la solicitud ahora mismo. Inténtalo más tarde o contacta a UnaRed.")
+            await query.message.reply_text(public_terminal_message("SYSTEM ERROR", "No pudimos procesar la solicitud ahora mismo. Inténtalo más tarde o contacta a UnaRed."))
         except Exception:
             logger.exception("Unexpected error processing customer invoice action %s", choice)
-            await query.message.reply_text("⚠️ No pudimos completar la acción. El equipo de UnaRed puede revisarlo.")
+            await query.message.reply_text(public_terminal_message("SYSTEM ERROR", "No pudimos completar la acción. El equipo de UnaRed puede revisarlo."))
         return
 
     # Responder de inmediato al botón Pago Bill para quitar el indicador de carga.
@@ -7177,7 +7177,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             orders = orders[:10]
         except sqlite3.Error:
             logger.exception("No se pudieron consultar los pedidos del cliente %s.", user.id)
-            await query.message.reply_text("⚠️ No pudimos cargar tus pedidos en este momento.")
+            await query.message.reply_text(public_terminal_message("ORDERS", "No pudimos cargar tus pedidos en este momento."))
             return
 
         order_lines = [
@@ -7239,7 +7239,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             rows = rows[:12]
         except sqlite3.Error:
             logger.exception("No se pudieron consultar las facturas del cliente %s.", user.id)
-            await query.message.reply_text("⚠️ No pudimos cargar tus facturas en este momento.")
+            await query.message.reply_text(public_terminal_message("INVOICES", "No pudimos cargar tus facturas en este momento."))
             return
         status_labels = {
             "PENDING": "⌛ Pendiente", "PAID": "✅ Pagada",
@@ -7275,7 +7275,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ).fetchall()
         except sqlite3.Error:
             logger.exception("No se pudieron consultar los movimientos del cliente %s.", user.id)
-            await query.message.reply_text("⚠️ No pudimos cargar tus movimientos en este momento.")
+            await query.message.reply_text(public_terminal_message("WALLET", "No pudimos cargar tus movimientos en este momento."))
             return
         lines = [
             f"• {'Recarga' if entry_type == 'TOPUP' else 'Servicio'} · "
