@@ -7783,7 +7783,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "music_submit":
         context.user_data["music_upload_mode"] = True
         await query.message.reply_text(
-            public_terminal_message("DIGITAL // UPLOAD", "📥 ENVIAR CANCIÓN\n\nEnvía tu canción en formato audio MP3 usando la opción «Enviar como audio» de Telegram. La canción quedará pendiente de aprobación antes de aparecer en el catálogo.\n\nEnvía /cancel si deseas salir.")
+            public_terminal_message("DIGITAL // SUBIR AUDIO", "📥 ENVIAR CANCIÓN\n\nEnvía tu canción en formato audio MP3 usando la opción «Enviar como audio» de Telegram. La canción quedará pendiente de aprobación antes de aparecer en el catálogo.\n\nEnvía /cancel si deseas salir.")
         )
         return
 
