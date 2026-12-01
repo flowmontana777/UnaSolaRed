@@ -217,13 +217,13 @@ async def notify_invoice_pending(
     image_url = "https://i.ibb.co/99pb657f/6-D87-B76-C-02-AD-4-AEA-97-EB-DB3409-D6-F803.png"
     customer_rows = []
     if invoice_url:
-        customer_rows.append([InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)])
+        customer_rows.append([public_menu_button("🔐 PAGAR FACTURA", url=invoice_url, style="success")])
     customer_rows.extend([
         [
             public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}"),
-            InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}"),
+            public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}", style="success"),
         ],
-        [InlineKeyboardButton("❌ Cancelar pago", callback_data=f"cancel_invoice:{table_name}:{invoice_id}")],
+        [public_menu_button("❌ Cancelar pago", callback_data=f"cancel_invoice:{table_name}:{invoice_id}", style="danger")],
     ])
     customer_keyboard = InlineKeyboardMarkup(customer_rows)
     reminder_line = f"🔔 Recordatorio {reminder_number}/3\n\n" if reminder_number else ""
