@@ -8744,12 +8744,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/9Ct8LfQ/Create-promotional-image-for-tel-740dbeb8.jpg",
-            caption=(
+            caption=public_terminal_message(
+                "TOOLS // BOT CATALOG",
                 "🤖 UNARED | CATÁLOGO DE BOTS\n\n"
                 "🔎 ¿Buscas un bot que esté funcionando?\n\n"
                 "🤖En UnaRed Bot tenemos todos los Bot que está funcionando\n\n"
-                  "Status: ✅ Online\n\n"
-                "Selecciona el tipo de automatización que necesitas:\n\n"
+                "Status: ✅ Online\n\n"
+                "Selecciona el tipo de automatización que necesitas:\n\n",
             ),
             reply_markup=bot_catalog_menu(),
         )
@@ -8763,7 +8764,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("waiting_license_request", None)
         await query.answer()
         await query.message.reply_text(
-            "🤖 UNARED | LICENCIA\n\nSelecciona una opción:",
+            public_terminal_message("TOOLS // LICENCIA", "🤖 UNARED | LICENCIA\n\nSelecciona una opción:"),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🔎 Buscar", callback_data="license_search")],
                 [public_menu_button("❓ Preguntas", callback_data="license_faq")],
@@ -8784,7 +8785,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         if product == "otp":
             await query.message.reply_text(
-                "❓ PREGUNTAS FRECUENTES | BOT OTP\n\n"
+                public_terminal_message("TOOLS // BOT OTP FAQ", "❓ PREGUNTAS FRECUENTES | BOT OTP\n\n"
                 "❶ ¿Qué es Bot OTP?\n"
                 "Plataforma para realizar llamadas IVR automatizadas de verificación de fraude con el nombre dinámico del cliente.\n\n"
                 "❷ ¿Cómo funciona?\n"
@@ -8810,9 +8811,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
         else:
             await query.message.reply_text(
+                public_terminal_message(f"TOOLS // {label} FAQ",
                 f"❓ AYUDA | {label}\n\n"
                 "La sección de preguntas frecuentes se está preparando. "
-                "Pronto encontrarás aquí las respuestas a tus dudas."
+                "Pronto encontrarás aquí las respuestas a tus dudas.")
             )
         return
 
@@ -8820,13 +8822,12 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/5qz3HNw/115569821-1795196307147570.jpg",
-            caption=(
+            caption=public_terminal_message("TOOLS // LICENCIA",
                 "💚 UNARED | LICENCIA\n\n"
                 "Producto disponible para compra.\n\n"
                 "💵 Precio: US$35\n"
                 "🧾 Recibirás tu factura para completar el pago. "
-                "Después de la confirmación, recibirás el enlace de entrega."
-            ),
+                "Después de la confirmación, recibirás el enlace de entrega."),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_template")],
                 [public_menu_button("❓ Ayuda", callback_data="bothelp_template")],
@@ -8839,7 +8840,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "botproduct_otp":
         await query.message.reply_photo(
             photo="https://i.ibb.co/cSK5YPpW/871464408-1795197001675973.jpg",
-            caption=(
+            caption=public_terminal_message("TOOLS // OTP",
                 "🔐 OTP Verification System v3.2\n\n"
                 "📲 Automated Call & SMS Verification Tool\n\n"
                 "💵 Precio: US$35\n\n"
@@ -8877,7 +8878,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "botproduct_ssn":
         await query.message.reply_photo(
             photo="https://i.ibb.co/jZMvm7Mk/51859006-1795198455885885.jpg",
-            caption="💚 UNARED | BOT SSN\n\nConsulta información y disponibilidad con nuestro equipo.",
+            caption=public_terminal_message("TOOLS // BOT SSN", "💚 UNARED | BOT SSN\n\nConsulta información y disponibilidad con nuestro equipo."),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_ssn")],
                 [public_menu_button("❓ Ayuda", callback_data="bothelp_ssn")],
@@ -8893,7 +8894,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         COMING1_IMAGE_URL = "https://i.ibb.co/RkZRgV38/516870573-1795201394511117.jpg"
         await query.message.reply_photo(
             photo=COMING1_IMAGE_URL,
-            caption="💚 UNARED | BOT CHECK\n\nConsulta información y disponibilidad con nuestro equipo.\n\n💵 Precio: US$35",
+            caption=public_terminal_message("TOOLS // BOT CHECK", "💚 UNARED | BOT CHECK\n\nConsulta información y disponibilidad con nuestro equipo.\n\n💵 Precio: US$35"),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_coming1")],
                 [public_menu_button("❓ Ayuda", callback_data="bothelp_coming1")],
@@ -8906,7 +8907,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "botproduct_check":
         await query.message.reply_photo(
             photo="https://i.ibb.co/Gv7wjKty/188034952-1795790836659010.jpg",
-            caption="💚 UNARED | BOT BIN\n\nConsulta información y disponibilidad con nuestro equipo.",
+            caption=public_terminal_message("TOOLS // BOT BIN", "💚 UNARED | BOT BIN\n\nConsulta información y disponibilidad con nuestro equipo."),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_check")],
                 [public_menu_button("❓ Ayuda", callback_data="bothelp_check")],
