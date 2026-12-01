@@ -1394,27 +1394,38 @@ def log_customer_interaction(user, button_key):
             button_key,
         )
 
-def get_public_bot_maintenance():
-    """Lee el interruptor persistente del bot público; por defecto permanece activo."""
+PUBLIC_BOT_MAINTENANCE_CACHE = None
+
+
+def get_public_bot_maintenance(refresh=False):
+    """Lee el interruptor una vez al iniciar y lo mantiene en memoria durante el proceso."""
+    global PUBLIC_BOT_MAINTENANCE_CACHE
+    if PUBLIC_BOT_MAINTENANCE_CACHE is not None and not refresh:
+        return PUBLIC_BOT_MAINTENANCE_CACHE
     try:
-        with sqlite3.connect(DATABASE_PATH, timeout=10) as db:
-            db.execute("PRAGMA busy_timeout=10000")
+        with sqlite3.connect(DATABASE_PATH, timeout=5) as db:
+            db.execute("PRAGMA busy_timeout=5000")
             exists = db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_runtime_settings'"
             ).fetchone()
             if not exists:
+                PUBLIC_BOT_MAINTENANCE_CACHE = False
                 return False
             row = db.execute(
                 "SELECT setting_value FROM unared_runtime_settings WHERE setting_key='public_bot_maintenance'"
             ).fetchone()
-            return str(row[0]).strip().lower() in ("1", "true", "on", "enabled") if row else False
+            PUBLIC_BOT_MAINTENANCE_CACHE = (
+                str(row[0]).strip().lower() in ("1", "true", "on", "enabled") if row else False
+            )
+            return PUBLIC_BOT_MAINTENANCE_CACHE
     except sqlite3.Error:
         logger.exception("No se pudo consultar el estado de mantenimiento del bot público.")
-        # Ante un fallo de lectura no bloquear las compras por una bandera desconocida.
-        return False
+        # Mantener el último estado conocido; si no existe, permitir acceso para no bloquear ventas.
+        return PUBLIC_BOT_MAINTENANCE_CACHE if PUBLIC_BOT_MAINTENANCE_CACHE is not None else False
 
 
 def set_public_bot_maintenance(enabled, admin_id):
+    global PUBLIC_BOT_MAINTENANCE_CACHE
     """Guarda el estado del bot público y quién activó el cambio."""
     with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
         db.execute("PRAGMA busy_timeout=20000")
@@ -1434,6 +1445,7 @@ def set_public_bot_maintenance(enabled, admin_id):
                  updated_by=excluded.updated_by""",
             ("1" if enabled else "0", str(admin_id)),
         )
+    PUBLIC_BOT_MAINTENANCE_CACHE = bool(enabled)
 
 
 async def public_bot_maintenance_gate(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -11525,6 +11537,8 @@ async def main():
     ensure_database_directory()
     verify_database_integrity()
     configure_database_storage()
+    # Cargar una sola vez el interruptor para que cada mensaje de cliente no abra SQLite.
+    get_public_bot_maintenance(refresh=True)
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
