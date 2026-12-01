@@ -106,6 +106,19 @@ async def find_reusable_invoice(
 
         invoice = payload.get("data") or payload
         provider_status = str(invoice.get("status", "")).upper()
+
+        # Validate provider identity and financial details before trusting ANY
+        # status, including PAID. A mismatched response must never close a local
+        # invoice or allow a second checkout to be created.
+        if str(invoice.get("invoice_id", invoice_id)) != str(invoice_id):
+            return {"state": "blocked", "reason": "invoice_id_mismatch", "invoice_id": str(invoice_id)}
+        provider_currency = str(invoice.get("currency") or "USD").upper()
+        if provider_currency != "USD":
+            return {"state": "blocked", "reason": "currency_mismatch", "invoice_id": str(invoice_id)}
+        provider_amount = invoice.get("amount")
+        if provider_amount is None or not _same_amount(provider_amount, amount):
+            return {"state": "blocked", "reason": "amount_mismatch", "invoice_id": str(invoice_id)}
+
         if provider_status == "EXPIRED":
             with sqlite3.connect(database_path, timeout=20) as db:
                 db.execute(
@@ -121,7 +134,9 @@ async def find_reusable_invoice(
                     f"UPDATE {table_name} SET status='PAID' WHERE invoice_id=? AND telegram_id=?",
                     (str(invoice_id), int(telegram_id)),
                 )
-            continue
+            # Do not return None: the caller must block invoice creation and
+            # tell the customer that the provider already reports this invoice paid.
+            return {"state": "paid", "invoice_id": str(invoice_id)}
 
         if provider_status not in _PROVIDER_ACTIVE:
             return {
@@ -130,10 +145,6 @@ async def find_reusable_invoice(
                 "invoice_id": str(invoice_id),
                 "provider_status": provider_status or "UNKNOWN",
             }
-
-        provider_amount = invoice.get("amount")
-        if provider_amount is not None and not _same_amount(provider_amount, amount):
-            return {"state": "blocked", "reason": "amount_mismatch", "invoice_id": str(invoice_id)}
 
         invoice_url = invoice.get("url") or invoice.get("payment_url")
         if not invoice_url:
