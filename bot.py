@@ -7446,10 +7446,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
         return
 
-    # AMAZO
-        await query.answer()N
+    # AMAZON
 
     if choice == "amazon":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/21HDrxmJ/photo-2026-11-09-00-49-50.jpg",
             caption=public_terminal_message("AMAZON", "🛒 SELECCIONA UNA OPCIÓN:"),
@@ -7458,13 +7458,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "amazon_have":
-        await ask_for_details(query, context, "Amazon - Tengo Amazo
-        await query.answer()n")
+        await ask_for_details(query, context, "Amazon - Tengo Amazon")
         return
 
     # APPLE
 
     if choice == "apple":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/nscvpdVp/photo-2026-11-09-01-02-28.jpg",
             caption=public_terminal_message("APPLE", "🍎 SELECCIONA UNA OPCIÓN:"),
@@ -7480,14 +7480,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await ask_for_details(
             query,
             context,
-            "Apple - Tengo Apple, necesi
-        await query.answer()to más información",
+            "Apple - Tengo Apple, necesito más información",
         )
         return
 
     # VUELOS
 
     if choice == "vuelos":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/pvwR93w6/Green-financial-brand-display-9c28aa1d-2-K.jpg",
             caption=public_terminal_message("VUELOS", "✈️ ¿QUÉ NECESITAS?"),
@@ -7496,13 +7496,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "flight_request":
-        await ask_f
-        await query.answer()or_details(query, context, "Solicitud de vuelo")
+        await ask_for_details(query, context, "Solicitud de vuelo")
         return
 
     # ENVIOS Y REMESAS
 
     if choice == "remesas":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/N67F70xw/photo-2026-11-09-01-22-27.jpg",
             caption=public_terminal_message("APP REMESAS", "💸 SELECCIONA LA APLICACIÓN:"),
@@ -8043,8 +8043,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             logger.warning("No se pudo notificar al usuario sobre la revisión musical %s.", song_id)
         await query.edit_message_caption(
-            caption=f"🎵 Revisión musi
-        await query.answer()cal: {row[1]}\nEstado: {new_status}",
+            caption=f"🎵 Revisión musical: {row[1]}\nEstado: {new_status}",
             reply_markup=None,
         )
         return
@@ -8052,6 +8051,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # HERRAMIENTAS
 
     if choice == "menu_tools":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/b5M1gb0B/Digital-banner-design-for-Una-Red-3fa03483-2-K.jpg",
             caption=(
