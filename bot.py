@@ -8018,7 +8018,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.message.reply_text(
                     public_terminal_message(
                         "DIGITAL // ERROR DE REPRODUCCIÓN",
-                        "No se pudo cargar esta canción. El catálogo sigue disponible; selecciona otra pista o inténtalo de nuevo.",
+                        "No se pudo cargar esta canción. El catálogo sigue disponible; prueba otra pista o vuelve a intentarlo en unos momentos.",
                     )
                 )
         finally:
