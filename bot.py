@@ -7336,6 +7336,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # BANCOS
 
     if choice == "menu_banks":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/sptC6Y0J/photo-2026-11-09-01-00-59.jpg",
             caption=public_terminal_message("BANKING", "🏦 SELECCIONA TU BANCO:"),
@@ -7448,6 +7449,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # AMAZON
 
     if choice == "amazon":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/21HDrxmJ/photo-2026-11-09-00-49-50.jpg",
             caption=public_terminal_message("AMAZON", "🛒 SELECCIONA UNA OPCIÓN:"),
@@ -7462,6 +7464,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # APPLE
 
     if choice == "apple":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/nscvpdVp/photo-2026-11-09-01-02-28.jpg",
             caption=public_terminal_message("APPLE", "🍎 SELECCIONA UNA OPCIÓN:"),
@@ -7484,6 +7487,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # VUELOS
 
     if choice == "vuelos":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/pvwR93w6/Green-financial-brand-display-9c28aa1d-2-K.jpg",
             caption=public_terminal_message("VUELOS", "✈️ ¿QUÉ NECESITAS?"),
@@ -7498,6 +7502,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ENVIOS Y REMESAS
 
     if choice == "remesas":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/N67F70xw/photo-2026-11-09-01-22-27.jpg",
             caption=public_terminal_message("APP REMESAS", "💸 SELECCIONA LA APLICACIÓN:"),
@@ -8046,6 +8051,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # HERRAMIENTAS
 
     if choice == "menu_tools":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/b5M1gb0B/Digital-banner-design-for-Una-Red-3fa03483-2-K.jpg",
             caption=(
