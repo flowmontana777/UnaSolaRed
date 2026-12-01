@@ -3578,6 +3578,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
             db.execute("PRAGMA busy_timeout=20000")
+            wallet_balance = get_wallet_balance(db, telegram_id)
             exists = db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
             ).fetchone()
@@ -3740,7 +3741,11 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         )
         return
 
-    if not customer["name"] and not customer["username"] and not invoice_count and not recent_activity:
+    if (
+        not customer["name"] and not customer["username"]
+        and not invoice_count and not recent_activity
+        and Decimal(str(wallet_balance)) == Decimal("0.00")
+    ):
         await update.effective_message.reply_text(
             "No encontramos registros de ese cliente en la base de datos."
         )
@@ -3871,6 +3876,7 @@ async def admin_customer_details(update: Update, context: ContextTypes.DEFAULT_T
         f"Nombre: {customer['name'] or 'Sin nombre'}\n"
         f"Usuario: @{customer['username'].lstrip('@') if customer['username'] else 'Sin username'}\n"
         f"Telegram ID: {telegram_id}\n"
+        f"💰 Saldo disponible: US${Decimal(str(wallet_balance)).quantize(Decimal('0.01')):.2f}\n"
         f"Primer registro: {customer['first_seen'] or 'No disponible'}\n"
         f"Última actividad: {customer['last_seen'] or 'No disponible'}\n\n"
         "▸ CRONOLOGÍA GENERAL (ÚLTIMOS 8 EVENTOS)\n"
@@ -3982,6 +3988,19 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
                     ),
                 }
 
+            wallet_table_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_wallets'"
+            ).fetchone()
+            if wallet_table_exists:
+                for tid, balance in db.execute(
+                    "SELECT telegram_id, balance FROM unared_wallets"
+                ).fetchall():
+                    tid = int(tid)
+                    current = customers.setdefault(tid, {
+                        "username": "", "name": "", "first_seen": "", "last_seen": ""
+                    })
+                    current["balance"] = get_wallet_balance(db, tid)
+
         with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
             db.execute("PRAGMA busy_timeout=30000")
             paid_counts = get_paid_customer_counts(db)
@@ -4011,6 +4030,7 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
         customers.pop(int(BOT_OWNER_ID), None)
         for tid, data in customers.items():
             data["paid_count"] = paid_counts.get(int(tid), 0)
+            data["balance"] = data.get("balance", "0.00")
             data["delivery_counts"] = delivery_counts.get(int(tid), {})
             data["delivery_attention_count"] = sum(
                 data["delivery_counts"].get(state, 0)
@@ -4051,7 +4071,7 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
         writer = csv.writer(csv_text)
         writer.writerow([
             "Telegram ID", "Nombre", "Username", "Primer registro", "Última actividad",
-            "Facturas pagadas", "Entregas fallidas", "Entregas en revisión",
+            "Facturas pagadas", "Saldo disponible (USD)", "Entregas fallidas", "Entregas en revisión",
             "Reintentos autorizados", "Entregas que requieren atención", "Prioridad",
         ])
         for tid, data in ordered:
@@ -4062,6 +4082,7 @@ async def export_admin_customers(update: Update, context: ContextTypes.DEFAULT_T
                 data.get("first_seen") or "",
                 data.get("last_seen") or "",
                 int(data.get("paid_count", 0)),
+                f"{Decimal(str(data.get('balance', '0.00'))).quantize(Decimal('0.01')):.2f}",
                 int(data.get("delivery_counts", {}).get("FAILED", 0)),
                 int(data.get("delivery_counts", {}).get("REVIEW", 0)),
                 int(data.get("delivery_counts", {}).get("RETRY_READY", 0)),

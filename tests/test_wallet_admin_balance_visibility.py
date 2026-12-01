@@ -62,6 +62,21 @@ class WalletAdminBalanceTests(unittest.TestCase):
         self.assertIn("💰 SALDO: US$", customer_directory)
         self.assertIn('data["balance"] = data.get("balance", "0.00")', customer_directory)
 
+    def test_customer_detail_and_csv_export_include_wallet_balance(self):
+        detail_start = SOURCE.index("async def admin_customer_details(")
+        detail_end = SOURCE.index("\ndef fetch_latest_customer_interaction_rows", detail_start)
+        detail = SOURCE[detail_start:detail_end]
+        export_start = SOURCE.index("async def export_admin_customers(")
+        export_end = SOURCE.index("\nasync def admin_customers(", export_start)
+        export = SOURCE[export_start:export_end]
+
+        self.assertIn("wallet_balance = get_wallet_balance(db, telegram_id)", detail)
+        self.assertIn("Saldo disponible: US$", detail)
+        self.assertIn('Decimal(str(wallet_balance)) == Decimal("0.00")', detail)
+        self.assertIn('SELECT telegram_id, balance FROM unared_wallets', export)
+        self.assertIn('"Saldo disponible (USD)"', export)
+        self.assertIn("data.get('balance', '0.00')", export)
+
     def test_webhook_and_manual_verification_use_profile_actions_for_topups(self):
         self.assertIn('InlineKeyboardButton("👤 IR AL PERFIL", url=f"tg://user?id={int(telegram_id)}")', SOURCE)
         self.assertIn('InlineKeyboardButton("👥 VER CLIENTES", callback_data="admin_customers")', SOURCE)
