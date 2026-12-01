@@ -6234,8 +6234,69 @@ async def welcome_new_members(update: Update, context: ContextTypes.DEFAULT_TYPE
 PUBLIC_MAIN_IMAGE_URL = "https://i.ibb.co/gbvtNSKm/Green-digital-code-terminal-display-659366ea-2-K.jpg"
 
 
+def get_public_main_cover_file_id():
+    """Lee el file_id de Telegram guardado para no descargar la portada en cada /start."""
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=10) as db:
+            db.execute("PRAGMA busy_timeout=10000")
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS bot_assets (
+                    asset_key TEXT PRIMARY KEY,
+                    telegram_file_id TEXT NOT NULL,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )"""
+            )
+            row = db.execute(
+                "SELECT telegram_file_id FROM bot_assets WHERE asset_key=?",
+                ("public_main_cover",),
+            ).fetchone()
+        return str(row[0]).strip() if row and row[0] else None
+    except sqlite3.Error:
+        logger.exception("No se pudo leer la caché persistente de la portada principal.")
+        return None
+
+
+def save_public_main_cover_file_id(file_id):
+    """Guarda el file_id para que los siguientes /start usen la copia de Telegram."""
+    if not file_id:
+        return
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=10) as db:
+            db.execute("PRAGMA busy_timeout=10000")
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS bot_assets (
+                    asset_key TEXT PRIMARY KEY,
+                    telegram_file_id TEXT NOT NULL,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )"""
+            )
+            db.execute(
+                """INSERT INTO bot_assets (asset_key, telegram_file_id)
+                   VALUES (?, ?)
+                   ON CONFLICT(asset_key) DO UPDATE SET
+                     telegram_file_id=excluded.telegram_file_id,
+                     updated_at=CURRENT_TIMESTAMP""",
+                ("public_main_cover", str(file_id)),
+            )
+    except sqlite3.Error:
+        logger.exception("No se pudo guardar la caché persistente de la portada principal.")
+
+
+def clear_public_main_cover_file_id():
+    """Invalida un file_id rechazado por Telegram para permitir una nueva carga."""
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=10) as db:
+            db.execute("PRAGMA busy_timeout=10000")
+            db.execute(
+                "DELETE FROM bot_assets WHERE asset_key=?",
+                ("public_main_cover",),
+            )
+    except sqlite3.Error:
+        logger.exception("No se pudo invalidar la caché de la portada principal.")
+
+
 async def send_public_main_menu(message, user):
-    """Envía portada + menú juntos y conserva un menú funcional si falla la imagen."""
+    """Envía la portada y el menú; reutiliza el file_id para que la imagen cargue rápido."""
     welcome = (
         "💚 UNARED | LA RED QUE MUEVE TU DINERO\n\n"
         "Todos tus servicios en un solo lugar.\n"
@@ -6243,31 +6304,77 @@ async def send_public_main_menu(message, user):
         "recibirá tu solicitud.\n\n"
     )
     keyboard = main_menu(user)
+    timeouts = {
+        "connect_timeout": 4,
+        "read_timeout": 8,
+        "write_timeout": 8,
+        "pool_timeout": 4,
+    }
+
+    # La copia alojada en Telegram evita depender de ImgBB en cada apertura.
+    cached_file_id = get_public_main_cover_file_id()
+    if cached_file_id:
+        try:
+            await message.reply_photo(
+                photo=cached_file_id,
+                caption=welcome,
+                reply_markup=keyboard,
+                **timeouts,
+            )
+            return
+        except Exception:
+            logger.warning("Telegram rechazó el file_id guardado de la portada; se renovará.")
+            clear_public_main_cover_file_id()
+
+    # Primera carga o renovación de la caché: descargar y subir una sola vez.
     try:
-        timeout = aiohttp.ClientTimeout(total=8, connect=4, sock_read=5)
+        timeout = aiohttp.ClientTimeout(total=12, connect=5, sock_read=8)
         headers = {"User-Agent": "UnaRedBot/1.0"}
         async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
             async with session.get(PUBLIC_MAIN_IMAGE_URL, allow_redirects=True) as response:
                 response.raise_for_status()
                 content_type = response.headers.get("Content-Type", "").lower()
                 if not content_type.startswith("image/"):
-                    raise ValueError("ImgBB no devolvió un archivo de imagen.")
+                    raise ValueError(
+                        f"ImgBB no devolvió una imagen (Content-Type: {content_type or 'desconocido'})."
+                    )
                 image_data = await response.read()
                 if not image_data or len(image_data) > 10 * 1024 * 1024:
                     raise ValueError("La portada está vacía o supera 10 MB.")
+
         photo = BytesIO(image_data)
         photo.name = "unared-main-cover.jpg"
         photo.seek(0)
+        sent_message = await message.reply_photo(
+            photo=photo,
+            caption=welcome,
+            reply_markup=keyboard,
+            **timeouts,
+        )
+        if sent_message.photo:
+            save_public_main_cover_file_id(sent_message.photo[-1].file_id)
+        return
+    except Exception:
+        logger.exception("No se pudo descargar o subir la portada principal; se probará la URL directa.")
+
+    # Último intento: permitir que Telegram obtenga la imagen desde la URL.
+    try:
         await message.reply_photo(
-            photo=photo, caption=welcome, reply_markup=keyboard,
-            connect_timeout=3, read_timeout=5, write_timeout=5, pool_timeout=3,
+            photo=PUBLIC_MAIN_IMAGE_URL,
+            caption=welcome,
+            reply_markup=keyboard,
+            **timeouts,
         )
         return
     except Exception:
-        logger.exception("Falló la portada principal; se enviará el menú de respaldo.")
+        logger.exception("Telegram tampoco pudo cargar la portada principal desde la URL.")
+
+    # Nunca mostrar mensajes técnicos ni el aviso de recuperación al cliente.
+    # El menú de compras sigue disponible aunque el proveedor de imágenes falle.
     await message.reply_text(
-        welcome + "🟢 Menú disponible. La portada se está recuperando.",
-        reply_markup=keyboard, disable_web_page_preview=True,
+        welcome.rstrip(),
+        reply_markup=keyboard,
+        disable_web_page_preview=True,
     )
 
 
