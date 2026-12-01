@@ -9266,14 +9266,16 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         total = quantity * 17
         await query.message.reply_photo(
             photo="https://i.ibb.co/dJQ4yzbg/Create-promotional-image-for-tel-003ed2cb.jpg",
-            caption=(
-                "💚 UNARED | PÁGINAS WEB\n\n"
-                "🌐 Catálogo de páginas web Cc.\n\n"
-                "━━━━━━━━━━\n\n"
-                "🏷️ Precio especial: US$17\n"
-                "💰 Precio regular: <del>US$20</del>\n\n"
-                f"📦 Cantidad: {'unidad' if quantity == 1 else 'unidades'}\n"
-                f"🧾 Total a pagar: US$"
+            caption=public_terminal_message(
+                "TOOLS // PÁGINAS WEB",
+                (
+                    "🌐 CATÁLOGO DE PÁGINAS WEB CC\n\n"
+                    "🏷️ Precio especial por unidad: US$17\n"
+                    "💰 Precio regular: <del>US$20</del>\n\n"
+                    f"📦 Cantidad: \${quantity} {'unidad' if quantity == 1 else 'unidades'}\n"
+                    f"🧾 Total a pagar: US$\${total}\n\n"
+                    "Usa ➕ o ➖ para ajustar la cantidad antes de pagar."
+                ),
             ),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
@@ -9295,14 +9297,16 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["pages_quantity"] = quantity
         total = quantity * 17
         await query.edit_message_caption(
-            caption=(
-                "💚 UNARED | PÁGINAS WEB\n\n"
-                "🌐 Catálogo de páginas web Cc.\n\n"
-                "━━━━━━━━━━\n\n"
-                "🏷️ Precio especial: US$17\n"
-                "💰 Precio regular: <del>US$20</del>\n\n"
-                f"📦 Cantidad: {'unidad' if quantity == 1 else 'unidades'}\n"
-                f"🧾 Total a pagar: US$"
+            caption=public_terminal_message(
+                "TOOLS // PÁGINAS WEB",
+                (
+                    "🌐 CATÁLOGO DE PÁGINAS WEB CC\n\n"
+                    "🏷️ Precio especial por unidad: US$17\n"
+                    "💰 Precio regular: <del>US$20</del>\n\n"
+                    f"📦 Cantidad: \${quantity} {'unidad' if quantity == 1 else 'unidades'}\n"
+                    f"🧾 Total a pagar: US$\${total}\n\n"
+                    "Usa ➕ o ➖ para ajustar la cantidad antes de pagar."
+                ),
             ),
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
