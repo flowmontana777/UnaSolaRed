@@ -23,10 +23,12 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
         self.db.close()
 
     def schedule(self, invoice_id="INV-1"):
-        return schedule_invoice_reminders(
+        result = schedule_invoice_reminders(
             self.db, invoice_id, "demo_bot_invoices", 77, "35.00",
             "BOT OTP", "https://checkout.example/INV-1", interval_seconds=1,
         )
+        self.db.commit()
+        return result
 
     def test_schedule_is_idempotent(self):
         self.assertTrue(self.schedule())
@@ -48,6 +50,7 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
         self.db.execute(
             "UPDATE unared_invoice_reminders SET next_at=datetime('now','-1 second')"
         )
+        self.db.commit()
         claim = claim_due_invoice_reminder(self.db)
         self.assertIsNotNone(claim)
         self.assertEqual(claim["invoice_id"], "INV-1")
@@ -67,6 +70,7 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
             self.assertTrue(complete_invoice_reminder(
                 self.db, "INV-1", claim["claim_token"], expected, interval_seconds=1
             ))
+            self.db.commit()
         row = self.db.execute(
             "SELECT sent_count, status, claim_token FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
         ).fetchone()
@@ -81,6 +85,7 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
         self.assertTrue(defer_invoice_reminder(
             self.db, "INV-1", claim["claim_token"], "provider unavailable", 1
         ))
+        self.db.commit()
         row = self.db.execute(
             "SELECT sent_count, status, claim_token FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
         ).fetchone()
@@ -92,6 +97,7 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
             "UPDATE unared_invoice_reminders SET status='COMPLETED', sent_count=3"
         )
         self.assertTrue(stop_invoice_reminders(self.db, "INV-1", 77))
+        self.db.commit()
         row = self.db.execute(
             "SELECT status, stop_reason, cancel_requested_at FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
         ).fetchone()
@@ -112,6 +118,7 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             stop_invoice_reminders_for_provider_status(self.db, "INV-1", "CANCELLED")
         self.assertTrue(stop_invoice_reminders_for_provider_status(self.db, "INV-1", "PAID"))
+        self.db.commit()
         row = self.db.execute(
             "SELECT status, stop_reason FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
         ).fetchone()
