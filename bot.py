@@ -707,7 +707,7 @@ def remittances_menu():
 def remittance_options_menu(app_id):
     keyboard = [
         [public_menu_button("Obtener", callback_data=f"remit_action_{app_id}_obtener")],
-        [public_menu_button("Ya tengo historial", callback_data=f"remit_action_{app_id}_historial")],
+        [public_menu_button("Historial", callback_data=f"remit_action_{app_id}_historial")],
         back_button("remesas"),
     ]
     return InlineKeyboardMarkup(keyboard)
@@ -7531,7 +7531,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             app_id, action = parts[2], parts[3]
             app_name = REMITTANCE_APPS.get(app_id)
             if app_name and action in ("obtener", "historial"):
-                action_label = "Obtener" if action == "obtener" else "Ya tengo historial"
+                action_label = "Obtener" if action == "obtener" else "Historial"
                 await ask_for_details(
                     query,
                     context,
