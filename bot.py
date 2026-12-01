@@ -7705,7 +7705,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if action == "back":
             value = value[:-1]
             context.user_data["bank_limit_value"] = value
-            await query.edit_message_text(f"📊 Límite indicado: USD {value or '0'}", reply_markup=bank_limit_keyboard())
+            await query.edit_message_text(public_terminal_message("BANKING // LIMIT", f"📊 Límite indicado: USD {value or '0'}"), reply_markup=bank_limit_keyboard())
             return
         if action == "done":
             if not value or int(value) <= 0:
@@ -8024,7 +8024,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         amount = context.user_data.get("bill_amount", "")[:-1]
         context.user_data["bill_amount"] = amount
         await query.edit_message_text(
-            f"🧾 {context.user_data.get('bill_category', 'Pago')}\n\nMonto: USD {amount or '0'}",
+            public_terminal_message("BILL AMOUNT", f"🧾 {context.user_data.get('bill_category', 'Pago')}\n\nMonto: USD {amount or '0'}"),
             reply_markup=bill_amount_keyboard(),
         )
         return
