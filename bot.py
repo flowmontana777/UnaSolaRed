@@ -10800,11 +10800,11 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🟡 Estado: pendiente de aprobación.\n"
             "Confirma que tienes autorización para compartir esta grabación."
         )
+        buttons = InlineKeyboardMarkup([
+            [InlineKeyboardButton("✅ Aprobar", callback_data=f"music_approve_{song_id}")],
+            [InlineKeyboardButton("❌ Rechazar", callback_data=f"music_reject_{song_id}")],
+        ])
         try:
-            buttons = InlineKeyboardMarkup([
-                [InlineKeyboardButton("✅ Aprobar", callback_data=f"music_approve_{song_id}")],
-                [InlineKeyboardButton("❌ Rechazar", callback_data=f"music_reject_{song_id}")],
-            ])
             if media_type == "document":
                 await context.bot.send_document(
                     chat_id=int(ADMIN_CHAT_ID),
@@ -10822,20 +10822,38 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     caption=admin_caption,
                     reply_markup=buttons,
                 )
+        except Exception:
+            logger.exception("No se pudo enviar la canción %s al administrador.", song_id)
+            try:
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    db.execute(
+                        "UPDATE digital_music SET status = 'DELIVERY_FAILED' WHERE id = ? AND status = 'PENDING'",
+                        (song_id,),
+                    )
+            except sqlite3.Error:
+                logger.exception("No se pudo marcar como fallida la entrega de la canción %s.", song_id)
             context.user_data.pop("music_upload_mode", None)
             await message.reply_text(
                 public_terminal_message(
-                    "DIGITAL // RECIBIDO",
-                    "✅ CANCIÓN RECIBIDA\n\n"
-                    f"🎵 {title}\n"
-                    f"🎤 {performer or 'Artista no indicado'}\n\n"
-                    "🟡 Estado: pendiente de revisión.\n"
-                    "La pista solo aparecerá en el catálogo si UnaRed la aprueba.",
-                )
+                    "DIGITAL // ERROR DE ENTREGA",
+                    "⚠️ No pudimos enviar la canción al equipo para revisión. "
+                    "No se ha enviado al catálogo. Inicia un nuevo envío e inténtalo otra vez.",
+                ),
+                reply_markup=digital_music_menu(),
             )
-        except Exception:
-            logger.exception("No se pudo enviar la canción %s al administrador.", song_id)
-            await message.reply_text(public_terminal_message("DIGITAL // ERROR DE COLA", "La canción quedó registrada, pero no pudimos enviarla para revisión. Inténtalo más tarde."))
+            return
+
+        context.user_data.pop("music_upload_mode", None)
+        await message.reply_text(
+            public_terminal_message(
+                "DIGITAL // RECIBIDO",
+                "✅ CANCIÓN RECIBIDA\n\n"
+                f"🎵 {title}\n"
+                f"🎤 {performer or 'Artista no indicado'}\n\n"
+                "🟡 Estado: pendiente de revisión.\n"
+                "La pista solo aparecerá en el catálogo si UnaRed la aprueba.",
+            )
+        )
         return
 
     dayler_step = context.user_data.get("dayler_step")
