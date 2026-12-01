@@ -5534,7 +5534,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "invoice_id": invoice_id,
                     "telegram_id": telegram_id,
                 }
-                await query.message.reply_text(
+                prompt_message = await query.message.reply_text(
                     "📝 UNARED | FORMULARIO DE ENTREGA\n\n"
                     f"🧾 Factura: {invoice_id}\n"
                     f"🆔 Cliente: {telegram_id}\n\n"
@@ -5542,6 +5542,12 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "El contenido se enviará directamente al cliente y la factura solo quedará "
                     "marcada como entregada después de que Telegram acepte el envío."
                 )
+                context.user_data["admin_delivery_prompt"] = {
+                    "chat_id": prompt_message.chat_id,
+                    "message_id": prompt_message.message_id,
+                    "telegram_id": telegram_id,
+                    "invoice_id": invoice_id,
+                }
                 return
         except Exception:
             logger.exception("No se pudo preparar el formulario de entrega para %s.", invoice_id)
@@ -10794,8 +10800,18 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
     invoice_delivery_request = context.user_data.get("invoice_delivery_request")
     if invoice_delivery_request:
         delivery_text = (update.message.text or "").strip()
+        admin_prompt = context.user_data.get("admin_delivery_prompt") or {}
         if not delivery_text or len(delivery_text) > 4000:
-            await update.message.reply_text("⚠️ Escribe el contenido de entrega (máximo 4,000 caracteres).")
+            prompt_chat_id = admin_prompt.get("chat_id")
+            prompt_message_id = admin_prompt.get("message_id")
+            if prompt_chat_id and prompt_message_id:
+                await context.bot.edit_message_text(
+                    chat_id=prompt_chat_id,
+                    message_id=prompt_message_id,
+                    text="⚠️ CONTENIDO NO VÁLIDO\n\nEscribe el contenido de entrega (máximo 4,000 caracteres).",
+                )
+            else:
+                await update.message.reply_text("⚠️ Escribe el contenido de entrega (máximo 4,000 caracteres).")
             return
         invoice_id = str(invoice_delivery_request["invoice_id"])
         telegram_id = int(invoice_delivery_request["telegram_id"])
@@ -10842,7 +10858,22 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
             customer_delivery_sent = True
             context.user_data.pop("invoice_delivery_request", None)
-            await update.message.reply_text(f"✅ Entrega enviada al cliente. Factura: {invoice_id}")
+            context.user_data.pop("admin_delivery_prompt", None)
+            prompt_chat_id = admin_prompt.get("chat_id")
+            prompt_message_id = admin_prompt.get("message_id")
+            if prompt_chat_id and prompt_message_id:
+                await context.bot.edit_message_text(
+                    chat_id=prompt_chat_id,
+                    message_id=prompt_message_id,
+                    text=(
+                        "✅ UNARED | ENTREGA COMPLETADA\n\n"
+                        f"🧾 Factura: {invoice_id}\n"
+                        f"🆔 Cliente: {telegram_id}\n\n"
+                        "El contenido fue enviado correctamente. La ficha del cliente y sus demás entregas permanecen en el panel."
+                    ),
+                )
+            else:
+                await update.message.reply_text(f"✅ Entrega enviada al cliente. Factura: {invoice_id}")
         except Exception:
             if not customer_delivery_sent:
                 try:
@@ -10865,7 +10896,17 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                 except sqlite3.Error:
                     logger.exception("No se pudo liberar la entrega %s tras un fallo de envío.", invoice_id)
             logger.exception("No se pudo enviar la entrega personalizada de la factura %s.", invoice_id)
-            await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.", reply_markup=delivery_review_keyboard(invoice_id))
+            prompt_chat_id = admin_prompt.get("chat_id")
+            prompt_message_id = admin_prompt.get("message_id")
+            if prompt_chat_id and prompt_message_id:
+                await context.bot.edit_message_text(
+                    chat_id=prompt_chat_id,
+                    message_id=prompt_message_id,
+                    text="⚠️ ENTREGA EN REVISIÓN\n\nEl resultado del envío no está confirmado. Comprueba el chat del cliente antes de reenviar.",
+                    reply_markup=delivery_review_keyboard(invoice_id),
+                )
+            else:
+                await update.message.reply_text("⚠️ El resultado del envío no está confirmado. Estado: REVISAR. Comprueba el chat del cliente antes de reenviar.", reply_markup=delivery_review_keyboard(invoice_id))
         return
 
     bot_check_request = context.user_data.get("bot_check_delivery_request")
