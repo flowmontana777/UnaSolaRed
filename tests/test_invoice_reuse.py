@@ -56,6 +56,8 @@ class InvoiceReuseTests(unittest.IsolatedAsyncioTestCase):
                 "INSERT INTO demo_bot_invoices VALUES ('INV-1', 77, '35.00', 'otp', 'buyer', 'PENDING')"
             )
         FakeSession.requested_urls = []
+        FakeSession.response_payload = None
+        FakeSession.response_status = 200
 
     def tearDown(self):
         self.temp_dir.cleanup()
