@@ -7,15 +7,15 @@ SOURCE = (Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="ut
 TREE = ast.parse(SOURCE)
 
 
-def async_function(name):
+def function_node(name):
     return next(
         node for node in TREE.body
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == name
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
     )
 
 
 def function_source(name):
-    return ast.get_source_segment(SOURCE, async_function(name))
+    return ast.get_source_segment(SOURCE, function_node(name))
 
 
 class AdminDeliveryNotificationOutboxTests(unittest.TestCase):
