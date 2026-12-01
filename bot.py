@@ -7190,10 +7190,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for created_at, service, invoice_id, amount, state in orders
         ]
         await query.message.reply_text(
-            "💚 UNARED | MIS PEDIDOS\n"
-            "━━━━━━━━━━━━━━━━━━\n\n"
+            public_terminal_message("ORDERS", (
             + ("\n\n".join(order_lines) if order_lines else "Todavía no tienes pedidos registrados.")
-            + "\n\n🔄 Consulta esta sección nuevamente para ver los cambios de estado.",
+            + "\n\n🔄 Consulta esta sección nuevamente para ver los cambios de estado."
+            )),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("🔄 Actualizar pedidos", callback_data="profile_orders")],
                 [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
@@ -7254,8 +7254,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for created_at, service, invoice_id, amount, status in rows
         ]
         await query.message.reply_text(
-            "🧾 UNARED | MIS FACTURAS\n━━━━━━━━━━━━━━━━━━\n\n"
-            + ("\n\n".join(lines) if lines else "Todavía no tienes facturas registradas."),
+            public_terminal_message("INVOICES", (
+            + ("\n\n".join(lines) if lines else "Todavía no tienes facturas registradas.")
+            )),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
                 [public_menu_button("⬅️ Menú principal", callback_data="menu_home")],
@@ -7285,8 +7286,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for entry_type, amount, invoice_id, created_at in rows
         ]
         await query.message.reply_text(
-            "🔄 UNARED | MOVIMIENTOS\n━━━━━━━━━━━━━━━━━━\n\n"
-            + ("\n\n".join(lines) if lines else "Todavía no tienes movimientos de saldo."),
+            public_terminal_message("WALLET", (
+            + ("\n\n".join(lines) if lines else "Todavía no tienes movimientos de saldo.")
+            )),
             reply_markup=InlineKeyboardMarkup([
                 [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
                 [public_menu_button("⬅️ Menú principal", callback_data="menu_home")],
