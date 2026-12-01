@@ -196,8 +196,7 @@ def stop_invoice_reminders_for_provider_status(db, invoice_id, provider_status):
     """Stop reminders after a verified provider status is no longer payable."""
     status = str(provider_status or "").upper()
     active_statuses = {
-        "AWAITING_SELECTION", "AWAITING_PAYMENT",
-        "CONFIRMING_PAYMENT", "UNDERPAID",
+        "AWAITING_SELECTION", "AWAITING_PAYMENT", "UNDERPAID",
     }
     if not status or status in active_statuses:
         raise ValueError("Provider status is not terminal")

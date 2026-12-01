@@ -45,7 +45,7 @@ class PublicBotReleasePreflightTests(unittest.TestCase):
     def test_reminder_worker_verifies_provider_status_before_customer_send(self):
         worker = function_source("invoice_reminder_worker")
         provider_lookup = worker.index("session.get(")
-        provider_status_check = worker.index('provider_status = str(invoice.get("status", "")).upper()')
+        provider_status_check = worker.index('provider_status = str(invoice.get("status", "")).strip().upper().replace(" ", "_")')
         customer_send = worker.index("await notify_invoice_pending(")
         self.assertLess(provider_lookup, provider_status_check)
         self.assertLess(provider_status_check, customer_send)
