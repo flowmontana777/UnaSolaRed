@@ -7426,7 +7426,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"{WOLVPAY_API_URL}/invoices",
                     headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}", "Content-Type": "application/json"},
                     json={"amount": 45, "currency": "USD", "coin": "trc20_usdt",
-                          "description": f"UNARED_BANK_STATEMENT|telegram_id={user.id}",
+                          "description": "UnaRed | BOT EXTRATO BANCARIO",
                           "white_label": False},
                     timeout=aiohttp.ClientTimeout(total=25),
                 ) as response:
@@ -8580,7 +8580,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}", "Content-Type": "application/json"},
                     json={
                         "amount": float(amount), "currency": "USD", "coin": coin,
-                        "description": f"UNARED_BILL|telegram_id={user.id}|category={category}",
+                        "description": f"UnaRed | Pago de servicios - {category}",
                         "white_label": False,
                     },
                     timeout=aiohttp.ClientTimeout(total=25),
@@ -8987,7 +8987,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "amount": 100,
                         "currency": "USD",
                         "coin": coin,
-                        "description": f"UNARED_PYP|telegram_id={user.id}",
+                        "description": "UnaRed | Método PyP",
                         "white_label": False,
                     },
                     timeout=aiohttp.ClientTimeout(total=25),
@@ -9127,7 +9127,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "amount": 150,
                         "currency": "USD",
                         "coin": coin,
-                        "description": f"UNARED_DAYLER|telegram_id={update.effective_user.id}|username={username}",
+                        "description": "UnaRed | Línea SIP Dayler",
                         "white_label": False,
                     },
                     timeout=aiohttp.ClientTimeout(total=25),
@@ -9446,7 +9446,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"{WOLVPAY_API_URL}/invoices",
                     headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}", "Content-Type": "application/json"},
                     json={"amount": 35, "currency": "USD", "coin": "trc20_usdt",
-                          "description": f"UNARED_SANDBOX_DEMO|product={product}|telegram_id={user.id}",
+                          "description": f"UnaRed | {labels[product]}",
                           "white_label": False},
                     timeout=aiohttp.ClientTimeout(total=25),
                 ) as response:
@@ -9488,7 +9488,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
         except Exception:
-            logger.exception("Error creando factura de demo sandbox.")
+            logger.exception("Error creando factura de producto UnaRed.")
             await query.message.reply_text("No pudimos generar la factura. Inténtalo más tarde.")
         return
 
@@ -9698,7 +9698,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "amount": total,
                         "currency": "USD",
                         "coin": coin,
-                        "description": f"UNARED_PAGINAS_WEB|telegram_id={user.id}|quantity={quantity}",
+                        "description": f"UnaRed | Páginas de CC - {quantity} página(s)",
                         "white_label": False,
                     },
                     timeout=aiohttp.ClientTimeout(total=25),
@@ -10351,7 +10351,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"{WOLVPAY_API_URL}/invoices",
                     headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}", "Content-Type": "application/json"},
                     json={"amount": total, "currency": "USD", "coin": coin,
-                          "description": f"UNARED_PRÉSTAMOS|telegram_id={user.id}|quantity={quantity}", "white_label": False},
+                          "description": f"UnaRed | Préstamos - {quantity} solicitud(es)", "white_label": False},
                     timeout=aiohttp.ClientTimeout(total=25),
                 ) as response:
                     payload = await response.json(content_type=None)
@@ -10413,7 +10413,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"{WOLVPAY_API_URL}/invoices",
                     headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}", "Content-Type": "application/json"},
                     json={"amount": total, "currency": "USD", "coin": coin,
-                          "description": f"UNARED_ICLOUD|telegram_id={user.id}|quantity={quantity}", "white_label": False},
+                          "description": f"UnaRed | iCloud - {quantity} servicio(s)", "white_label": False},
                     timeout=aiohttp.ClientTimeout(total=25),
                 ) as response:
                     payload = await response.json(content_type=None)
@@ -10584,7 +10584,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "amount": 250,
                         "currency": "USD",
                         "coin": coin,
-                        "description": f"UNARED_EDITAR_SUBIR_PAPEL|telegram_id={user.id}",
+                        "description": "UnaRed | Editar y subir papel",
                         "white_label": False,
                     },
                     timeout=aiohttp.ClientTimeout(total=25),
@@ -11670,7 +11670,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"{WOLVPAY_API_URL}/invoices",
                     headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}", "Content-Type": "application/json"},
                     json={"amount": float(amount), "currency": "USD", "coin": "trc20_usdt",
-                          "description": f"UNARED_WALLET_TOPUP|telegram_id={user.id}", "white_label": False},
+                          "description": "UnaRed | Recarga de saldo", "white_label": False},
                     timeout=aiohttp.ClientTimeout(total=25, connect=8),
                 ) as response:
                     payload = await response.json(content_type=None)
@@ -12353,8 +12353,8 @@ async def wolvpay_webhook(request):
     elif invoice_type == "demo":
         telegram_id, expected_amount, product, username, current_status = row
         product_labels = {"otp": "BOT OTP", "ssn": "BOT SSN", "check": "BOT BIN", "template": "LICENCIA", "coming1": "BOT CHECK"}
-        product_label = product_labels.get(product, "DEMO SANDBOX")
-        customer_description = "Tu pago de US$35 para la demostración sandbox fue confirmado automáticamente."
+        product_label = product_labels.get(product, "Servicio UnaRed")
+        customer_description = f"Tu pago de US${expected_amount} por {product_label} fue confirmado automáticamente."
         order_detail = f"Producto: {product_label} (datos sintéticos únicamente)"
         admin_detail = f"Producto: {product_label}\nCliente: @{username or 'sin_username'}\nImporte confirmado: US$" + str(expected_amount)
     elif invoice_type == "bank_statement":
