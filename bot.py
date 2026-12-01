@@ -7464,7 +7464,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "vuelos":
         await query.message.reply_photo(
             photo="https://i.ibb.co/pvwR93w6/Green-financial-brand-display-9c28aa1d-2-K.jpg",
-            caption=public_terminal_message("FLIGHTS", "✈️ ¿QUÉ NECESITAS?"),
+            caption=public_terminal_message("VUELOS", "✈️ ¿QUÉ NECESITAS?"),
             reply_markup=flights_menu(),
         )
         return
