@@ -6384,9 +6384,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     chat_type = update.effective_chat.type if update.effective_chat else None
     is_customer_event = should_track_customer(chat_type, user.id if user else None, BOT_OWNER_ID)
-    is_new_customer = save_customer(user) if is_customer_event else False
-    if is_customer_event:
-        log_customer_interaction(user, "start")
 
     # Enlace privado: /start admin_panel abre el panel solo al propietario.
     if context.args and context.args[0] == "admin_panel":
@@ -6396,26 +6393,35 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await admin_panel(update, context)
         return
 
-    if user:
-        with sqlite3.connect(DATABASE_PATH) as db:
-            db.execute("""CREATE TABLE IF NOT EXISTS digital_music_subscribers (
-                telegram_id INTEGER PRIMARY KEY,
-                username TEXT NOT NULL DEFAULT '',
-                full_name TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )""")
-            db.execute(
-                """INSERT INTO digital_music_subscribers (telegram_id, username, full_name)
-                   VALUES (?, ?, ?)
-                   ON CONFLICT(telegram_id) DO UPDATE SET
-                     username = excluded.username,
-                     full_name = excluded.full_name""",
-                (user.id, user.username or "", user.full_name or ""),
-            )
-
-    # Mostrar primero el catálogo: una alerta administrativa lenta nunca debe
-    # retrasar la pantalla que necesita el cliente para comprar.
+    # El cliente ve el catálogo antes de cualquier escritura en SQLite.
     await send_public_main_menu(update.effective_message, update.effective_user)
+
+    # El registro se realiza después de mostrar el menú para que una base de
+    # datos ocupada no retrase el acceso a los productos y servicios.
+    is_new_customer = save_customer(user) if is_customer_event else False
+    if is_customer_event:
+        log_customer_interaction(user, "start")
+
+    if user:
+        try:
+            with sqlite3.connect(DATABASE_PATH, timeout=10) as db:
+                db.execute("PRAGMA busy_timeout=10000")
+                db.execute("""CREATE TABLE IF NOT EXISTS digital_music_subscribers (
+                    telegram_id INTEGER PRIMARY KEY,
+                    username TEXT NOT NULL DEFAULT '',
+                    full_name TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )""")
+                db.execute(
+                    """INSERT INTO digital_music_subscribers (telegram_id, username, full_name)
+                       VALUES (?, ?, ?)
+                       ON CONFLICT(telegram_id) DO UPDATE SET
+                         username = excluded.username,
+                         full_name = excluded.full_name""",
+                    (user.id, user.username or "", user.full_name or ""),
+                )
+        except sqlite3.Error:
+            logger.exception("No se pudo actualizar el registro de suscriptores de Modo Digital.")
 
     if is_new_customer:
         try:
