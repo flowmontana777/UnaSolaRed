@@ -10720,12 +10720,12 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         if message.document and not is_audio_document:
             await message.reply_text(
-                "⚠️ El archivo no parece ser un audio compatible. Envía MP3, M4A, AAC, OGG, OPUS, WAV o FLAC."
+                "⚠️ El archivo no parece ser un audio compatible. Formatos admitidos: MP3, M4A/M4B, AAC, OGG/OGA, OPUS, WAV, FLAC, WMA, AIFF/AIF, ALAC, AMR, MIDI y WEBA."
             )
             return
         if message.audio and mime_type and not mime_type.startswith("audio/") and extension not in allowed_audio_extensions:
             await message.reply_text(
-                "⚠️ El formato de audio no es compatible. Envía MP3, M4A, AAC, OGG, OPUS, WAV o FLAC."
+                "⚠️ El formato de audio no es compatible. Formatos admitidos: MP3, M4A/M4B, AAC, OGG/OGA, OPUS, WAV, FLAC, WMA, AIFF/AIF, ALAC, AMR, MIDI y WEBA."
             )
             return
 
