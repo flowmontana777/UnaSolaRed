@@ -227,7 +227,7 @@ async def notify_invoice_pending(
     ])
     customer_keyboard = InlineKeyboardMarkup(customer_rows)
     reminder_line = f"🔔 Recordatorio {reminder_number}/3\n\n" if reminder_number else ""
-    customer_caption = (
+    customer_caption = public_terminal_message("INVOICE", (
         "💚 FACTURA CREADA | UNARED\n\n"
         f"{reminder_line}"
         f"🧾 Tu factura de {service} fue creada correctamente.\n"
@@ -237,7 +237,7 @@ async def notify_invoice_pending(
         "🔐 Tu pago todavía no se ha confirmado.\n"
         "💳 Abre la factura para completar el pago.\n"
         "❌ Si no deseas continuar, puedes cancelar la factura."
-    )
+    ))
     admin_caption = (
         "💚 UNARED | NUEVA FACTURA PENDIENTE\n\n"
         f"👤 Cliente ID: {telegram_id}\n"
@@ -1492,16 +1492,16 @@ async def publish_channel_menu(update: Update, context: ContextTypes.DEFAULT_TYP
         bot_url = f"https://t.me/{bot_info.username}"
         support_url = "https://t.me/flowmontana777"
         keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🤖 ABRIR UNARED", url=bot_url)],
+            [public_menu_button("🤖 ABRIR UNARED", url=bot_url, style="success")],
             [
-                InlineKeyboardButton("🛒 CATÁLOGO DE SERVICIOS", url=bot_url),
-                InlineKeyboardButton("💳 COMPRAR", url=bot_url),
+                public_menu_button("🛒 CATÁLOGO DE SERVICIOS", url=bot_url),
+                public_menu_button("💳 COMPRAR", url=bot_url, style="success"),
             ],
             [
-                InlineKeyboardButton("👤 MI CUENTA", url=bot_url),
-                InlineKeyboardButton("🆘 SOPORTE", url=support_url),
+                public_menu_button("👤 MI CUENTA", url=bot_url),
+                public_menu_button("🆘 SOPORTE", url=support_url),
             ],
-            [InlineKeyboardButton("📢 ACTUALIZACIONES", url="https://t.me/Una1Red")],
+            [public_menu_button("📢 ACTUALIZACIONES", url="https://t.me/Una1Red")],
         ])
         await context.bot.send_message(
             chat_id="@Una1Red",
@@ -4749,7 +4749,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "🤖⤵️."
                 ),
                 reply_markup=InlineKeyboardMarkup([[
-                    InlineKeyboardButton("🤖 ABRIR BOT", url=url)
+                    public_menu_button("🤖 ABRIR BOT", url=url, style="success")
                 ]]),
                 disable_web_page_preview=True,
             )
@@ -4879,7 +4879,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     "🚀 ¡Gracias por confiar en UnaRed!"
                 ),
                 reply_markup=InlineKeyboardMarkup([[
-                    InlineKeyboardButton("📥 ABRIR CONTENIDO", url=url)
+                    public_menu_button("📥 ABRIR CONTENIDO", url=url, style="success")
                 ]]),
                 disable_web_page_preview=True,
             )
