@@ -419,6 +419,19 @@ def public_menu_button(text, callback_data=None, url=None, style=None):
     )
 
 
+def public_terminal_message(module, body):
+    """Enmarca mensajes de atención pública con la identidad retro-terminal de UnaRed."""
+    module_label = str(module or "SYSTEM").strip().upper()[:22]
+    return (
+        "╔════════════════════════════╗\n"
+        f"║ UNARED // {module_label:<16} ║\n"
+        "╚════════════════════════════╝\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        + str(body or "").strip()
+        + "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    )
+
+
 def more_button(service_id):
     return [
         public_menu_button(
@@ -914,10 +927,12 @@ async def ask_for_details(query, context, service):
     context.user_data["waiting_detail"] = True
 
     await query.message.reply_text(
-        f"💚 UNARED | {service}\n\n"
-        "Escribe qué necesitas y nuestro equipo "
-        "recibirá tu solicitud.\n\n"
-        "Escribe /cancel para cancelar."
+        public_terminal_message(
+            "REQUEST TERMINAL",
+            f"MÓDULO: {service}\n\n"
+            "Escribe qué necesitas y nuestro equipo recibirá tu solicitud.\n\n"
+            "Usa /cancel para cancelar."
+        )
     )
 
 
@@ -6314,7 +6329,10 @@ async def open_private_menu_from_group(update: Update, context: ContextTypes.DEF
         )
     ]])
     await message.reply_text(
-        f"{message.from_user.mention_html()}, aquí tienes tu menú privado de UnaRed:",
+        public_terminal_message(
+            "PRIVATE ACCESS",
+            f"{message.from_user.mention_html()}, aquí tienes el acceso al menú privado de UnaRed."
+        ),
         parse_mode="HTML",
         reply_markup=keyboard,
         disable_web_page_preview=True,
@@ -6332,11 +6350,12 @@ async def welcome_new_members(update: Update, context: ContextTypes.DEFAULT_TYPE
         if member.id == bot_user.id or member.is_bot:
             continue
 
-        welcome_text = (
-            f"💚 ¡Bienvenido/a {member.mention_html()} a UNARED!\n\n"
-            "💳 Ya formas parte de nuestra comunidad.\n"
-            "Para consultar servicios o realizar una solicitud, "
-            "abre nuestro bot privado con el botón de abajo."
+        welcome_text = public_terminal_message(
+            "COMMUNITY ACCESS",
+            f"USUARIO: {member.mention_html()}\n\n"
+            "Ya formas parte de la comunidad UnaRed.\n"
+            "Para consultar servicios o iniciar una solicitud, "
+            "abre el bot privado con el botón inferior."
         )
         keyboard = InlineKeyboardMarkup([[
             InlineKeyboardButton(
@@ -10901,8 +10920,11 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
 
     await update.message.reply_text(
-        "❌ Solicitud cancelada.\n\n"
-        "Puedes comenzar nuevamente:",
+        public_terminal_message(
+            "SESSION RESET",
+            "⚠ SOLICITUD CANCELADA\n\n"
+            "Puedes iniciar una nueva operación desde el menú principal."
+        ),
         reply_markup=main_menu(update.effective_user),
     )
 
