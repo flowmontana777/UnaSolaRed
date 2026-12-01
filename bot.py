@@ -7984,7 +7984,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         chat_id=update.effective_chat.id,
                         document=file_id,
                         filename=file_name or None,
-                        caption=public_terminal_message("DIGITAL // REPRODUCTOR", f"🎵 {title}"),
+                        caption=public_terminal_message(
+                            "DIGITAL // ARCHIVO MUSICAL",
+                            f"🎵 {str(title)[:70]}\n"
+                            f"👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
+                            "▰▰▰ UNARED DIGITAL AUDIO\n"
+                            "UNARED AUDIO SYSTEM · READY",
+                        ),
                     )
                 else:
                     audio_message = await context.bot.send_audio(
