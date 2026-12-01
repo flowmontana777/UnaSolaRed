@@ -10711,7 +10711,15 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         message = update.message
         media = message.audio or message.document
         if not media:
-            await message.reply_text(public_terminal_message("DIGITAL // ARCHIVO DE AUDIO", "🎵 Envía un archivo de audio (MP3, M4A, AAC, OGG, OPUS, WAV, FLAC, WMA, AIFF o AMR). Puedes enviarlo como «Audio» o como «Archivo»."))
+            await message.reply_text(
+                public_terminal_message(
+                    "DIGITAL // ARCHIVO DE AUDIO",
+                    "🎵 Envía un archivo de audio compatible. Puedes enviarlo como «Audio» o como «Archivo».",
+                ),
+                reply_markup=InlineKeyboardMarkup([
+                    [public_menu_button("✖️ Cancelar envío", callback_data="digital_upload_cancel")],
+                ]),
+            )
             return
 
         file_name = (getattr(media, "file_name", None) or "").strip()
@@ -10727,12 +10735,18 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         if message.document and not is_audio_document:
             await message.reply_text(
-                "⚠️ El archivo no parece ser un audio compatible. Formatos admitidos: MP3, M4A/M4B, AAC, OGG/OGA, OPUS, WAV, FLAC, WMA, AIFF/AIF, ALAC, AMR, MIDI y WEBA."
+                "⚠️ El archivo no parece ser un audio compatible. Envía una pista de audio o cancela el envío.",
+                reply_markup=InlineKeyboardMarkup([
+                    [public_menu_button("✖️ Cancelar envío", callback_data="digital_upload_cancel")],
+                ]),
             )
             return
         if message.audio and mime_type and not mime_type.startswith("audio/") and extension not in allowed_audio_extensions:
             await message.reply_text(
-                "⚠️ El formato de audio no es compatible. Formatos admitidos: MP3, M4A/M4B, AAC, OGG/OGA, OPUS, WAV, FLAC, WMA, AIFF/AIF, ALAC, AMR, MIDI y WEBA."
+                "⚠️ El formato de audio no es compatible. Envía una pista válida o cancela el envío.",
+                reply_markup=InlineKeyboardMarkup([
+                    [public_menu_button("✖️ Cancelar envío", callback_data="digital_upload_cancel")],
+                ]),
             )
             return
 
