@@ -502,7 +502,7 @@ def main_menu(user=None):
                 callback_data="remesas",
             ),
             public_menu_button(
-                "💡 Pago Bill",
+                "💡 Pago de servicios",
                 callback_data="pagos",
             ),
         ],
