@@ -1,0 +1,25 @@
+import unittest
+from pathlib import Path
+
+SOURCE = (Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="utf-8")
+START = SOURCE.index("async def select_option(")
+END = SOURCE.index("\nasync def ", START + 20)
+HANDLER = SOURCE[START:END]
+
+
+class PublicNavigationCallbackAckTests(unittest.TestCase):
+    def assert_callback_acknowledged(self, callback):
+        marker = f'    if choice == "{callback}":'
+        start = HANDLER.index(marker)
+        next_branch = HANDLER.find("\n    if choice", start + len(marker))
+        block = HANDLER[start:next_branch if next_branch >= 0 else len(HANDLER)]
+        self.assertIn("await query.answer()", block, callback)
+
+    def test_profile_navigation_acknowledges_callbacks(self):
+        for callback in ("my_profile", "profile_orders", "profile_invoices", "profile_movements", "profile_pages_info"):
+            with self.subTest(callback=callback):
+                self.assert_callback_acknowledged(callback)
+
+
+if __name__ == "__main__":
+    unittest.main()
