@@ -9530,7 +9530,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             logger.exception("No se pudo crear la factura WolvPay para Editar y Subir Papel.")
             await query.message.reply_text(
-                "No pudimos generar la factura. No realices transferencias manuales; inténtalo más tarde o contacta al equipo."
+                public_terminal_message(
+                    "INVOICE // ERROR",
+                    "No pudimos generar la factura. No realices transferencias manuales; inténtalo más tarde o contacta al equipo."
+                )
             )
         return
 
