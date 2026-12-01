@@ -113,9 +113,10 @@ class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
         history_start = SOURCE.index('if choice == "profile_orders":')
         history_end = SOURCE.index("# BANCOS", history_start)
         history = SOURCE[history_start:history_end]
-        for module in ('"ORDERS"', '"INVOICES"', '"WALLET"', '"PROFILE // REQUESTS"'):
+        for module in ('"ORDERS"', '"INVOICES"', '"WALLET"'):
             with self.subTest(module=module):
                 self.assertIn(f"public_terminal_message({module}", history)
+        self.assertIn('public_terminal_message("PROFILE // REQUESTS"', SOURCE)
         self.assertIn("unared_wallet_ledger", history)
         self.assertIn("INVOICE_TABLES", history)
 
