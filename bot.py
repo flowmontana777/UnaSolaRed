@@ -10904,7 +10904,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Error enviando solicitud al administrador."
         )
 
-        await update.message.reply_text(public_terminal_message("TRANSMISSION ERROR", "❌ No pudimos enviar tu solicitud en este momento. Inténtalo más tarde."))
+        await update.message.reply_text(public_terminal_message("ERROR DE TRANSMISIÓN", "❌ No pudimos enviar tu solicitud en este momento. Inténtalo más tarde."))
 
 
 # =====================================
