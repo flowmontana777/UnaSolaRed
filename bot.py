@@ -7883,7 +7883,18 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for song_id, title, performer in songs
         ]
         keyboard.append([public_menu_button("⬅️ Volver a Modo Digital", callback_data="digital")])
-        await query.message.reply_text(public_terminal_message("DIGITAL // CATÁLOGO", "🎼 CATÁLOGO MUSICAL\n\nSelecciona una canción para escucharla directamente en Telegram."), reply_markup=InlineKeyboardMarkup(keyboard))
+        catalog_count = len(songs)
+        catalog_label = "PISTA DISPONIBLE" if catalog_count == 1 else "PISTAS DISPONIBLES"
+        await query.message.reply_text(
+            public_terminal_message(
+                "DIGITAL // CATÁLOGO",
+                f"🎼 CATÁLOGO MUSICAL\n\n"
+                f"🟢 {catalog_count} {catalog_label}\n\n"
+                "Selecciona una pista para escucharla directamente en Telegram.\n"
+                "AUDIO SYSTEM · ONLINE",
+            ),
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
         return
 
     if choice.startswith("music_play_"):
