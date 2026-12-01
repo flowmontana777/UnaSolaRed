@@ -134,16 +134,27 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
         self.assertIn("outcome unknown", row[1])
         self.assertIsNone(row[2])
 
-    def test_only_verified_paid_or_expired_status_stops_provider_reminders(self):
+    def test_provider_active_status_cannot_stop_reminders_but_paid_can(self):
         self.schedule()
         with self.assertRaises(ValueError):
-            stop_invoice_reminders_for_provider_status(self.db, "INV-1", "CANCELLED")
+            stop_invoice_reminders_for_provider_status(self.db, "INV-1", "AWAITING_PAYMENT")
         self.assertTrue(stop_invoice_reminders_for_provider_status(self.db, "INV-1", "PAID"))
         self.db.commit()
         row = self.db.execute(
             "SELECT status, stop_reason FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
         ).fetchone()
         self.assertEqual(row, ("STOPPED", "provider_paid"))
+
+    def test_verified_nonpayable_provider_status_stops_reminders(self):
+        self.schedule()
+        self.assertTrue(stop_invoice_reminders_for_provider_status(
+            self.db, "INV-1", "CANCELLED"
+        ))
+        self.db.commit()
+        row = self.db.execute(
+            "SELECT status, stop_reason FROM unared_invoice_reminders WHERE invoice_id='INV-1'"
+        ).fetchone()
+        self.assertEqual(row, ("STOPPED", "provider_cancelled"))
 
 
 if __name__ == "__main__":
