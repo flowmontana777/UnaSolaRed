@@ -22,6 +22,17 @@ class AdminRoutingTests(unittest.TestCase):
             with self.subTest(route=route):
                 self.assertEqual(resolve_admin_route(route), route)
 
+    def test_customers_button_has_a_dedicated_admin_handler_before_router(self):
+        source = Path("bot.py").read_text(encoding="utf-8")
+        start = source.index("def build_admin_application():")
+        end = source.index("\n\nasync def admin_stats(", start)
+        builder = source[start:end]
+        direct = builder.index("admin_customers_button_entry")
+        general = builder.index("admin_bot_callbacks")
+        self.assertLess(direct, general)
+        self.assertIn('pattern=r"^admin_customers$"', builder)
+        self.assertIn("await admin_customers(update, context)", source)
+
     def test_customer_pagination_and_filters_route_to_customer_screen(self):
         cases = (
             ("admin_customers:3", "admin_customers"),

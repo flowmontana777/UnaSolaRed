@@ -6147,6 +6147,21 @@ async def admin_resend_payment_confirmation(update: Update, context: ContextType
         )
 
 
+async def admin_customers_button_entry(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Entrada directa del botón CLIENTES en el bot administrativo."""
+    query = update.callback_query
+    if not query:
+        return
+    if not is_admin(update.effective_user):
+        await query.answer("⛔ Acceso denegado.", show_alert=True)
+        return
+    try:
+        await query.answer()
+    except Exception:
+        logger.exception("No se pudo confirmar el callback CLIENTES.")
+    await admin_customers(update, context)
+
+
 def build_admin_application():
     admin_app = Application.builder().token(ADMIN_BOT_TOKEN).build()
     admin_app.add_handler(CommandHandler("start", admin_bot_start))
@@ -6155,6 +6170,12 @@ def build_admin_application():
     # Los callbacks del panel se procesan aquí; los callbacks de otros flujos no se interceptan.
     admin_app.add_handler(CommandHandler("buscarcliente", find_customer))
     admin_app.add_handler(CommandHandler("reenviarconfirmacion", admin_resend_payment_confirmation))
+    # Ruta dedicada antes del router general para que CLIENTES no dependa
+    # de la resolución de callbacks paginados ni de otros módulos del panel.
+    admin_app.add_handler(CallbackQueryHandler(
+        admin_customers_button_entry,
+        pattern=r"^admin_customers$",
+    ))
     admin_app.add_handler(CallbackQueryHandler(
         admin_bot_callbacks,
         pattern=r"^(admin_|av:|ap:|delivery_review:|delivery_retry_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|notify_retry_confirm:|customer_details:|view_customer:|contact_admin$)",
