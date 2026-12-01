@@ -6363,7 +6363,7 @@ async def welcome_new_members(update: Update, context: ContextTypes.DEFAULT_TYPE
             continue
 
         welcome_text = public_terminal_message(
-            "COMMUNITY ACCESS",
+            "ACCESO A LA COMUNIDAD",
             f"USUARIO: {member.mention_html()}\n\n"
             "Ya formas parte de la comunidad UnaRed.\n"
             "Para consultar servicios o iniciar una solicitud, "
