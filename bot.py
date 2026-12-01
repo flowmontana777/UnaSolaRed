@@ -1409,6 +1409,44 @@ def update_invoice_delivery_status(invoice_id, status, telegram_id, error=None):
         )
 
 
+async def notify_admin_delivery_completed(context, invoice_id, telegram_id, product_label):
+    """Avisa al panel administrativo después de confirmar el envío real al cliente."""
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            customer = db.execute(
+                "SELECT username, full_name FROM unared_customers WHERE telegram_id=?",
+                (int(telegram_id),),
+            ).fetchone()
+        username = (customer[0] or "").strip() if customer else ""
+        full_name = (customer[1] or "").strip() if customer else ""
+        admin_bot = context.application.bot_data.get("admin_bot") or context.application.bot
+        customer_name = full_name or "Cliente UnaRed"
+        username_line = f"\\n🔗 Usuario: @{username}" if username else ""
+        await admin_bot.send_message(
+            chat_id=int(ADMIN_CHAT_ID),
+            text=(
+                "📦 UNARED | ENTREGA COMPLETADA\\n"
+                "━━━━━━━━━━━━━━━━━━\\n\\n"
+                f"🛍 Producto: {product_label}\\n"
+                f"👤 Cliente: {customer_name}{username_line}\\n"
+                f"🆔 Telegram ID: {int(telegram_id)}\\n"
+                f"🧾 Factura: {invoice_id}\\n\\n"
+                "✅ Estado: ENVIADA AL CLIENTE"
+            ),
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("👤 VER FICHA DEL CLIENTE", callback_data=f"view_customer:{int(telegram_id)}")],
+                [InlineKeyboardButton("↗️ PERFIL DE TELEGRAM", url=f"tg://user?id={int(telegram_id)}")],
+            ]),
+            disable_web_page_preview=True,
+        )
+    except Exception:
+        # El aviso administrativo nunca debe revertir ni duplicar una entrega ya enviada.
+        logger.exception(
+            "No se pudo notificar al administrador la entrega %s para el cliente %s.",
+            invoice_id, telegram_id,
+        )
+
+
 def resolve_invoice_source(db, invoice_id, telegram_id=None, required_status=None):
     """Resuelve una factura por tabla de origen; nunca elige arbitrariamente entre colisiones."""
     invoice_id = str(invoice_id or "").strip()
@@ -5184,6 +5222,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             )
             update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
             customer_delivery_sent = True
+            await notify_admin_delivery_completed(context, invoice_id, telegram_id, f"BOT SSN · {label}")
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ Orientación SSN entregada: {label}.")
         except Exception:
@@ -5314,6 +5353,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             )
             update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
             customer_delivery_sent = True
+            await notify_admin_delivery_completed(context, invoice_id, telegram_id, f"BOT {product.upper()} · {label}")
             await query.message.edit_reply_markup(reply_markup=None)
             await query.message.reply_text(f"✅ BOT {product.upper()} entregado correctamente mediante {label}.")
         except Exception:
@@ -10863,6 +10903,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
             )
             update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
             customer_delivery_sent = True
+            await notify_admin_delivery_completed(context, invoice_id, telegram_id, "ENTREGA MANUAL")
             context.user_data.pop("invoice_delivery_request", None)
             context.user_data.pop("admin_delivery_prompt", None)
             prompt_chat_id = admin_prompt.get("chat_id")
@@ -10981,6 +11022,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                     )
                 raise
             update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
+            await notify_admin_delivery_completed(context, invoice_id, telegram_id, f"BOT CHECK · OPCIÓN {choice}")
             context.user_data.pop("bot_check_delivery_request", None)
             await update.message.reply_text(
                 f"✅ BOT BIN · Opción {choice} enviada al cliente. Factura: {invoice_id}"
@@ -11059,6 +11101,7 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
                     )
                 raise
             update_invoice_delivery_status(invoice_id, "SENT", telegram_id)
+            await notify_admin_delivery_completed(context, invoice_id, telegram_id, f"BOT LICENCIA · OPCIÓN {choice}")
             context.user_data.pop("bot_license_delivery_request", None)
             await update.message.reply_text(
                 f"✅ BOT LICENCIA · Opción {choice} enviada al cliente. Factura: {invoice_id}"
