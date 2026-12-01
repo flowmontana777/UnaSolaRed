@@ -9425,7 +9425,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["waiting_detail"] = True
         await query.message.reply_photo(
             photo="https://i.ibb.co/CKrKQLYH/photo-2026-11-09-00-54-29.jpg",
-            caption=(
+            caption=public_terminal_message(
+                "TOOLS // REQUEST",
                 f"💚 UNARED | {service}\n\n"
                 "Escribe qué necesitas y nuestro equipo "
                 "recibirá tu solicitud.\n\n"
