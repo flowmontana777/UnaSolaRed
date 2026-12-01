@@ -9439,7 +9439,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["edit_upload_step"] = None
         await query.message.reply_video(
             video="https://cdn.rapidfile.cc/Zj9CDYTzLH/Logo_pulsing_in_neon_light_5a417536.mp4",
-            caption=(
+            caption=public_terminal_message(
+                "TOOLS // EDIT & UPLOAD",
                 "📄 UNARED | QUIERO EDITAR Y SUBIR PAPEL\n\n"
                 "💵 Precio: US$250\n\n"
                 "🎥 ¿Qué recibes?\n"
