@@ -11634,33 +11634,53 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         user = update.effective_user
         amount_text = format(amount, ".2f")
-        if await reuse_pending_invoice_if_available(update.message, user.id, "wallet_topup_invoices", "Recarga de saldo UnaRed", amount_text):
-            return
+        progress_message = await update.message.reply_text(
+            "⌛ UNARED | PROCESANDO RECARGA\n\n"
+            "Estamos comprobando si ya tienes una factura pendiente. "
+            "No envíes el monto otra vez."
+        )
         try:
+            if await reuse_pending_invoice_if_available(
+                update.message, user.id, "wallet_topup_invoices",
+                "Recarga de saldo UnaRed", amount_text
+            ):
+                await progress_message.delete()
+                return
+
+            await progress_message.edit_text(
+                "⌛ UNARED | GENERANDO FACTURA\n\n"
+                "WolvPay está preparando tu factura. No envíes el monto otra vez."
+            )
             async with aiohttp.ClientSession() as session:
                 async with session.post(
                     f"{WOLVPAY_API_URL}/invoices",
                     headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}", "Content-Type": "application/json"},
                     json={"amount": float(amount), "currency": "USD", "coin": "trc20_usdt",
                           "description": f"UNARED_WALLET_TOPUP|telegram_id={user.id}", "white_label": False},
-                    timeout=aiohttp.ClientTimeout(total=25),
+                    timeout=aiohttp.ClientTimeout(total=25, connect=8),
                 ) as response:
                     payload = await response.json(content_type=None)
-                    if response.status not in (200, 201) or payload.get("success") is False:
-                        raise RuntimeError("WolvPay invoice creation failed")
+                    if response.status not in (200, 201) or not isinstance(payload, dict) or payload.get("success") is False:
+                        provider_message = payload.get("message") or payload.get("error") if isinstance(payload, dict) else None
+                        logger.error(
+                            "WolvPay rechazó la creación de recarga: HTTP %s; respuesta: %s",
+                            response.status, str(provider_message or payload)[:500]
+                        )
+                        raise RuntimeError(f"WolvPay invoice creation failed (HTTP {response.status})")
             data = payload.get("data") or payload
             invoice_id = data.get("invoice_id")
             invoice_url = data.get("url") or data.get("payment_url")
             if not invoice_id or not invoice_url:
+                logger.error("WolvPay respondió sin invoice_id o checkout URL para recarga: %s", str(payload)[:500])
                 raise RuntimeError("Incomplete WolvPay invoice response")
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 ensure_wallet_tables(db)
-                db.execute("INSERT INTO wallet_topup_invoices (invoice_id, telegram_id, amount, status) VALUES (?, ?, ?, 'PENDING')",
-                           (invoice_id, user.id, amount_text))
+                db.execute(
+                    "INSERT INTO wallet_topup_invoices (invoice_id, telegram_id, amount, status) VALUES (?, ?, ?, 'PENDING')",
+                    (invoice_id, user.id, amount_text),
+                )
             context.user_data.pop("wallet_topup_step", None)
-            await notify_invoice_pending(context.application, user.id, invoice_id, amount_text,
-                "Recarga de saldo UnaRed", "wallet_topup_invoices", send_customer=False, send_admin=True, invoice_url=invoice_url)
-            await update.message.reply_text(
+            await progress_message.edit_text(
                 "💚 UNARED | FACTURA DE RECARGA\n\n"
                 f"💵 Importe: US${amount_text}\n🧾 Factura: {invoice_id}\n"
                 "🌐 Método: USDT (TRC20) · WolvPay\n\n"
@@ -11672,9 +11692,28 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     [public_menu_button("👤 Ver mi perfil", callback_data="ssn_status")],
                 ]),
             )
+            try:
+                await notify_invoice_pending(
+                    context.application, user.id, invoice_id, amount_text,
+                    "Recarga de saldo UnaRed", "wallet_topup_invoices",
+                    send_customer=False, send_admin=True, invoice_url=invoice_url
+                )
+            except Exception:
+                logger.exception(
+                    "La factura de recarga %s se creó y se mostró al cliente, pero falló el aviso administrativo.",
+                    invoice_id
+                )
         except Exception:
             logger.exception("No se pudo crear la factura de recarga de saldo.")
-            await update.message.reply_text("❌ No pudimos generar la factura. Tu saldo no fue modificado; inténtalo más tarde.")
+            context.user_data.pop("wallet_topup_step", None)
+            try:
+                await progress_message.edit_text(
+                    "❌ No pudimos confirmar la creación de tu factura. "
+                    "No vuelvas a enviar el monto todavía: contacta al equipo de UnaRed "
+                    "para comprobar si WolvPay llegó a crearla. Tu saldo no fue modificado."
+                )
+            except Exception:
+                logger.exception("No se pudo actualizar el mensaje de estado de la recarga para el cliente.")
         return
 
     # El administrador puede configurar la portada de Modo Digital
