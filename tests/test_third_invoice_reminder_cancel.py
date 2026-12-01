@@ -48,7 +48,7 @@ class ThirdInvoiceReminderCancelTests(unittest.TestCase):
         callback = source[start:end]
         self.assertNotIn("SET status='CANCELLED'", callback)
         self.assertNotIn("SET status = 'CANCELLED'", callback)
-        self.assertIn("esto no cancela la factura alojada en WolvPay", callback)
+        self.assertIn("Esto no cancela la factura alojada en WolvPay", callback)
 
     def test_legacy_callback_shape_is_still_parsed_safely(self):
         source = function_source("select_option")
