@@ -13,6 +13,14 @@ class CompactPublicMenuLabelsTests(unittest.TestCase):
         self.assertIn('"💸 Remesas"', menu)
         self.assertIn('callback_data="remesas"', menu)
 
+    def test_services_menu_label_is_clear_and_preserves_callback(self):
+        start = SOURCE.index("def main_menu(user=None):")
+        end = SOURCE.index("\n\n# =====================================", start)
+        menu = SOURCE[start:end]
+        self.assertIn('"💡 Pago de servicios"', menu)
+        self.assertIn('callback_data="pagos"', menu)
+        self.assertNotIn('"💡 Pago Bill"', menu)
+
     def test_tools_menu_uses_short_labels_and_preserves_callbacks(self):
         start = SOURCE.index("def tools_menu():")
         end = SOURCE.index("\n\n# =====================================", start)
