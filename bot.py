@@ -2644,7 +2644,9 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
     rows = []
     read_error = None
     try:
-        with sqlite3.connect(DATABASE_PATH, timeout=15) as db:
+        with sqlite3.connect(
+            f"file:{os.path.abspath(DATABASE_PATH)}?mode=ro", uri=True, timeout=15
+        ) as db:
             db.execute("PRAGMA busy_timeout=15000")
             exists = db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_customer_notifications'"
@@ -2686,6 +2688,7 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
             "SENDING": "⏳ EN CURSO",
             "SENT": "✓ ENVIADA",
             "FAILED": "✕ FALLIDA",
+            "UNKNOWN": "⚠ RESULTADO DESCONOCIDO",
         }
         lines = []
         for notification_id, telegram_id, admin_id, status, mode, error, created_at in rows:
@@ -5938,9 +5941,12 @@ async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             col if col in cols else "''"
                             for col in ("username", "full_name", "created_at")
                         ]
+                        interaction_order = (
+                            "created_at DESC, rowid DESC" if "created_at" in cols else "rowid DESC"
+                        )
                         row = db.execute(
                             "SELECT " + ", ".join(fields) +
-                            " FROM unared_interactions WHERE telegram_id=? ORDER BY rowid DESC LIMIT 1",
+                            f" FROM unared_interactions WHERE telegram_id=? ORDER BY {interaction_order} LIMIT 1",
                             (tid,),
                         ).fetchone()
                         if row:
@@ -6009,18 +6015,29 @@ async def find_customer(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     if "telegram_id" in cols:
                         username_col = "username" if "username" in cols else "''"
                         name_col = "full_name" if "full_name" in cols else "''"
-                        date_col = "created_at" if "created_at" in cols else "''"
-                        rows = db.execute(
-                            f"""SELECT telegram_id, {username_col}, {name_col}, MAX({date_col})
+                        matching_ids = db.execute(
+                            f"""SELECT DISTINCT telegram_id
                                 FROM unared_interactions
                                 WHERE lower(COALESCE({username_col}, '')) LIKE lower(?)
                                    OR lower(COALESCE({name_col}, '')) LIKE lower(?)
-                                GROUP BY telegram_id ORDER BY MAX({date_col}) DESC LIMIT 10""",
+                                LIMIT 100""",
                             (f"%{term}%", f"%{term}%"),
                         ).fetchall()
-                        for tid, username, name, last_seen in rows:
-                            tid = int(tid)
+                        latest_by_id = {
+                            int(row[0]): row
+                            for row in fetch_latest_customer_interaction_rows(db, BOT_OWNER_ID)
+                        }
+                        for (matched_tid,) in matching_ids:
+                            try:
+                                tid = int(matched_tid)
+                            except (TypeError, ValueError):
+                                continue
+                            latest = latest_by_id.get(tid)
                             current = matches.get(tid, {})
+                            if latest:
+                                username, name, last_seen = latest[1], latest[2], latest[3]
+                            else:
+                                username = name = last_seen = ""
                             matches[tid] = {
                                 "username": username or current.get("username", ""),
                                 "name": name or current.get("name", ""),
