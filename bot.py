@@ -462,6 +462,65 @@ def digital_music_menu():
     ])
 
 
+async def animate_music_visualizer(bot, chat_id, message_id, title, duration):
+    """Muestra un ecualizador de texto durante la duración del audio enviado."""
+    frames = (
+        "▂▄▆█▆▄▂",
+        "▄▆█▇▄▂▅",
+        "▆█▅▂▄▇▆",
+        "█▆▄▂▅▇▄",
+        "▅▂▄▆█▇▃",
+        "▃▆█▅▂▄▇",
+    )
+    interval = 5
+    started_at = asyncio.get_running_loop().time()
+    safe_title = str(title or "Pista musical").strip()[:70]
+    try:
+        while True:
+            elapsed = int(asyncio.get_running_loop().time() - started_at)
+            if elapsed >= int(duration):
+                break
+            progress = min(100, int(elapsed * 100 / max(1, int(duration))))
+            bars = "█" * (progress // 10) + "░" * (10 - progress // 10)
+            current = f"{elapsed // 60:02d}:{elapsed % 60:02d}"
+            total = f"{int(duration) // 60:02d}:{int(duration) % 60:02d}"
+            wave = frames[(elapsed // interval) % len(frames)]
+            await bot.edit_message_text(
+                chat_id=chat_id,
+                message_id=message_id,
+                text=public_terminal_message(
+                    "DIGITAL // VISUALIZER",
+                    f"🟢 NOW PLAYING\n\n"
+                    f"🎵 {safe_title}\n\n"
+                    f"{wave}  ♫  {wave}\n"
+                    f"[{bars}] {progress}%\n"
+                    f"⏱ {current} / {total}\n\n"
+                    "UNARED AUDIO SYSTEM · LIVE",
+                ),
+            )
+            await asyncio.sleep(interval)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.debug("El visualizador musical terminó antes de tiempo.", exc_info=True)
+        return
+
+    try:
+        await bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=message_id,
+            text=public_terminal_message(
+                "DIGITAL // VISUALIZER",
+                f"⏹ VISUALIZADOR FINALIZADO\n\n🎵 {safe_title}\n\n"
+                "La pista fue enviada al reproductor nativo de Telegram.",
+            ),
+        )
+    except Exception:
+        logger.debug("No se pudo cerrar el mensaje del visualizador musical.", exc_info=True)
+
+
+
+
 # =====================================
 # MENU PRINCIPAL
 # =====================================
@@ -7847,13 +7906,34 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 caption=public_terminal_message("DIGITAL // REPRODUCTOR", f"🎵 {title}"),
             )
         else:
-            await context.bot.send_audio(
+            audio_message = await context.bot.send_audio(
                 chat_id=update.effective_chat.id,
                 audio=file_id,
                 title=title,
                 performer=performer or None,
                 caption=public_terminal_message("DIGITAL // REPRODUCTOR", f"🎵 {title}"),
             )
+            audio_duration = getattr(getattr(audio_message, "audio", None), "duration", 0)
+            if audio_duration and int(audio_duration) > 0:
+                visualizer_message = await context.bot.send_message(
+                    chat_id=update.effective_chat.id,
+                    text=public_terminal_message(
+                        "DIGITAL // VISUALIZER",
+                        f"🟢 NOW PLAYING\n\n🎵 {str(title)[:70]}\n\n"
+                        "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
+                        "UNARED AUDIO SYSTEM · LIVE",
+                    ),
+                )
+                context.application.create_task(
+                    animate_music_visualizer(
+                        context.bot,
+                        update.effective_chat.id,
+                        visualizer_message.message_id,
+                        title,
+                        audio_duration,
+                    ),
+                    name=f"music-visualizer-{song_id}",
+                )
         return
 
     if choice.startswith("music_approve_") or choice.startswith("music_reject_"):
