@@ -7605,7 +7605,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [public_menu_button("📋 Mis solicitudes", callback_data="ssn_status")],
             [public_menu_button("👤 Comprar perfiles", callback_data="tool_profiles")],
             [public_menu_button("📞 Alquilar línea Dayler", callback_data="tool_dayler", style="success")],
-            [public_menu_button("🗂️ Páginas web", callback_data="tool_pages", style="primary")],
+            [public_menu_button("🗂️ Páginas De CC", callback_data="tool_pages", style="primary")],
             [
                 public_menu_button("🪪 SSN", callback_data="profile_ssn_info"),
                 public_menu_button("🪪 Licencia", callback_data="profile_license_info"),
