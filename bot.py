@@ -8158,6 +8158,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "tool_dayler":
+        await query.answer()
         context.user_data.clear()
         await query.message.reply_photo(
             photo="https://i.ibb.co/7xp7rTMV/Create-promotional-image-for-tel-a730da20-2-K.jpg",
@@ -8362,6 +8363,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "tool_bots":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/9Ct8LfQ/Create-promotional-image-for-tel-740dbeb8.jpg",
             caption=(
@@ -8672,6 +8674,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "tool_pyp":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/Nqmk8fV/Promotional-graphic-card-design-9f04e875-2-K.jpg",
             caption=(
@@ -8691,6 +8694,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "tool_pages":
+        await query.answer()
         context.user_data["pages_quantity"] = 1
         quantity = 1
         total = quantity * 17
@@ -9251,6 +9255,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "tool_profiles":
+        await query.answer()
         await query.message.reply_photo(
             photo="https://i.ibb.co/HTfzWz7m/Create-promotional-graphic-card-b9bb92c4-2-K.jpg",
             caption=(
@@ -9267,6 +9272,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "tool_amazon":
+        await query.answer()
         await query.edit_message_caption(
             caption="💚 UNARED | Amazon\n\nEste servicio estará disponible próximamente.",
             reply_markup=InlineKeyboardMarkup([
@@ -9281,6 +9287,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "tool_loans":
+        await query.answer()
         quantity = int(context.user_data.get("loans_quantity", 1))
         quantity = max(1, min(quantity, 99))
         context.user_data["loans_quantity"] = quantity
@@ -9306,6 +9313,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "tool_icloud":
+        await query.answer()
         quantity = int(context.user_data.get("icloud_quantity", 1))
         quantity = max(1, min(quantity, 99))
         context.user_data["icloud_quantity"] = quantity
@@ -9585,6 +9593,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
     if choice == "tool_giftcards":
+        await query.answer()
         service = TOOLS.get("giftcards")
         context.user_data["service"] = service
         context.user_data["waiting_detail"] = True
@@ -9601,6 +9610,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "tool_edit_upload":
+        await query.answer()
         context.user_data["edit_upload_step"] = None
         await query.message.reply_video(
             video="https://cdn.rapidfile.cc/Zj9CDYTzLH/Logo_pulsing_in_neon_light_5a417536.mp4",
@@ -9703,6 +9713,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "edit_buy_paper":
+        await query.answer()
         await query.message.reply_text(
             public_terminal_message(
                 "HERRAMIENTAS // PAPEL",
