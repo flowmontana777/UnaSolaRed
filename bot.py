@@ -10660,7 +10660,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     reply_markup=buttons,
                 )
             context.user_data.pop("music_upload_mode", None)
-            await message.reply_text(public_terminal_message("DIGITAL // RECEIVED", "✅ Recibimos tu canción. Quedó pendiente de revisión y solo aparecerá en el catálogo si UnaRed la aprueba."))
+            await message.reply_text(public_terminal_message("DIGITAL // RECIBIDO", "✅ Recibimos tu canción. Quedó pendiente de revisión y solo aparecerá en el catálogo si UnaRed la aprueba."))
         except Exception:
             logger.exception("No se pudo enviar la canción %s al administrador.", song_id)
             await message.reply_text(public_terminal_message("DIGITAL // QUEUE ERROR", "La canción quedó registrada, pero no pudimos enviarla para revisión. Inténtalo más tarde."))
