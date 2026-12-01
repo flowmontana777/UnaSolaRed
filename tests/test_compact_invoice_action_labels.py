@@ -21,6 +21,21 @@ class CompactInvoiceActionLabelTests(unittest.TestCase):
         self.assertIn('callback_data=f"ap:{invoice_id}"', SOURCE)
         self.assertIn('callback_data=f"notify_customer:{int(telegram_id)}"', SOURCE)
 
+    def test_pending_invoice_does_not_claim_local_cancellation_is_available(self):
+        self.assertIn(
+            "no completes el pago. La factura seguirá activa hasta que WolvPay confirme su vencimiento.",
+            SOURCE,
+        )
+        self.assertNotIn("puedes cancelar la factura", SOURCE)
+
+    def test_legacy_cancel_callback_never_marks_hosted_invoice_cancelled_locally(self):
+        start = SOURCE.index('if choice.startswith("cancel_invoice:"):')
+        end = SOURCE.index("if should_track_customer(", start)
+        handler = SOURCE[start:end]
+        self.assertIn("WolvPay no ofrece cancelación manual desde el bot", handler)
+        self.assertNotIn("UPDATE ", handler)
+        self.assertNotIn("status = 'CANCELLED'", handler)
+
     def test_completion_and_support_buttons_are_shortened(self):
         self.assertIn('"✅ COMPLETAR"', SOURCE)
         self.assertIn('callback_data=f"ssn_complete:{invoice_id}"', SOURCE)

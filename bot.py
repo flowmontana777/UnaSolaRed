@@ -247,7 +247,7 @@ async def notify_invoice_pending(
         f"🔖 Factura: {invoice_id}\n\n"
         "🔐 Tu pago todavía no se ha confirmado.\n"
         "💳 Abre la factura para completar el pago.\n"
-        "❌ Si no deseas continuar, puedes cancelar la factura."
+        "❌ Si no deseas continuar, no completes el pago. La factura seguirá activa hasta que WolvPay confirme su vencimiento."
     ))
     admin_caption = (
         "💚 UNARED | NUEVA FACTURA PENDIENTE\n\n"
@@ -7048,29 +7048,12 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice.startswith("cancel_invoice:"):
-        try:
-            _, table_name, invoice_id = choice.split(":", 2)
-            allowed_tables = {"dayler_invoices", "pyp_invoices", "demo_bot_invoices", "pages_invoices", "icloud_invoices", "loans_invoices", "bill_invoices", "edit_upload_invoices", "wallet_topup_invoices"}
-            if table_name not in allowed_tables:
-                raise ValueError("Invalid invoice table")
-            with sqlite3.connect(DATABASE_PATH) as db:
-                cursor = db.execute(
-                    f"UPDATE {table_name} SET status = 'CANCELLED' WHERE invoice_id = ? AND telegram_id = ? AND status = 'PENDING'",
-                    (invoice_id, update.effective_user.id),
-                )
-                changed = cursor.rowcount
-            if changed:
-                await query.answer("Pago cancelado.", show_alert=True)
-                await query.edit_message_reply_markup(reply_markup=None)
-                await query.message.reply_text(
-                    "❌ UNARED | PAGO CANCELADO\n\n"
-                    "La factura quedó cancelada. Si cambias de opinión, puedes generar una nueva."
-                )
-            else:
-                await query.answer("Esta factura ya fue pagada, cancelada o no está disponible.", show_alert=True)
-        except Exception:
-            logger.exception("No se pudo cancelar la factura desde el botón.")
-            await query.answer("No se pudo cancelar el pago. Contacta a UnaRed.", show_alert=True)
+        # Botón heredado de mensajes antiguos. No se puede cancelar una factura
+        # alojada en WolvPay desde este callback; nunca marcarla CANCELLED solo localmente.
+        await query.answer(
+            "WolvPay no ofrece cancelación manual desde el bot. No completes el pago; espera el vencimiento de la factura.",
+            show_alert=True,
+        )
         return
     if should_track_customer(
         update.effective_chat.type if update.effective_chat else None,
