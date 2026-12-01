@@ -7873,7 +7873,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await remove_previous_digital_message(query.message)
         return
 
-    if choice == "music_catalog":
+    if choice == "music_catalog" or choice.startswith("music_catalog_page_"):
+        catalog_offset = 0
+        if choice.startswith("music_catalog_page_"):
+            try:
+                catalog_offset = max(0, int(choice.rsplit("_", 1)[1]))
+            except ValueError:
+                catalog_offset = 0
         with sqlite3.connect(DATABASE_PATH) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS digital_music (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7886,7 +7892,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )""")
             songs = db.execute(
-                "SELECT id, title, performer FROM digital_music WHERE status = 'APPROVED' ORDER BY id DESC LIMIT 20"
+                "SELECT id, title, performer FROM digital_music WHERE status = 'APPROVED' ORDER BY id DESC LIMIT 20 OFFSET ?",
+                (catalog_offset,),
             ).fetchall()
             total_songs = db.execute(
                 "SELECT COUNT(*) FROM digital_music WHERE status = 'APPROVED'"
@@ -7911,6 +7918,12 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )]
             for song_id, title, performer in songs
         ]
+        if catalog_offset > 0:
+            previous_offset = max(0, catalog_offset - 20)
+            keyboard.append([public_menu_button("⬅️ Pistas anteriores", callback_data=f"music_catalog_page_{previous_offset}")])
+        if catalog_offset + catalog_count < total_songs:
+            next_offset = catalog_offset + 20
+            keyboard.append([public_menu_button("➡️ Más pistas", callback_data=f"music_catalog_page_{next_offset}")])
         keyboard.append([public_menu_button("⬅️ Volver a Modo Digital", callback_data="digital")])
         catalog_count = len(songs)
         if total_songs > catalog_count:
