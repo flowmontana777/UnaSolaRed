@@ -25,6 +25,7 @@ from invoice_reminders import (
     claim_due_invoice_reminder,
     complete_invoice_reminder,
     defer_invoice_reminder,
+    ensure_invoice_reminder_schema,
     invoice_reminder_claim_is_active,
     mark_invoice_reminder_delivery_unknown,
     schedule_invoice_reminders,
@@ -7218,6 +7219,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
                 db.execute("PRAGMA busy_timeout=20000")
+                ensure_invoice_reminder_schema(db)
                 resolved, identity_error = resolve_invoice_source(
                     db, invoice_id, telegram_id=telegram_id,
                 )
