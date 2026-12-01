@@ -7478,7 +7478,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "remesas":
         await query.message.reply_photo(
             photo="https://i.ibb.co/N67F70xw/photo-2026-11-09-01-22-27.jpg",
-            caption=public_terminal_message("REMITTANCES", "💸 SELECCIONA LA APLICACIÓN:"),
+            caption=public_terminal_message("APP REMESAS", "💸 SELECCIONA LA APLICACIÓN:"),
             reply_markup=remittances_menu(),
         )
         return
