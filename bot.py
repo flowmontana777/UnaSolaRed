@@ -7888,6 +7888,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             songs = db.execute(
                 "SELECT id, title, performer FROM digital_music WHERE status = 'APPROVED' ORDER BY id DESC LIMIT 20"
             ).fetchall()
+            total_songs = db.execute(
+                "SELECT COUNT(*) FROM digital_music WHERE status = 'APPROVED'"
+            ).fetchone()[0]
         if not songs:
             await query.message.reply_text(
                 public_terminal_message(
@@ -7910,12 +7913,15 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ]
         keyboard.append([public_menu_button("⬅️ Volver a Modo Digital", callback_data="digital")])
         catalog_count = len(songs)
-        catalog_label = "PISTA DISPONIBLE" if catalog_count == 1 else "PISTAS DISPONIBLES"
+        if total_songs > catalog_count:
+            catalog_label = f"MOSTRANDO {catalog_count} DE {total_songs} PISTAS"
+        else:
+            catalog_label = "1 PISTA DISPONIBLE" if total_songs == 1 else f"{total_songs} PISTAS DISPONIBLES"
         await query.message.reply_text(
             public_terminal_message(
                 "DIGITAL // CATÁLOGO",
                 f"🎼 CATÁLOGO MUSICAL\n\n"
-                f"🟢 {catalog_count} {catalog_label}\n\n"
+                f"🟢 {catalog_label}\n\n"
                 "Selecciona una pista para escucharla directamente en Telegram.\n"
                 "AUDIO SYSTEM · ONLINE",
             ),
