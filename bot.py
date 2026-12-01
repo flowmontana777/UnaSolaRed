@@ -11877,6 +11877,14 @@ async def wolvpay_webhook(request):
                 logger.error("Invoice %s could not be marked PAID after provider verification.", invoice_id)
                 return web.Response(status=500, text="Could not persist payment status.")
 
+            # El webhook confirmado debe invalidar cualquier recordatorio en curso
+            # antes de que el worker vuelva a enviar otra alerta al cliente.
+            try:
+                ensure_invoice_reminder_schema(db)
+                stop_invoice_reminders_for_provider_status(db, invoice_id, "PAID")
+            except sqlite3.Error:
+                logger.exception("Could not stop pending invoice reminders after paid webhook for %s.", invoice_id)
+
             db.execute(
                 """CREATE TABLE IF NOT EXISTS wolvpay_notifications (
                     invoice_id TEXT PRIMARY KEY,
