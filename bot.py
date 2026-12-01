@@ -10851,7 +10851,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if not update.message.text:
-        await update.message.reply_text(public_terminal_message("INPUT REQUIRED", "Por favor, envía el texto de tu solicitud."))
+        await update.message.reply_text(public_terminal_message("DATOS REQUERIDOS", "Por favor, envía el texto de tu solicitud."))
         return
 
     if not context.user_data.get("waiting_detail"):
@@ -10864,7 +10864,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     detail = update.message.text.strip()
 
     if not detail:
-        await update.message.reply_text(public_terminal_message("INPUT REQUIRED", "Escribe los detalles de tu solicitud."))
+        await update.message.reply_text(public_terminal_message("DATOS REQUERIDOS", "Escribe los detalles de tu solicitud."))
         return
     if len(detail) > 3000:
         await update.message.reply_text(public_terminal_message("INPUT LIMIT", "Tu mensaje es demasiado largo. Envíalo en menos de 3000 caracteres."))
