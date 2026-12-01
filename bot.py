@@ -7577,7 +7577,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if choice == "menu_tools":
         await query.message.reply_photo(
-            photo="https://i.ibb.co/Z60vmNNM/photo-2026-11-09-01-47-51.jpg",
+            photo="https://i.ibb.co/FbBVqD55/Una-Red-Herramientas-digital-bann-0a44475f-2-K.jpg",
             caption=(
                 "🧰 UNARED | CENTRO DE HERRAMIENTAS\n\n"
                 "Selecciona el servicio que necesitas:"
