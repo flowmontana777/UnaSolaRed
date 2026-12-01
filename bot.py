@@ -389,9 +389,33 @@ TOOLS = {
 # BOTONES AUXILIARES
 # =====================================
 
+def public_menu_button(text, callback_data=None, url=None, style=None):
+    """Botón público con lenguaje visual retro-terminal y acentos de acción."""
+    label = str(text or "").strip()
+    action = str(callback_data or "").lower()
+    if style is None and any(
+        token in action
+        for token in ("_pay", "_buy", "purchase", "confirm", "_done", "_request", "_submit", "order")
+    ):
+        style = "success"
+    if label and not label[:1].isdigit() and label not in ("⌫",):
+        if "volver" in label.lower():
+            label = "◂ " + label
+        elif label.startswith(("▸", "◂", "⌁", "▣", "◉", "⚡")):
+            pass
+        else:
+            label = "▸ " + label
+    return InlineKeyboardButton(
+        text=label,
+        callback_data=callback_data,
+        url=url,
+        style=style,
+    )
+
+
 def more_button(service_id):
     return [
-        InlineKeyboardButton(
+        public_menu_button(
             "ℹ️ Necesito saber de la Vuelta",
             callback_data=f"more_{service_id}",
         )
@@ -400,7 +424,7 @@ def more_button(service_id):
 
 def back_button(destination="menu_home"):
     return [
-        InlineKeyboardButton(
+        public_menu_button(
             "⬅️ Volver al menú principal",
             callback_data=destination,
         )
@@ -413,8 +437,8 @@ def back_button(destination="menu_home"):
 
 def digital_music_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🎧 Escuchar música", callback_data="music_catalog")],
-        [InlineKeyboardButton("📥 Enviar una canción", callback_data="music_submit")],
+        [public_menu_button("🎧 Escuchar música", callback_data="music_catalog")],
+        [public_menu_button("📥 Enviar una canción", callback_data="music_submit")],
         back_button(),
     ])
 
@@ -426,57 +450,57 @@ def digital_music_menu():
 def main_menu(user=None):
     keyboard = [
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "🏦 Bancos",
                 callback_data="menu_banks",
             ),
         ],
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "💸 Remesas",
                 callback_data="remesas",
             ),
-            InlineKeyboardButton(
+            public_menu_button(
                 "💡 Pago Bill",
                 callback_data="pagos",
             ),
         ],
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "🛒 Amazon",
                 callback_data="amazon",
             ),
-            InlineKeyboardButton(
+            public_menu_button(
                 "🍏 Apple",
                 callback_data="apple",
             ),
         ],
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "✈️ Vuelos",
                 callback_data="vuelos",
             ),
-            InlineKeyboardButton(
+            public_menu_button(
                 "📟 Modo Digital",
                 callback_data="digital",
             ),
         ],
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "💻ＨＥＲＲＡＭＩＥＮＴＡＳ💸",
                 callback_data="menu_tools",
                 style="success",
             ),
         ],
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "🥷🏻𝐌𝐈 𝐏𝐄𝐑𝐅𝐈𝐋",
                 callback_data="my_profile",
                 
             ),
         ],
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "💚 Ser Parte de UnaRed",
                 url=GROUP_LINK,
                 style="success",
@@ -487,7 +511,7 @@ def main_menu(user=None):
     # El acceso al panel solo aparece para las cuentas autorizadas.
     if is_admin(user):
         keyboard.append([
-            InlineKeyboardButton(
+            public_menu_button(
                 "⚙️ Panel de administración",
                 url="https://t.me/Unaredadminbot?start=admin_panel",
             )
@@ -503,30 +527,30 @@ def main_menu(user=None):
 def banks_menu():
     # JPMorgan Chase destacado arriba; los demás bancos en dos columnas.
     keyboard = [
-        [InlineKeyboardButton("🏆 JPMorgan Chase", callback_data="bank_chase")],
+        [public_menu_button("🏆 JPMorgan Chase", callback_data="bank_chase")],
         [
-            InlineKeyboardButton("🏦 Bank of America", callback_data="bank_boa"),
-            InlineKeyboardButton("🏦 Wells Fargo", callback_data="bank_wells"),
+            public_menu_button("🏦 Bank of America", callback_data="bank_boa"),
+            public_menu_button("🏦 Wells Fargo", callback_data="bank_wells"),
         ],
         [
-            InlineKeyboardButton("🏦 Citibank", callback_data="bank_citi"),
-            InlineKeyboardButton("🏦 Capital One", callback_data="bank_capital"),
+            public_menu_button("🏦 Citibank", callback_data="bank_citi"),
+            public_menu_button("🏦 Capital One", callback_data="bank_capital"),
         ],
         [
-            InlineKeyboardButton("🏦 Navy Federal", callback_data="bank_navy"),
-            InlineKeyboardButton("🏦 PNC Bank", callback_data="bank_pnc"),
+            public_menu_button("🏦 Navy Federal", callback_data="bank_navy"),
+            public_menu_button("🏦 PNC Bank", callback_data="bank_pnc"),
         ],
         [
-            InlineKeyboardButton("🏦 Discover Bank", callback_data="bank_discover"),
-            InlineKeyboardButton("🏦 Truist Bank", callback_data="bank_truist"),
+            public_menu_button("🏦 Discover Bank", callback_data="bank_discover"),
+            public_menu_button("🏦 Truist Bank", callback_data="bank_truist"),
         ],
         [
-            InlineKeyboardButton("🏦 Citizens Bank", callback_data="bank_citizens"),
-            InlineKeyboardButton("🏦 Santander", callback_data="bank_santander"),
+            public_menu_button("🏦 Citizens Bank", callback_data="bank_citizens"),
+            public_menu_button("🏦 Santander", callback_data="bank_santander"),
         ],
         [
-            InlineKeyboardButton("🏦 Regions Bank", callback_data="bank_regions"),
-            InlineKeyboardButton("🏦 DCU", callback_data="bank_dcu"),
+            public_menu_button("🏦 Regions Bank", callback_data="bank_regions"),
+            public_menu_button("🏦 DCU", callback_data="bank_dcu"),
         ],
         more_button("banks"),
         back_button(),
@@ -540,7 +564,7 @@ def banks_menu():
 
 def bank_services_menu(bank_id):
     keyboard = [
-        [InlineKeyboardButton("💬 Consultar servicios", url="https://t.me/flowmontana777")],
+        [public_menu_button("💬 Consultar servicios", url="https://t.me/flowmontana777")],
         back_button("menu_banks"),
     ]
     return InlineKeyboardMarkup(keyboard)
@@ -548,10 +572,10 @@ def bank_services_menu(bank_id):
 
 def bank_limit_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("1", callback_data="banklimit_1"), InlineKeyboardButton("2", callback_data="banklimit_2"), InlineKeyboardButton("3", callback_data="banklimit_3")],
-        [InlineKeyboardButton("4", callback_data="banklimit_4"), InlineKeyboardButton("5", callback_data="banklimit_5"), InlineKeyboardButton("6", callback_data="banklimit_6")],
-        [InlineKeyboardButton("7", callback_data="banklimit_7"), InlineKeyboardButton("8", callback_data="banklimit_8"), InlineKeyboardButton("9", callback_data="banklimit_9")],
-        [InlineKeyboardButton("⌫", callback_data="banklimit_back"), InlineKeyboardButton("0", callback_data="banklimit_0"), InlineKeyboardButton("Confirmar", callback_data="banklimit_done")],
+        [public_menu_button("1", callback_data="banklimit_1"), public_menu_button("2", callback_data="banklimit_2"), public_menu_button("3", callback_data="banklimit_3")],
+        [public_menu_button("4", callback_data="banklimit_4"), public_menu_button("5", callback_data="banklimit_5"), public_menu_button("6", callback_data="banklimit_6")],
+        [public_menu_button("7", callback_data="banklimit_7"), public_menu_button("8", callback_data="banklimit_8"), public_menu_button("9", callback_data="banklimit_9")],
+        [public_menu_button("⌫", callback_data="banklimit_back"), public_menu_button("0", callback_data="banklimit_0"), public_menu_button("Confirmar", callback_data="banklimit_done")],
     ])
 
 
@@ -562,13 +586,13 @@ def bank_limit_keyboard():
 def amazon_menu():
     keyboard = [
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "🛒 Tengo Amazon",
                 callback_data="amazon_have",
             )
         ],
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "📞 Agendar Llamada!",
                 url="https://t.me/flowmontana777",
             )
@@ -586,9 +610,9 @@ def amazon_menu():
 
 def apple_menu():
     keyboard = [
-        [InlineKeyboardButton("🍎 Tengo Apple", callback_data="apple_have")],
-        [InlineKeyboardButton("ℹ️ Necesito saber más", callback_data="apple_info")],
-        [InlineKeyboardButton("📞 Agendar Llamada!", url="https://t.me/flowmontana777")],
+        [public_menu_button("🍎 Tengo Apple", callback_data="apple_have")],
+        [public_menu_button("ℹ️ Necesito saber más", callback_data="apple_info")],
+        [public_menu_button("📞 Agendar Llamada!", url="https://t.me/flowmontana777")],
         back_button(),
     ]
     return InlineKeyboardMarkup(keyboard)
@@ -601,13 +625,13 @@ def apple_menu():
 def flights_menu():
     keyboard = [
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "✈️ Quiero solicitar un vuelo",
                 callback_data="flight_request",
             )
         ],
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "ℹ️ Necesito más información",
                 callback_data="more_flights",
             )
@@ -624,13 +648,13 @@ def flights_menu():
 
 def remittances_menu():
     keyboard = [
-        [InlineKeyboardButton("Remitly", callback_data="remit_remitly")],
-        [InlineKeyboardButton("Western Union", callback_data="remit_western")],
-        [InlineKeyboardButton("TapTap", callback_data="remit_taptap")],
-        [InlineKeyboardButton("PayPal", callback_data="remit_paypal")],
-        [InlineKeyboardButton("MoneyGram", callback_data="remit_moneygram")],
-        [InlineKeyboardButton("Boss Money", callback_data="remit_boss")],
-        [InlineKeyboardButton("Ria", callback_data="remit_ria")],
+        [public_menu_button("Remitly", callback_data="remit_remitly")],
+        [public_menu_button("Western Union", callback_data="remit_western")],
+        [public_menu_button("TapTap", callback_data="remit_taptap")],
+        [public_menu_button("PayPal", callback_data="remit_paypal")],
+        [public_menu_button("MoneyGram", callback_data="remit_moneygram")],
+        [public_menu_button("Boss Money", callback_data="remit_boss")],
+        [public_menu_button("Ria", callback_data="remit_ria")],
         more_button("remesas"),
         back_button(),
     ]
@@ -640,8 +664,8 @@ def remittances_menu():
 
 def remittance_options_menu(app_id):
     keyboard = [
-        [InlineKeyboardButton("Obtener", callback_data=f"remit_action_{app_id}_obtener")],
-        [InlineKeyboardButton("Tiene Historial", callback_data=f"remit_action_{app_id}_historial")],
+        [public_menu_button("Obtener", callback_data=f"remit_action_{app_id}_obtener")],
+        [public_menu_button("Tiene Historial", callback_data=f"remit_action_{app_id}_historial")],
         back_button("remesas"),
     ]
     return InlineKeyboardMarkup(keyboard)
@@ -649,110 +673,110 @@ def remittance_options_menu(app_id):
 
 def dayler_payment_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("💳 Pagar US$150", callback_data="dayler_pay")]
+        [public_menu_button("💳 Pagar US$150", callback_data="dayler_pay")]
     ])
 
 
 def dayler_coin_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("₿ Bitcoin (BTC)", callback_data="dayler_coin_btc")],
-        [InlineKeyboardButton("₮ USDT (TRC20)", callback_data="dayler_coin_trc20_usdt")],
-        [InlineKeyboardButton("Ł Litecoin (LTC)", callback_data="dayler_coin_ltc")],
-        [InlineKeyboardButton("₿ Bitcoin Cash (BCH)", callback_data="dayler_coin_bch")],
-        [InlineKeyboardButton("Ξ Ethereum (ETH)", callback_data="dayler_coin_eth")],
-        [InlineKeyboardButton("🔴 TRON (TRX)", callback_data="dayler_coin_trx")],
-        [InlineKeyboardButton("⬅️ Volver", callback_data="menu_tools")],
+        [public_menu_button("₿ Bitcoin (BTC)", callback_data="dayler_coin_btc")],
+        [public_menu_button("₮ USDT (TRC20)", callback_data="dayler_coin_trc20_usdt")],
+        [public_menu_button("Ł Litecoin (LTC)", callback_data="dayler_coin_ltc")],
+        [public_menu_button("₿ Bitcoin Cash (BCH)", callback_data="dayler_coin_bch")],
+        [public_menu_button("Ξ Ethereum (ETH)", callback_data="dayler_coin_eth")],
+        [public_menu_button("🔴 TRON (TRX)", callback_data="dayler_coin_trx")],
+        [public_menu_button("⬅️ Volver", callback_data="menu_tools")],
     ])
 
 
 def pyp_coin_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("₿ Bitcoin (BTC)", callback_data="pyp_coin_btc")],
-        [InlineKeyboardButton("₮ USDT (TRC20)", callback_data="pyp_coin_trc20_usdt")],
-        [InlineKeyboardButton("Ł Litecoin (LTC)", callback_data="pyp_coin_ltc")],
-        [InlineKeyboardButton("₿ Bitcoin Cash (BCH)", callback_data="pyp_coin_bch")],
-        [InlineKeyboardButton("Ξ Ethereum (ETH)", callback_data="pyp_coin_eth")],
-        [InlineKeyboardButton("🔴 TRON (TRX)", callback_data="pyp_coin_trx")],
-        [InlineKeyboardButton("⬅️ Volver", callback_data="menu_tools")],
+        [public_menu_button("₿ Bitcoin (BTC)", callback_data="pyp_coin_btc")],
+        [public_menu_button("₮ USDT (TRC20)", callback_data="pyp_coin_trc20_usdt")],
+        [public_menu_button("Ł Litecoin (LTC)", callback_data="pyp_coin_ltc")],
+        [public_menu_button("₿ Bitcoin Cash (BCH)", callback_data="pyp_coin_bch")],
+        [public_menu_button("Ξ Ethereum (ETH)", callback_data="pyp_coin_eth")],
+        [public_menu_button("🔴 TRON (TRX)", callback_data="pyp_coin_trx")],
+        [public_menu_button("⬅️ Volver", callback_data="menu_tools")],
     ])
 
 
 def pages_coin_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("₿ Bitcoin (BTC)", callback_data="pages_coin_btc")],
-        [InlineKeyboardButton("₮ USDT (TRC20)", callback_data="pages_coin_trc20_usdt")],
-        [InlineKeyboardButton("Ł Litecoin (LTC)", callback_data="pages_coin_ltc")],
-        [InlineKeyboardButton("₿ Bitcoin Cash (BCH)", callback_data="pages_coin_bch")],
-        [InlineKeyboardButton("Ξ Ethereum (ETH)", callback_data="pages_coin_eth")],
-        [InlineKeyboardButton("🔴 TRON (TRX)", callback_data="pages_coin_trx")],
-        [InlineKeyboardButton("⬅️ Volver al catálogo", callback_data="tool_pages")],
+        [public_menu_button("₿ Bitcoin (BTC)", callback_data="pages_coin_btc")],
+        [public_menu_button("₮ USDT (TRC20)", callback_data="pages_coin_trc20_usdt")],
+        [public_menu_button("Ł Litecoin (LTC)", callback_data="pages_coin_ltc")],
+        [public_menu_button("₿ Bitcoin Cash (BCH)", callback_data="pages_coin_bch")],
+        [public_menu_button("Ξ Ethereum (ETH)", callback_data="pages_coin_eth")],
+        [public_menu_button("🔴 TRON (TRX)", callback_data="pages_coin_trx")],
+        [public_menu_button("⬅️ Volver al catálogo", callback_data="tool_pages")],
     ])
 
 
 def icloud_coin_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("₿ Bitcoin (BTC)", callback_data="icloud_coin_btc")],
-        [InlineKeyboardButton("₮ USDT (TRC20)", callback_data="icloud_coin_trc20_usdt")],
-        [InlineKeyboardButton("Ł Litecoin (LTC)", callback_data="icloud_coin_ltc")],
-        [InlineKeyboardButton("₿ Bitcoin Cash (BCH)", callback_data="icloud_coin_bch")],
-        [InlineKeyboardButton("Ξ Ethereum (ETH)", callback_data="icloud_coin_eth")],
-        [InlineKeyboardButton("🔴 TRON (TRX)", callback_data="icloud_coin_trx")],
-        [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_icloud")],
+        [public_menu_button("₿ Bitcoin (BTC)", callback_data="icloud_coin_btc")],
+        [public_menu_button("₮ USDT (TRC20)", callback_data="icloud_coin_trc20_usdt")],
+        [public_menu_button("Ł Litecoin (LTC)", callback_data="icloud_coin_ltc")],
+        [public_menu_button("₿ Bitcoin Cash (BCH)", callback_data="icloud_coin_bch")],
+        [public_menu_button("Ξ Ethereum (ETH)", callback_data="icloud_coin_eth")],
+        [public_menu_button("🔴 TRON (TRX)", callback_data="icloud_coin_trx")],
+        [public_menu_button("⬅️ Volver a Perfiles", callback_data="tool_icloud")],
     ])
 
 def loans_coin_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("₿ Bitcoin (BTC)", callback_data="loans_coin_btc")],
-        [InlineKeyboardButton("₮ USDT (TRC20)", callback_data="loans_coin_trc20_usdt")],
-        [InlineKeyboardButton("Ł Litecoin (LTC)", callback_data="loans_coin_ltc")],
-        [InlineKeyboardButton("₿ Bitcoin Cash (BCH)", callback_data="loans_coin_bch")],
-        [InlineKeyboardButton("Ξ Ethereum (ETH)", callback_data="loans_coin_eth")],
-        [InlineKeyboardButton("🔴 TRON (TRX)", callback_data="loans_coin_trx")],
-        [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_loans")],
+        [public_menu_button("₿ Bitcoin (BTC)", callback_data="loans_coin_btc")],
+        [public_menu_button("₮ USDT (TRC20)", callback_data="loans_coin_trc20_usdt")],
+        [public_menu_button("Ł Litecoin (LTC)", callback_data="loans_coin_ltc")],
+        [public_menu_button("₿ Bitcoin Cash (BCH)", callback_data="loans_coin_bch")],
+        [public_menu_button("Ξ Ethereum (ETH)", callback_data="loans_coin_eth")],
+        [public_menu_button("🔴 TRON (TRX)", callback_data="loans_coin_trx")],
+        [public_menu_button("⬅️ Volver a Perfiles", callback_data="tool_loans")],
     ])
 
 
 def edit_upload_coin_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("₿ Bitcoin (BTC)", callback_data="edit_upload_coin_btc")],
-        [InlineKeyboardButton("₮ USDT (TRC20)", callback_data="edit_upload_coin_trc20_usdt")],
-        [InlineKeyboardButton("Ł Litecoin (LTC)", callback_data="edit_upload_coin_ltc")],
-        [InlineKeyboardButton("₿ Bitcoin Cash (BCH)", callback_data="edit_upload_coin_bch")],
-        [InlineKeyboardButton("Ξ Ethereum (ETH)", callback_data="edit_upload_coin_eth")],
-        [InlineKeyboardButton("🔴 TRON (TRX)", callback_data="edit_upload_coin_trx")],
-        [InlineKeyboardButton("⬅️ Volver al servicio", callback_data="tool_edit_upload")],
+        [public_menu_button("₿ Bitcoin (BTC)", callback_data="edit_upload_coin_btc")],
+        [public_menu_button("₮ USDT (TRC20)", callback_data="edit_upload_coin_trc20_usdt")],
+        [public_menu_button("Ł Litecoin (LTC)", callback_data="edit_upload_coin_ltc")],
+        [public_menu_button("₿ Bitcoin Cash (BCH)", callback_data="edit_upload_coin_bch")],
+        [public_menu_button("Ξ Ethereum (ETH)", callback_data="edit_upload_coin_eth")],
+        [public_menu_button("🔴 TRON (TRX)", callback_data="edit_upload_coin_trx")],
+        [public_menu_button("⬅️ Volver al servicio", callback_data="tool_edit_upload")],
     ])
 
 
 def bill_amount_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("1", callback_data="bill_digit_1"), InlineKeyboardButton("2", callback_data="bill_digit_2"), InlineKeyboardButton("3", callback_data="bill_digit_3")],
-        [InlineKeyboardButton("4", callback_data="bill_digit_4"), InlineKeyboardButton("5", callback_data="bill_digit_5"), InlineKeyboardButton("6", callback_data="bill_digit_6")],
-        [InlineKeyboardButton("7", callback_data="bill_digit_7"), InlineKeyboardButton("8", callback_data="bill_digit_8"), InlineKeyboardButton("9", callback_data="bill_digit_9")],
-        [InlineKeyboardButton("⌫", callback_data="bill_backspace"), InlineKeyboardButton("0", callback_data="bill_digit_0"), InlineKeyboardButton("Confirmar", callback_data="bill_amount_done")],
+        [public_menu_button("1", callback_data="bill_digit_1"), public_menu_button("2", callback_data="bill_digit_2"), public_menu_button("3", callback_data="bill_digit_3")],
+        [public_menu_button("4", callback_data="bill_digit_4"), public_menu_button("5", callback_data="bill_digit_5"), public_menu_button("6", callback_data="bill_digit_6")],
+        [public_menu_button("7", callback_data="bill_digit_7"), public_menu_button("8", callback_data="bill_digit_8"), public_menu_button("9", callback_data="bill_digit_9")],
+        [public_menu_button("⌫", callback_data="bill_backspace"), public_menu_button("0", callback_data="bill_digit_0"), public_menu_button("Confirmar", callback_data="bill_amount_done")],
     ])
 
 
 def bill_coin_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("₿ Bitcoin (BTC)", callback_data="bill_coin_btc")],
-        [InlineKeyboardButton("₮ USDT (TRC20)", callback_data="bill_coin_trc20_usdt")],
-        [InlineKeyboardButton("Ł Litecoin (LTC)", callback_data="bill_coin_ltc")],
-        [InlineKeyboardButton("₿ Bitcoin Cash (BCH)", callback_data="bill_coin_bch")],
-        [InlineKeyboardButton("Ξ Ethereum (ETH)", callback_data="bill_coin_eth")],
-        [InlineKeyboardButton("🔴 TRON (TRX)", callback_data="bill_coin_trx")],
-        [InlineKeyboardButton("⬅️ Volver", callback_data="bill_pay")],
+        [public_menu_button("₿ Bitcoin (BTC)", callback_data="bill_coin_btc")],
+        [public_menu_button("₮ USDT (TRC20)", callback_data="bill_coin_trc20_usdt")],
+        [public_menu_button("Ł Litecoin (LTC)", callback_data="bill_coin_ltc")],
+        [public_menu_button("₿ Bitcoin Cash (BCH)", callback_data="bill_coin_bch")],
+        [public_menu_button("Ξ Ethereum (ETH)", callback_data="bill_coin_eth")],
+        [public_menu_button("🔴 TRON (TRX)", callback_data="bill_coin_trx")],
+        [public_menu_button("⬅️ Volver", callback_data="bill_pay")],
     ])
 
 
 def bot_catalog_menu():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🤖 BOT OTP", callback_data="botproduct_otp")],
-        [InlineKeyboardButton("🤖 BOT SSN", callback_data="botproduct_ssn")],
-        [InlineKeyboardButton("🤖 BOT BIN", callback_data="botproduct_check")],
-        [InlineKeyboardButton("🤖 BOT LICENCIA", callback_data="botproduct_template")],
-        [InlineKeyboardButton("🤖 BOT CHECK", callback_data="botproduct_coming1")],
-        [InlineKeyboardButton("🤖 BOT EXTRATO", callback_data="botproduct_statement")],
+        [public_menu_button("🤖 BOT OTP", callback_data="botproduct_otp")],
+        [public_menu_button("🤖 BOT SSN", callback_data="botproduct_ssn")],
+        [public_menu_button("🤖 BOT BIN", callback_data="botproduct_check")],
+        [public_menu_button("🤖 BOT LICENCIA", callback_data="botproduct_template")],
+        [public_menu_button("🤖 BOT CHECK", callback_data="botproduct_coming1")],
+        [public_menu_button("🤖 BOT EXTRATO", callback_data="botproduct_statement")],
         back_button("menu_tools"),
     ])
 
@@ -764,12 +788,12 @@ def bot_catalog_menu():
 def bills_menu():
     keyboard = [
         [
-            InlineKeyboardButton(
+            public_menu_button(
                 "💳 Quiero pagar",
                 callback_data="bill_pay",
             )
         ],
-        [InlineKeyboardButton("ℹ️ MÁS INFORMACIÓN", url="https://t.me/flowmontana777")],
+        [public_menu_button("ℹ️ MÁS INFORMACIÓN", url="https://t.me/flowmontana777")],
         back_button(),
     ]
 
@@ -782,12 +806,12 @@ def bills_menu():
 
 def payment_types_menu():
     keyboard = [
-        [InlineKeyboardButton("🏠 Casa", callback_data="pay_house")],
-        [InlineKeyboardButton("🚗 Carro", callback_data="pay_car")],
-        [InlineKeyboardButton("📱 Teléfono", callback_data="pay_phone")],
-        [InlineKeyboardButton("💳 Tarjeta", callback_data="pay_card")],
-        [InlineKeyboardButton("💰 Préstamo", callback_data="pay_loan")],
-        [InlineKeyboardButton("💡 Luz", callback_data="pay_light")],
+        [public_menu_button("🏠 Casa", callback_data="pay_house")],
+        [public_menu_button("🚗 Carro", callback_data="pay_car")],
+        [public_menu_button("📱 Teléfono", callback_data="pay_phone")],
+        [public_menu_button("💳 Tarjeta", callback_data="pay_card")],
+        [public_menu_button("💰 Préstamo", callback_data="pay_loan")],
+        [public_menu_button("💡 Luz", callback_data="pay_light")],
         more_button("pagos"),
         back_button("pagos"),
     ]
@@ -802,19 +826,19 @@ def payment_types_menu():
 def tools_menu():
     keyboard = [
         # Servicios principales en filas completas.
-        [InlineKeyboardButton("📞 LÍNEA DAYLER", callback_data="tool_dayler", style="success")],
-        [InlineKeyboardButton("🗂️ PÁGINAS WEB CC", callback_data="tool_pages", style="primary")],
-        [InlineKeyboardButton("🤖 COMPRAR BOT", callback_data="tool_bots", style="success")],
+        [public_menu_button("📞 LÍNEA DAYLER", callback_data="tool_dayler", style="success")],
+        [public_menu_button("🗂️ PÁGINAS WEB CC", callback_data="tool_pages", style="primary")],
+        [public_menu_button("🤖 COMPRAR BOT", callback_data="tool_bots", style="success")],
         [
-            InlineKeyboardButton("👤 Perfiles", callback_data="tool_profiles"),
-            InlineKeyboardButton("📄 Papeles", callback_data="edit_buy_paper"),
+            public_menu_button("👤 Perfiles", callback_data="tool_profiles"),
+            public_menu_button("📄 Papeles", callback_data="edit_buy_paper"),
         ],
         [
-            InlineKeyboardButton("🧭 Ruta & Cuenta", callback_data="tool_route_account"),
-            InlineKeyboardButton("⏳ PRÓXIMAMENTE", callback_data="bot_coming_soon_1"),
+            public_menu_button("🧭 Ruta & Cuenta", callback_data="tool_route_account"),
+            public_menu_button("⏳ PRÓXIMAMENTE", callback_data="bot_coming_soon_1"),
         ],
-        [InlineKeyboardButton("💵 Método PyP", callback_data="tool_pyp")],
-        [InlineKeyboardButton("📝 EDITAR / SUBIR", callback_data="tool_edit_upload")],
+        [public_menu_button("💵 Método PyP", callback_data="tool_pyp")],
+        [public_menu_button("📝 EDITAR / SUBIR", callback_data="tool_edit_upload")],
         more_button("tools"),
         back_button(),
     ]
@@ -828,30 +852,30 @@ def tools_menu():
 def route_account_menu():
     keyboard = [
         [
-            InlineKeyboardButton("🏦 Chase", callback_data="route_bank_chase"),
-            InlineKeyboardButton("🏦 Bank of America", callback_data="route_bank_boa"),
+            public_menu_button("🏦 Chase", callback_data="route_bank_chase"),
+            public_menu_button("🏦 Bank of America", callback_data="route_bank_boa"),
         ],
         [
-            InlineKeyboardButton("🏦 Wells Fargo", callback_data="route_bank_wells"),
-            InlineKeyboardButton("🏦 Citibank", callback_data="route_bank_citi"),
+            public_menu_button("🏦 Wells Fargo", callback_data="route_bank_wells"),
+            public_menu_button("🏦 Citibank", callback_data="route_bank_citi"),
         ],
         [
-            InlineKeyboardButton("🏦 Capital One", callback_data="route_bank_capital"),
-            InlineKeyboardButton("🏦 PNC Bank", callback_data="route_bank_pnc"),
+            public_menu_button("🏦 Capital One", callback_data="route_bank_capital"),
+            public_menu_button("🏦 PNC Bank", callback_data="route_bank_pnc"),
         ],
         [
-            InlineKeyboardButton("🏦 Navy Federal", callback_data="route_bank_navy"),
-            InlineKeyboardButton("🏦 Discover Bank", callback_data="route_bank_discover"),
+            public_menu_button("🏦 Navy Federal", callback_data="route_bank_navy"),
+            public_menu_button("🏦 Discover Bank", callback_data="route_bank_discover"),
         ],
         [
-            InlineKeyboardButton("🏦 Truist", callback_data="route_bank_truist"),
-            InlineKeyboardButton("🏦 Citizens Bank", callback_data="route_bank_citizens"),
+            public_menu_button("🏦 Truist", callback_data="route_bank_truist"),
+            public_menu_button("🏦 Citizens Bank", callback_data="route_bank_citizens"),
         ],
         [
-            InlineKeyboardButton("🏦 Regions Bank", callback_data="route_bank_regions"),
-            InlineKeyboardButton("🏦 DCU", callback_data="route_bank_dcu"),
+            public_menu_button("🏦 Regions Bank", callback_data="route_bank_regions"),
+            public_menu_button("🏦 DCU", callback_data="route_bank_dcu"),
         ],
-        [InlineKeyboardButton("🔎 ROUTING NUMBERS", url="https://t.me/flowmontana777")],
+        [public_menu_button("🔎 ROUTING NUMBERS", url="https://t.me/flowmontana777")],
         back_button("menu_tools"),
     ]
     return InlineKeyboardMarkup(keyboard)
@@ -6390,10 +6414,14 @@ def clear_public_main_cover_file_id():
 async def send_public_main_menu(message, user):
     """Envía la portada y el menú; reutiliza el file_id para que la imagen cargue rápido."""
     welcome = (
-        "💚 UNARED | LA RED QUE MUEVE TU DINERO\n\n"
-        "Todos tus servicios en un solo lugar.\n"
-        "Selecciona la opción que necesitas y nuestro equipo "
-        "recibirá tu solicitud.\n\n"
+        "╔════════════════════════════╗\n"
+        "║     UNARED // NETWORK      ║\n"
+        "╚════════════════════════════╝\n"
+        "▸ LA RED QUE MUEVE TU DINERO\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "▸ SYSTEM: ONLINE\n"
+        "▸ ACCESO: CATÁLOGO PRINCIPAL\n\n"
+        "Selecciona un módulo para continuar.\n"
     )
     keyboard = main_menu(user)
     timeouts = {
