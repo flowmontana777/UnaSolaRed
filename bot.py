@@ -1208,7 +1208,7 @@ async def notify_order_status_once(bot, invoice_id, telegram_id, status, message
         if cursor.rowcount != 1:
             return False
     try:
-        await bot.send_message(chat_id=int(telegram_id), text=message_text, disable_web_page_preview=True)
+        await bot.send_message(chat_id=int(telegram_id), text=public_terminal_message("ORDER // STATUS", message_text), disable_web_page_preview=True)
         return True
     except Exception:
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
