@@ -6905,19 +6905,54 @@ def build_username_profile_banner(username):
     width, height = image.size
     draw = ImageDraw.Draw(image)
 
-    # Pillow >=10 incluye una fuente escalable interna. Así no dependemos de
-    # paquetes de fuentes del sistema ni de rutas que Railway puede no tener.
-    font_path = None
-    pil_fonts = Path(ImageFont.__file__).resolve().parent / "fonts"
-    for candidate in (
-        pil_fonts / "DejaVuSans-Bold.ttf",
-        pil_fonts / "DejaVuSans.ttf",
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-    ):
-        if candidate.is_file():
-            font_path = candidate
-            break
+    # Tipografía bitmap arcade dibujada directamente: no depende de fuentes
+    # instaladas en Railway y conserva el estilo pixelado de la referencia UnaRed.
+    from PIL import ImageFilter
+
+    glyphs = {
+        "A": ("01110","10001","10001","11111","10001","10001","10001"),
+        "B": ("11110","10001","10001","11110","10001","10001","11110"),
+        "C": ("01111","10000","10000","10000","10000","10000","01111"),
+        "D": ("11110","10001","10001","10001","10001","10001","11110"),
+        "E": ("11111","10000","10000","11110","10000","10000","11111"),
+        "F": ("11111","10000","10000","11110","10000","10000","10000"),
+        "G": ("01111","10000","10000","10111","10001","10001","01111"),
+        "H": ("10001","10001","10001","11111","10001","10001","10001"),
+        "I": ("11111","00100","00100","00100","00100","00100","11111"),
+        "J": ("00111","00010","00010","00010","10010","10010","01100"),
+        "K": ("10001","10010","10100","11000","10100","10010","10001"),
+        "L": ("10000","10000","10000","10000","10000","10000","11111"),
+        "M": ("10001","11011","10101","10101","10001","10001","10001"),
+        "N": ("10001","11001","10101","10011","10001","10001","10001"),
+        "O": ("01110","10001","10001","10001","10001","10001","01110"),
+        "P": ("11110","10001","10001","11110","10000","10000","10000"),
+        "Q": ("01110","10001","10001","10001","10101","10010","01101"),
+        "R": ("11110","10001","10001","11110","10100","10010","10001"),
+        "S": ("01111","10000","10000","01110","00001","00001","11110"),
+        "T": ("11111","00100","00100","00100","00100","00100","00100"),
+        "U": ("10001","10001","10001","10001","10001","10001","01110"),
+        "V": ("10001","10001","10001","10001","10001","01010","00100"),
+        "W": ("10001","10001","10001","10101","10101","10101","01010"),
+        "X": ("10001","10001","01010","00100","01010","10001","10001"),
+        "Y": ("10001","10001","01010","00100","00100","00100","00100"),
+        "Z": ("11111","00001","00010","00100","01000","10000","11111"),
+        "0": ("01110","10001","10011","10101","11001","10001","01110"),
+        "1": ("00100","01100","00100","00100","00100","00100","01110"),
+        "2": ("01110","10001","00001","00010","00100","01000","11111"),
+        "3": ("11110","00001","00001","01110","00001","00001","11110"),
+        "4": ("00010","00110","01010","10010","11111","00010","00010"),
+        "5": ("11111","10000","10000","11110","00001","00001","11110"),
+        "6": ("01110","10000","10000","11110","10001","10001","01110"),
+        "7": ("11111","00001","00010","00100","01000","01000","01000"),
+        "8": ("01110","10001","10001","01110","10001","10001","01110"),
+        "9": ("01110","10001","10001","01111","00001","00001","01110"),
+        "@": ("01110","10001","10111","10101","10111","10000","01110"),
+        ".": ("00000","00000","00000","00000","00000","00110","00110"),
+        "_": ("00000","00000","00000","00000","00000","00000","11111"),
+        "-": ("00000","00000","00000","11111","00000","00000","00000"),
+    }
+    normalized = display_username.upper()
+    glyphs.setdefault(" ", ("00000",)*7)
 
     board_left = int(width * 0.075)
     board_right = int(width * 0.925)
@@ -6927,33 +6962,55 @@ def build_username_profile_banner(username):
     padding_y = int(height * 0.025)
     max_text_width = board_right - board_left - 2 * padding_x
     max_text_height = board_bottom - board_top - 2 * padding_y
+    gap_units = 1
 
-    def load_profile_font(size):
-        if font_path is not None:
-            return ImageFont.truetype(str(font_path), size)
-        # Esta opción es escalable en Pillow 10+, que ya está fijado en requirements.
-        return ImageFont.load_default(size=size)
+    # Cada carácter ocupa 5x7 módulos; el tamaño se calcula para que el
+    # nombre más largo quepa en la pizarra sin abandonar la estética arcade.
+    scale = max(2, min(max_text_height // 9, max_text_width // max(1, len(normalized) * 6)))
+    while scale > 2 and (len(normalized) * 6 - gap_units) * scale > max_text_width:
+        scale -= 1
+    glyph_width = 5 * scale
+    glyph_height = 7 * scale
+    advance = 6 * scale
+    text_width = max(0, len(normalized) * advance - scale)
+    text_height = glyph_height
+    mask = Image.new("L", (width, height), 0)
+    mask_draw = ImageDraw.Draw(mask)
+    text_x = (width - text_width) // 2
+    text_y = board_top + (board_bottom - board_top - text_height) // 2
 
-    font_size = int(height * 0.34)
-    font = load_profile_font(font_size)
-    while font_size > 18:
-        bounds = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
-        if (bounds[2] - bounds[0] <= max_text_width
-                and bounds[3] - bounds[1] <= max_text_height):
-            break
-        font_size -= 2
-        font = load_profile_font(font_size)
+    for index, character in enumerate(normalized):
+        pattern = glyphs.get(character, glyphs["-"])
+        origin_x = text_x + index * advance
+        for row_index, row in enumerate(pattern):
+            for column_index, pixel in enumerate(row):
+                if pixel == "1":
+                    x0 = origin_x + column_index * scale
+                    y0 = text_y + row_index * scale
+                    mask_draw.rectangle(
+                        (x0, y0, x0 + scale - 1, y0 + scale - 1),
+                        fill=255,
+                    )
 
-    bounds = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
-    text_width = bounds[2] - bounds[0]
-    text_height = bounds[3] - bounds[1]
-    text_x = (width - text_width) // 2 - bounds[0]
-    text_y = board_top + (board_bottom - board_top - text_height) // 2 - bounds[1]
+    # Resplandor exterior + núcleo verde claro, como el letrero de la referencia.
+    glow = mask.filter(ImageFilter.GaussianBlur(radius=max(3, scale * 1.15)))
+    glow_layer = Image.new("RGBA", image.size, (0, 255, 45, 0))
+    glow_layer.putalpha(glow.point(lambda value: int(value * 0.95)))
+    image = Image.alpha_composite(image.convert("RGBA"), glow_layer)
+    shadow = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    shadow.putalpha(mask.filter(ImageFilter.GaussianBlur(radius=max(2, scale // 2))))
+    shadow_layer = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    shadow_layer.putalpha(shadow.getchannel("A"))
+    image = Image.alpha_composite(image, shadow_layer)
 
-    draw.text((text_x + 5, text_y + 6), display_username, font=font,
-              fill="#000000", stroke_width=5, stroke_fill="#000000")
-    draw.text((text_x, text_y), display_username, font=font,
-              fill="#ffffff", stroke_width=2, stroke_fill="#a8e63a")
+    pixels = Image.new("RGBA", image.size, (65, 255, 75, 0))
+    pixels.putalpha(mask)
+    image = Image.alpha_composite(image, pixels)
+    # Brillo central más claro para imitar el efecto CRT del letrero original.
+    core_mask = mask.filter(ImageFilter.MaxFilter(3))
+    core_layer = Image.new("RGBA", image.size, (170, 255, 130, 0))
+    core_layer.putalpha(core_mask.point(lambda value: int(value * 0.55)))
+    image = Image.alpha_composite(image, core_layer).convert("RGB")
 
     photo = BytesIO()
     image.save(photo, format="JPEG", quality=95, optimize=True)
