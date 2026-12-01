@@ -928,7 +928,7 @@ async def ask_for_details(query, context, service):
 
     await query.message.reply_text(
         public_terminal_message(
-            "REQUEST TERMINAL",
+            "SOLICITUD // TERMINAL",
             f"MÓDULO: {service}\n\n"
             "Escribe qué necesitas y nuestro equipo recibirá tu solicitud.\n\n"
             "Usa /cancel para cancelar."
