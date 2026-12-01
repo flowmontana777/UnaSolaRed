@@ -9713,7 +9713,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if choice == "tool_profiles":
         await query.answer()
         await query.message.reply_photo(
-            photo="https://i.ibb.co/HTfzWz7m/Create-promotional-graphic-card-b9bb92c4-2-K.jpg",
+            photo="https://i.ibb.co/SXJRgJQf/Perfiles.jpg",
             caption=(
                 "💚 UNARED | PERFILES\n\n"
                 "Selecciona el servicio que necesitas:"
