@@ -2,3 +2,4 @@ python-telegram-bot==22.7
 telethon==1.42.0
 py-tgcalls==2.2.11
 aiohttp
+Pillow>=10.0.0
