@@ -9790,7 +9790,7 @@ async def channel_music_ingest(update: Update, context: ContextTypes.DEFAULT_TYP
                     await context.bot.send_photo(
                         chat_id=telegram_id,
                         photo=notification_photo,
-                        caption=public_terminal_message("DIGITAL // NEW TRACK", notification),
+                        caption=public_terminal_message("DIGITAL // NUEVA CANCIÓN", notification),
                     )
                 except Exception as photo_exc:
                     logger.warning(
@@ -9799,12 +9799,12 @@ async def channel_music_ingest(update: Update, context: ContextTypes.DEFAULT_TYP
                     )
                     await context.bot.send_message(
                         chat_id=telegram_id,
-                        text=public_terminal_message("DIGITAL // NEW TRACK", notification),
+                        text=public_terminal_message("DIGITAL // NUEVA CANCIÓN", notification),
                     )
             else:
                 await context.bot.send_message(
                     chat_id=telegram_id,
-                    text=public_terminal_message("DIGITAL // NEW TRACK", notification),
+                    text=public_terminal_message("DIGITAL // NUEVA CANCIÓN", notification),
                 )
             sent += 1
         except Exception as exc:
