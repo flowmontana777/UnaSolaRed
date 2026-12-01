@@ -33,7 +33,7 @@ class FakeSession:
     async def __aexit__(self, *args):
         return False
 
-    async def get(self, *args, **kwargs):
+    def get(self, *args, **kwargs):
         return FakeResponse(self.payload, self.status)
 
 
