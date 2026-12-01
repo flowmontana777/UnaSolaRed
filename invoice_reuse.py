@@ -78,7 +78,7 @@ async def find_reusable_invoice(
         rows = db.execute(
             f"SELECT invoice_id, amount FROM {table_name} WHERE "
             + " AND ".join(conditions)
-            + " ORDER BY rowid DESC LIMIT 20",
+            + " ORDER BY rowid DESC",
             params,
         ).fetchall()
 
