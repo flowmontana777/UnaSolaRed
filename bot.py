@@ -7807,10 +7807,11 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if choice == "digital":
         context.user_data.pop("music_upload_mode", None)
-        digital_caption = (
-            "📟 UNARED | MODO DIGITAL\n\n"
+        digital_caption = public_terminal_message(
+            "DIGITAL",
+            "📟 MODO DIGITAL\n\n"
             "🎵 Música para escuchar directamente en Telegram.\n"
-            "Explora el catálogo aprobado o envía una canción para revisión."
+            "Explora el catálogo aprobado o envía una canción para revisión.",
         )
         with sqlite3.connect(DATABASE_PATH) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS digital_banner (
@@ -7846,7 +7847,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             logger.exception("No se pudo enviar la portada fija de Modo Digital.")
             await query.message.reply_text(
-                "⚠️ No se pudo cargar la portada de Modo Digital. Inténtalo de nuevo más tarde.",
+                public_terminal_message(
+                    "DIGITAL // PORTADA",
+                    "⚠️ No se pudo cargar la portada de Modo Digital. Inténtalo de nuevo más tarde.",
+                ),
                 reply_markup=digital_music_menu(),
             )
             await remove_previous_digital_message(query.message)
