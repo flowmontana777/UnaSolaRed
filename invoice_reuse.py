@@ -2,8 +2,7 @@
 
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
-
-import aiohttp
+import sqlite3
 
 
 # Only these application invoice tables can be checked by this helper.
@@ -43,7 +42,7 @@ async def find_reusable_invoice(
     telegram_id,
     amount,
     match_fields=None,
-    session_factory=aiohttp.ClientSession,
+    session_factory=None,
 ):
     """Return an active invoice, None when none is reusable, or a fail-closed result.
 
@@ -57,7 +56,7 @@ async def find_reusable_invoice(
     if not set(match_fields).issubset(_ALLOWED_TABLES[table_name]):
         raise ValueError("Unsupported invoice match field")
 
-    with __import__("sqlite3").connect(database_path, timeout=20) as db:
+    with sqlite3.connect(database_path, timeout=20) as db:
         exists = db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
             (table_name,),
@@ -83,6 +82,10 @@ async def find_reusable_invoice(
             params,
         ).fetchall()
 
+    if session_factory is None:
+        import aiohttp
+        session_factory = aiohttp.ClientSession
+
     for invoice_id, stored_amount in rows:
         if not _same_amount(stored_amount, amount):
             continue
@@ -91,11 +94,11 @@ async def find_reusable_invoice(
                 async with session.get(
                     f"{api_url.rstrip('/')}/invoices/{quote(str(invoice_id), safe='')}",
                     headers={"Authorization": f"Bearer {api_key}"},
-                    timeout=aiohttp.ClientTimeout(total=20),
+                    timeout=20,
                 ) as response:
                     payload = await response.json(content_type=None)
                     status_code = response.status
-        except (aiohttp.ClientError, TimeoutError, ValueError, TypeError):
+        except Exception:
             return {"state": "blocked", "reason": "provider_unreachable", "invoice_id": str(invoice_id)}
 
         if status_code != 200 or not isinstance(payload, dict) or payload.get("success") is False:
@@ -104,7 +107,7 @@ async def find_reusable_invoice(
         invoice = payload.get("data") or payload
         provider_status = str(invoice.get("status", "")).upper()
         if provider_status == "EXPIRED":
-            with __import__("sqlite3").connect(database_path, timeout=20) as db:
+            with sqlite3.connect(database_path, timeout=20) as db:
                 db.execute(
                     f"UPDATE {table_name} SET status='EXPIRED' "
                     "WHERE invoice_id=? AND telegram_id=? AND UPPER(status) IN (?, ?, ?, ?)",
@@ -113,7 +116,7 @@ async def find_reusable_invoice(
             continue
 
         if provider_status == "PAID":
-            with __import__("sqlite3").connect(database_path, timeout=20) as db:
+            with sqlite3.connect(database_path, timeout=20) as db:
                 db.execute(
                     f"UPDATE {table_name} SET status='PAID' WHERE invoice_id=? AND telegram_id=?",
                     (str(invoice_id), int(telegram_id)),
