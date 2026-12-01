@@ -10856,7 +10856,7 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if not context.user_data.get("waiting_detail"):
         await update.message.reply_text(
-            public_terminal_message("SYSTEM", "Selecciona primero un servicio:"),
+            public_terminal_message("SISTEMA", "Selecciona primero un servicio:"),
             reply_markup=main_menu(update.effective_user),
         )
         return
