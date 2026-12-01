@@ -7823,7 +7823,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             song_id = int(choice.rsplit("_", 1)[1])
         except ValueError:
-            await query.message.reply_text(public_terminal_message("DIGITAL // ERROR", "Canción no válida."))
+            await query.message.reply_text(public_terminal_message("DIGITAL // CANCIÓN NO VÁLIDA", "Canción no válida."))
             return
         with sqlite3.connect(DATABASE_PATH) as db:
             columns = {item[1] for item in db.execute("PRAGMA table_info(digital_music)")}
