@@ -32,7 +32,8 @@ class CompactInvoiceActionLabelTests(unittest.TestCase):
         start = SOURCE.index('if choice.startswith("cancel_invoice:"):')
         end = SOURCE.index("if should_track_customer(", start)
         handler = SOURCE[start:end]
-        self.assertIn("WolvPay no ofrece cancelación manual desde el bot", handler)
+        self.assertIn("stop_invoice_reminders(", handler)
+        self.assertIn("Esto no cancela la factura alojada en WolvPay", handler)
         self.assertNotIn("UPDATE ", handler)
         self.assertNotIn("status = 'CANCELLED'", handler)
 
