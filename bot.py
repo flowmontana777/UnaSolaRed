@@ -7515,9 +7515,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ],
             [public_menu_button("⬅️ Volver al menú principal", callback_data="menu_home")],
         ])
-        await query.message.reply_photo(
-            photo=build_username_profile_banner(user.username),
-            caption=public_terminal_message("PROFILE", (
+        profile_caption = public_terminal_message("PROFILE", (
             "👤 INFORMACIÓN DE LA CUENTA\n"
             f"Usuario: @{user.username if user.username else 'Sin username'}\n"
             f"ID: {user.id}\n\n"
@@ -7527,9 +7525,21 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Consulta tus facturas, pedidos, movimientos y solicitudes.\n\n"
             "🛍️ SERVICIOS\n"
             "Accede a los servicios disponibles desde los botones."
-            )),
-            reply_markup=profile_keyboard,
-        )
+        ))
+        try:
+            profile_banner = build_username_profile_banner(user.username)
+            await query.message.reply_photo(
+                photo=profile_banner,
+                caption=profile_caption,
+                reply_markup=profile_keyboard,
+            )
+        except Exception:
+            logger.exception("No se pudo generar o enviar el banner de Mi Perfil para el usuario %s", user.id)
+            # El perfil y sus botones deben seguir disponibles aunque falle la imagen.
+            await query.message.reply_text(
+                profile_caption,
+                reply_markup=profile_keyboard,
+            )
         return
 
     if choice == "profile_orders":
