@@ -12,13 +12,24 @@ from io import BytesIO, StringIO
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote
 from database_config import resolve_database_path, database_storage_status
 from admin_routing import resolve_admin_route
 from customer_tracking import should_track_customer
 from customer_tracking import ensure_customer_indexes, ensure_interaction_indexes, backfill_customer_timestamps, backfill_interaction_timestamps, ensure_interaction_schema, ensure_customer_schema
 from customer_tracking import get_customer_registration_counts
 from invoice_reuse import find_reusable_invoice
+from invoice_reminders import (
+    REMINDER_COUNT,
+    REMINDER_INTERVAL_SECONDS,
+    claim_due_invoice_reminder,
+    complete_invoice_reminder,
+    defer_invoice_reminder,
+    invoice_reminder_claim_is_active,
+    mark_invoice_reminder_delivery_unknown,
+    schedule_invoice_reminders,
+    stop_invoice_reminders_for_provider_status,
+)
 
 import aiohttp
 from aiohttp import web
@@ -225,7 +236,18 @@ async def notify_invoice_pending(
     application, telegram_id, invoice_id, amount, service, table_name,
     send_customer=False, send_admin=True, reminder_number=None, invoice_url=None, admin_details=None
 ):
-    """Send the pending invoice notification to the customer and the admin."""
+    """Send a pending invoice notification and register its reminder sequence once."""
+    if reminder_number is None and invoice_url:
+        try:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("PRAGMA busy_timeout=20000")
+                schedule_invoice_reminders(
+                    db, invoice_id, table_name, telegram_id, amount,
+                    service, invoice_url,
+                )
+        except Exception:
+            logger.exception("No se pudo programar el recordatorio de la factura %s.", invoice_id)
+    customer_delivery_ok = True
     image_url = "https://i.ibb.co/99pb657f/6-D87-B76-C-02-AD-4-AEA-97-EB-DB3409-D6-F803.png"
     customer_rows = []
     if invoice_url:
@@ -267,6 +289,7 @@ async def notify_invoice_pending(
                 reply_markup=customer_keyboard,
             )
         except Exception:
+            customer_delivery_ok = False
             logger.exception("No se pudo enviar la imagen de pago pendiente al cliente %s.", telegram_id)
     if send_admin:
         invoice_keyboard = InlineKeyboardMarkup([
@@ -301,8 +324,120 @@ async def notify_invoice_pending(
                     logger.exception("Tampoco se pudo enviar la factura %s mediante el bot principal.", invoice_id)
         else:
             logger.error("Admin Bot no inicializado; no se pudo enviar la factura %s.", invoice_id)
+    return customer_delivery_ok
 
 
+async def invoice_reminder_worker(application):
+    """Send up to three provider-verified reminders, three minutes apart."""
+    active_provider_statuses = {
+        "AWAITING_SELECTION", "AWAITING_PAYMENT",
+        "CONFIRMING_PAYMENT", "UNDERPAID",
+    }
+    while True:
+        claim = None
+        try:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("PRAGMA busy_timeout=20000")
+                claim = claim_due_invoice_reminder(db)
+
+            if claim is None:
+                await asyncio.sleep(10)
+                continue
+
+            if not WOLVPAY_API_KEY:
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    defer_invoice_reminder(
+                        db, claim["invoice_id"], claim["claim_token"],
+                        "WOLVPAY_API_KEY is not configured",
+                    )
+                await asyncio.sleep(10)
+                continue
+
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"{WOLVPAY_API_URL}/invoices/{quote(str(claim['invoice_id']), safe='')}",
+                    headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}"},
+                    timeout=aiohttp.ClientTimeout(total=20),
+                ) as response:
+                    payload = await response.json(content_type=None)
+                    status_code = response.status
+
+            if status_code != 200 or not isinstance(payload, dict) or payload.get("success") is False:
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    defer_invoice_reminder(
+                        db, claim["invoice_id"], claim["claim_token"],
+                        f"WolvPay status lookup failed (HTTP {status_code})",
+                    )
+                await asyncio.sleep(10)
+                continue
+
+            invoice = payload.get("data") or payload
+            provider_status = str(invoice.get("status", "")).upper()
+            if provider_status in {"PAID", "EXPIRED"}:
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    stop_invoice_reminders_for_provider_status(
+                        db, claim["invoice_id"], provider_status,
+                    )
+                continue
+
+            if provider_status not in active_provider_statuses:
+                if provider_status:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        stop_invoice_reminders_for_provider_status(
+                            db, claim["invoice_id"], provider_status,
+                        )
+                else:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        defer_invoice_reminder(
+                            db, claim["invoice_id"], claim["claim_token"],
+                            "WolvPay response did not include an invoice status",
+                        )
+                continue
+
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                still_active = invoice_reminder_claim_is_active(
+                    db, claim["invoice_id"], claim["claim_token"],
+                )
+            if not still_active:
+                continue
+
+            next_reminder = int(claim["sent_count"]) + 1
+            delivered = await notify_invoice_pending(
+                application,
+                claim["telegram_id"],
+                claim["invoice_id"],
+                claim["amount"],
+                claim["service"],
+                claim["table_name"],
+                send_customer=True,
+                send_admin=False,
+                reminder_number=next_reminder,
+                invoice_url=claim["invoice_url"],
+            )
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                if delivered:
+                    complete_invoice_reminder(
+                        db, claim["invoice_id"], claim["claim_token"], next_reminder,
+                    )
+                else:
+                    mark_invoice_reminder_delivery_unknown(
+                        db, claim["invoice_id"], claim["claim_token"],
+                        "Telegram send failed or delivery outcome was ambiguous",
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.exception("Error processing an UnaRed invoice reminder.")
+            if claim:
+                try:
+                    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                        defer_invoice_reminder(
+                            db, claim["invoice_id"], claim["claim_token"],
+                            f"{type(exc).__name__}: {exc}",
+                        )
+                except Exception:
+                    logger.exception("Could not release failed invoice reminder claim.")
+        await asyncio.sleep(10)
 
 
 async def reuse_pending_invoice_if_available(message, telegram_id, table_name, service, amount, match_fields=None):
@@ -11894,6 +12029,15 @@ async def main():
         for current in applications:
             await current.start()
             started.append(current)
+
+        if WOLVPAY_API_KEY:
+            app.create_task(invoice_reminder_worker(app), name="unared-invoice-reminders")
+            logger.info(
+                "UnaRed invoice reminder worker started (3 reminders, %s-second intervals).",
+                REMINDER_INTERVAL_SECONDS,
+            )
+        else:
+            logger.warning("Invoice reminders are paused because WOLVPAY_API_KEY is not configured.")
 
         # Ambos bots comparten el mismo event loop; no se usan hilos ni señales del sistema.
         for current in applications:
