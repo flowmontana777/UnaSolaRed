@@ -6234,6 +6234,50 @@ async def welcome_new_members(update: Update, context: ContextTypes.DEFAULT_TYPE
 PUBLIC_MAIN_IMAGE_URL = "https://i.ibb.co/gbvtNSKm/Green-digital-code-terminal-display-659366ea-2-K.jpg"
 
 
+def get_cached_bot_asset_file_id(asset_key):
+    """Obtiene el file_id de Telegram de un recurso visual reutilizable."""
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=10) as db:
+            db.execute("PRAGMA busy_timeout=10000")
+            db.execute("""CREATE TABLE IF NOT EXISTS bot_assets (
+                asset_key TEXT PRIMARY KEY,
+                telegram_file_id TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )""")
+            row = db.execute(
+                "SELECT telegram_file_id FROM bot_assets WHERE asset_key=?",
+                (str(asset_key),),
+            ).fetchone()
+        return str(row[0]).strip() if row and row[0] else None
+    except sqlite3.Error:
+        logger.exception("No se pudo leer la caché del recurso %s.", asset_key)
+        return None
+
+
+def save_cached_bot_asset_file_id(asset_key, file_id):
+    """Guarda el file_id de Telegram para evitar volver a descargar el mismo banner."""
+    if not file_id:
+        return
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=10) as db:
+            db.execute("PRAGMA busy_timeout=10000")
+            db.execute("""CREATE TABLE IF NOT EXISTS bot_assets (
+                asset_key TEXT PRIMARY KEY,
+                telegram_file_id TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )""")
+            db.execute(
+                """INSERT INTO bot_assets (asset_key, telegram_file_id)
+                   VALUES (?, ?)
+                   ON CONFLICT(asset_key) DO UPDATE SET
+                     telegram_file_id=excluded.telegram_file_id,
+                     updated_at=CURRENT_TIMESTAMP""",
+                (str(asset_key), str(file_id)),
+            )
+    except sqlite3.Error:
+        logger.exception("No se pudo guardar la caché del recurso %s.", asset_key)
+
+
 def get_public_main_cover_file_id():
     """Lee el file_id de Telegram guardado para no descargar la portada en cada /start."""
     try:
@@ -7412,31 +7456,23 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Selecciona una opción:"
         )
         banner_url = "https://i.ibb.co/HTHNhsPk/10298-B3B-996-F-4BAF-8-D43-87552-B663-C6A.png"
+        banner_file_id = get_cached_bot_asset_file_id("public_bills_menu_banner")
         try:
-            # Descargar el banner desde el servidor del bot y enviarlo como archivo.
-            # Así Telegram no tiene que acceder directamente al alojamiento de ImgBB.
-            timeout = aiohttp.ClientTimeout(total=25, connect=10, sock_read=20)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(banner_url) as response:
-                    response.raise_for_status()
-                    content_type = response.headers.get("Content-Type", "").lower()
-                    if not content_type.startswith("image/"):
-                        raise ValueError(
-                            f"ImgBB devolvió un contenido que no es imagen: {content_type or 'tipo desconocido'}"
-                        )
-                    image_data = await response.read()
-
-            if not image_data:
-                raise ValueError("ImgBB devolvió una imagen vacía.")
-
-            await query.message.reply_photo(
-                photo=BytesIO(image_data),
-                filename="unared-pago-bill.png",
+            sent_message = await query.message.reply_photo(
+                photo=banner_file_id or banner_url,
                 caption=caption,
                 reply_markup=bills_menu(),
+                connect_timeout=4,
+                read_timeout=8,
+                write_timeout=8,
+                pool_timeout=4,
             )
+            if not banner_file_id and sent_message.photo:
+                save_cached_bot_asset_file_id(
+                    "public_bills_menu_banner", sent_message.photo[-1].file_id
+                )
         except Exception:
-            logger.exception("No se pudo descargar o enviar el banner de Pago Bill desde ImgBB.")
+            logger.exception("No se pudo enviar el banner de Pago Bill.")
             await query.message.reply_text(
                 caption,
                 reply_markup=bills_menu(),
