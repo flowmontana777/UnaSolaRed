@@ -652,6 +652,13 @@ def public_menu_button(text, callback_data=None, url=None, style=None):
     label = str(text or "").strip()
     action = str(callback_data or "").lower()
     label_lower = label.lower()
+    # Accesos principales: acento verde de terminal sin alterar callbacks ni textos.
+    primary_sections = {
+        "menu_banks", "remesas", "pagos", "amazon", "apple",
+        "vuelos", "digital", "menu_tools", "my_profile",
+    }
+    if style is None and action in primary_sections:
+        style = "success"
     if style is None and any(
         token in action or token in label_lower
         for token in ("cancel", "delete", "reject", "remove", "decline", "cancelar", "eliminar", "rechazar")
