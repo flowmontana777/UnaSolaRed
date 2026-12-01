@@ -393,9 +393,15 @@ def public_menu_button(text, callback_data=None, url=None, style=None):
     """Botón público con lenguaje visual retro-terminal y acentos de acción."""
     label = str(text or "").strip()
     action = str(callback_data or "").lower()
+    label_lower = label.lower()
     if style is None and any(
+        token in action or token in label_lower
+        for token in ("cancel", "delete", "reject", "remove", "decline", "cancelar", "eliminar", "rechazar")
+    ):
+        style = "danger"
+    elif style is None and any(
         token in action
-        for token in ("_pay", "_buy", "purchase", "confirm", "_done", "_request", "_submit", "order")
+        for token in ("_pay", "buy", "purchase", "confirm", "_done", "_request", "_submit", "order", "accept", "approve")
     ):
         style = "success"
     if label and not label[:1].isdigit() and label not in ("⌫",):
@@ -6586,10 +6592,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "💵 Precio: US$45"
             ),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botbuy_statement")],
-                [InlineKeyboardButton("❓ Ayuda", callback_data="bothelp_statement")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver al catálogo", callback_data="tool_bots")],
+                [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botbuy_statement")],
+                [public_menu_button("❓ Ayuda", callback_data="bothelp_statement")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver al catálogo", callback_data="tool_bots")],
             ]),
         )
         return
@@ -6643,10 +6649,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(
                 f"💚 UNARED | FACTURA\nProducto: BOT EXTRATO BANCARIO\nImporte: US$45\nFactura: {invoice_id}\n\nEl servicio se procesa tras verificar el pago y revisar la autorización.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [InlineKeyboardButton("⬅️ Volver", callback_data="tool_bots")],
+                    [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [public_menu_button("⬅️ Volver", callback_data="tool_bots")],
                 ]),
             )
         except Exception:
@@ -6748,11 +6754,11 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     ),
                     reply_markup=InlineKeyboardMarkup([
                         [
-                            InlineKeyboardButton("🔎 VERIFICAR PAGO", callback_data=f"av:{invoice_id}"),
-                            InlineKeyboardButton("✅ Pagado (manual)", callback_data=f"ap:{invoice_id}"),
+                            public_menu_button("🔎 VERIFICAR PAGO", callback_data=f"av:{invoice_id}"),
+                            public_menu_button("✅ Pagado (manual)", callback_data=f"ap:{invoice_id}"),
                         ],
-                        [InlineKeyboardButton("👤 FICHA", callback_data=f"view_customer:{int(telegram_id)}")],
-                        [InlineKeyboardButton("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}")],
+                        [public_menu_button("👤 FICHA", callback_data=f"view_customer:{int(telegram_id)}")],
+                        [public_menu_button("🔔 Mandar alerta", callback_data=f"notify_customer:{int(telegram_id)}")],
                     ]),
                 )
                 await query.message.reply_text("📩 Avisamos al equipo de UnaRed. Tu factura sigue pendiente hasta que WolvPay confirme el pago.")
@@ -7020,22 +7026,22 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         balance = wallet_row[0] if wallet_row else "0.00"
         profile_keyboard = InlineKeyboardMarkup([
             [
-                InlineKeyboardButton("➕ Recargar saldo", callback_data="wallet_topup_start", style="success"),
-                InlineKeyboardButton("🧾 Mis facturas", callback_data="profile_invoices"),
+                public_menu_button("➕ Recargar saldo", callback_data="wallet_topup_start", style="success"),
+                public_menu_button("🧾 Mis facturas", callback_data="profile_invoices"),
             ],
             [
-                InlineKeyboardButton("📦 Mis pedidos", callback_data="profile_orders"),
-                InlineKeyboardButton("🔄 Movimientos", callback_data="profile_movements"),
+                public_menu_button("📦 Mis pedidos", callback_data="profile_orders"),
+                public_menu_button("🔄 Movimientos", callback_data="profile_movements"),
             ],
-            [InlineKeyboardButton("📋 Mis solicitudes", callback_data="ssn_status")],
-            [InlineKeyboardButton("👤 Comprar perfiles", callback_data="tool_profiles")],
-            [InlineKeyboardButton("📞 Alquilar línea Dayler", callback_data="tool_dayler", style="success")],
-            [InlineKeyboardButton("🗂️ Páginas web", callback_data="tool_pages", style="primary")],
+            [public_menu_button("📋 Mis solicitudes", callback_data="ssn_status")],
+            [public_menu_button("👤 Comprar perfiles", callback_data="tool_profiles")],
+            [public_menu_button("📞 Alquilar línea Dayler", callback_data="tool_dayler", style="success")],
+            [public_menu_button("🗂️ Páginas web", callback_data="tool_pages", style="primary")],
             [
-                InlineKeyboardButton("🪪 SSN", callback_data="profile_ssn_info"),
-                InlineKeyboardButton("🪪 Licencia", callback_data="profile_license_info"),
+                public_menu_button("🪪 SSN", callback_data="profile_ssn_info"),
+                public_menu_button("🪪 Licencia", callback_data="profile_license_info"),
             ],
-            [InlineKeyboardButton("⬅️ Volver al menú principal", callback_data="menu_home")],
+            [public_menu_button("⬅️ Volver al menú principal", callback_data="menu_home")],
         ])
         await query.message.reply_text(
             "💚 UNARED | MI PERFIL\n"
@@ -7150,9 +7156,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             + ("\n\n".join(order_lines) if order_lines else "Todavía no tienes pedidos registrados.")
             + "\n\n🔄 Consulta esta sección nuevamente para ver los cambios de estado.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🔄 Actualizar pedidos", callback_data="profile_orders")],
-                [InlineKeyboardButton("👤 Volver a Mi Perfil", callback_data="my_profile")],
-                [InlineKeyboardButton("⬅️ Menú principal", callback_data="menu_home")],
+                [public_menu_button("🔄 Actualizar pedidos", callback_data="profile_orders")],
+                [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
+                [public_menu_button("⬅️ Menú principal", callback_data="menu_home")],
             ]),
         )
         return
@@ -7212,8 +7218,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🧾 UNARED | MIS FACTURAS\n━━━━━━━━━━━━━━━━━━\n\n"
             + ("\n\n".join(lines) if lines else "Todavía no tienes facturas registradas."),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("👤 Volver a Mi Perfil", callback_data="my_profile")],
-                [InlineKeyboardButton("⬅️ Menú principal", callback_data="menu_home")],
+                [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
+                [public_menu_button("⬅️ Menú principal", callback_data="menu_home")],
             ]),
         )
         return
@@ -7243,8 +7249,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🔄 UNARED | MOVIMIENTOS\n━━━━━━━━━━━━━━━━━━\n\n"
             + ("\n\n".join(lines) if lines else "Todavía no tienes movimientos de saldo."),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("👤 Volver a Mi Perfil", callback_data="my_profile")],
-                [InlineKeyboardButton("⬅️ Menú principal", callback_data="menu_home")],
+                [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
+                [public_menu_button("⬅️ Menú principal", callback_data="menu_home")],
             ]),
         )
         return
@@ -7257,8 +7263,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "ni recopilar datos de tarjetas o códigos de seguridad.\n\n"
             "Contacta al equipo para solicitar una página web legítima.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("💬 Contactar a UnaRed", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("👤 Volver a Mi Perfil", callback_data="my_profile")],
+                [public_menu_button("💬 Contactar a UnaRed", url="https://t.me/flowmontana777")],
+                [public_menu_button("👤 Volver a Mi Perfil", callback_data="my_profile")],
             ]),
         )
         return
@@ -7304,7 +7310,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
                 context.user_data["bank_input_step"] = None
                 context.user_data["bank_time_value"] = None
-                await query.message.reply_text("✅ Tiempo y límite recibidos. Para continuar, pulsa Trabajar ahora.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💬 Trabajar ahora", url="https://t.me/flowmontana777")]]))
+                await query.message.reply_text("✅ Tiempo y límite recibidos. Para continuar, pulsa Trabajar ahora.", reply_markup=InlineKeyboardMarkup([[public_menu_button("💬 Trabajar ahora", url="https://t.me/flowmontana777")]]))
             except Exception:
                 logger.exception("Error enviando límite bancario.")
                 await query.message.reply_text("No pudimos enviar el dato. Inténtalo nuevamente.")
@@ -7465,7 +7471,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.message.reply_text(
                     "¿Quieres coordinar una llamada con UnaRed?",
                     reply_markup=InlineKeyboardMarkup([
-                        [InlineKeyboardButton("📞 Agendar Llamada", callback_data="remit_schedule_call")],
+                        [public_menu_button("📞 Agendar Llamada", callback_data="remit_schedule_call")],
                     ]),
                 )
         return
@@ -7489,7 +7495,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(
                 "✅ Tu solicitud para agendar una llamada fue enviada a UnaRed. Puedes contactar al equipo aquí:",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("💬 Contactar a UnaRed", url="https://t.me/flowmontana777")],
+                    [public_menu_button("💬 Contactar a UnaRed", url="https://t.me/flowmontana777")],
                 ]),
             )
         except Exception:
@@ -7687,10 +7693,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "🔐 Pulsa «Abrir factura y pagar» para completar el pago.\n"
                 "⚡️ WolvPay confirmará el pago automáticamente.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [InlineKeyboardButton("⬅️ Volver a Pago de servicios", callback_data="pagos")],
+                    [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [public_menu_button("⬅️ Volver a Pago de servicios", callback_data="pagos")],
                 ]),
             )
 
@@ -7779,13 +7785,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             return
         keyboard = [
-            [InlineKeyboardButton(
+            [public_menu_button(
                 f"🎧 {title[:35]} - {performer[:25]}".strip(" -"),
                 callback_data=f"music_play_{song_id}",
             )]
             for song_id, title, performer in songs
         ]
-        keyboard.append([InlineKeyboardButton("⬅️ Volver a Modo Digital", callback_data="digital")])
+        keyboard.append([public_menu_button("⬅️ Volver a Modo Digital", callback_data="digital")])
         await query.message.reply_text("🎼 UNARED | CATÁLOGO MUSICAL", reply_markup=InlineKeyboardMarkup(keyboard))
         return
 
@@ -7949,10 +7955,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Pulsa «Abrir factura y pagar» para completar el pago. "
                 "WolvPay confirmará el pago automáticamente.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [InlineKeyboardButton("⬅️ Volver a Método PyP", callback_data="tool_pyp")],
+                    [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [public_menu_button("⬅️ Volver a Método PyP", callback_data="tool_pyp")],
                 ]),
             )
         except Exception:
@@ -7987,8 +7993,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "👇 Pulsa «Empezar» para iniciar tu solicitud y recibir los detalles del servicio."
             ),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🚀 Empezar", callback_data="dayler_start", style="success")],
-                [InlineKeyboardButton("🔐 Soporte VoIP", callback_data="tool_auth", style="danger")],
+                [public_menu_button("🚀 Empezar", callback_data="dayler_start", style="success")],
+                [public_menu_button("🔐 Soporte VoIP", callback_data="tool_auth", style="danger")],
             ]),
         )
         return
@@ -8090,10 +8096,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Pulsa el botón para completar el pago. "
                 "La orden se confirmará automáticamente cuando WolvPay valide el pago.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [InlineKeyboardButton("❌ Cancelar factura", callback_data=f"cancel_invoice:dayler_invoices:{invoice_id}")]
+                    [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [public_menu_button("❌ Cancelar factura", callback_data=f"cancel_invoice:dayler_invoices:{invoice_id}")]
                 ]),
             )
 
@@ -8190,10 +8196,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(
             "🤖 UNARED | LICENCIA\n\nSelecciona una opción:",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🔎 Buscar", callback_data="license_search")],
-                [InlineKeyboardButton("❓ Preguntas", callback_data="license_faq")],
-                [InlineKeyboardButton("👤 Perfil", callback_data="my_profile")],
-                [InlineKeyboardButton("⬅️ Volver a Mi perfil" if context.user_data.get("service_return_to_profile") else "⬅️ Volver al Centro de Herramientas", callback_data="my_profile" if context.user_data.get("service_return_to_profile") else "menu_tools")],
+                [public_menu_button("🔎 Buscar", callback_data="license_search")],
+                [public_menu_button("❓ Preguntas", callback_data="license_faq")],
+                [public_menu_button("👤 Perfil", callback_data="my_profile")],
+                [public_menu_button("⬅️ Volver a Mi perfil" if context.user_data.get("service_return_to_profile") else "⬅️ Volver al Centro de Herramientas", callback_data="my_profile" if context.user_data.get("service_return_to_profile") else "menu_tools")],
             ]),
         )
         return
@@ -8253,10 +8259,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Después de la confirmación, recibirás el enlace de entrega."
             ),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_template")],
-                [InlineKeyboardButton("❓ Ayuda", callback_data="bothelp_template")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver al catálogo", callback_data="tool_bots")],
+                [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_template")],
+                [public_menu_button("❓ Ayuda", callback_data="bothelp_template")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver al catálogo", callback_data="tool_bots")],
             ]),
         )
         return
@@ -8291,10 +8297,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Status: ✅ Online\n\n"
             ),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_otp")],
-                [InlineKeyboardButton("❓ Ayuda", callback_data="bothelp_otp")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver al catálogo", callback_data="tool_bots")],
+                [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_otp")],
+                [public_menu_button("❓ Ayuda", callback_data="bothelp_otp")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver al catálogo", callback_data="tool_bots")],
             ]),
         )
         return
@@ -8304,10 +8310,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             photo="https://i.ibb.co/jZMvm7Mk/51859006-1795198455885885.jpg",
             caption="💚 UNARED | BOT SSN\n\nConsulta información y disponibilidad con nuestro equipo.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_ssn")],
-                [InlineKeyboardButton("❓ Ayuda", callback_data="bothelp_ssn")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver al catálogo", callback_data="tool_bots")],
+                [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_ssn")],
+                [public_menu_button("❓ Ayuda", callback_data="bothelp_ssn")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver al catálogo", callback_data="tool_bots")],
             ]),
         )
         return
@@ -8320,10 +8326,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             photo=COMING1_IMAGE_URL,
             caption="💚 UNARED | BOT CHECK\n\nConsulta información y disponibilidad con nuestro equipo.\n\n💵 Precio: US$35",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_coming1")],
-                [InlineKeyboardButton("❓ Ayuda", callback_data="bothelp_coming1")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver al catálogo", callback_data="tool_bots")],
+                [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_coming1")],
+                [public_menu_button("❓ Ayuda", callback_data="bothelp_coming1")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver al catálogo", callback_data="tool_bots")],
             ]),
         )
         return
@@ -8333,10 +8339,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             photo="https://i.ibb.co/Gv7wjKty/188034952-1795790836659010.jpg",
             caption="💚 UNARED | BOT BIN\n\nConsulta información y disponibilidad con nuestro equipo.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_check")],
-                [InlineKeyboardButton("❓ Ayuda", callback_data="bothelp_check")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver al catálogo", callback_data="tool_bots")],
+                [public_menu_button("🤖𝑪𝑶𝑴𝑷𝑹𝑨𝑹 𝑩𝑶𝑻", callback_data="botdemo_buy_check")],
+                [public_menu_button("❓ Ayuda", callback_data="bothelp_check")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver al catálogo", callback_data="tool_bots")],
             ]),
         )
         return
@@ -8383,10 +8389,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"💚 UNARED | FACTURA\nProducto: {labels[product]}\nImporte: US$35\nFactura: {invoice_id}\n"
                 "Uso de demostración con datos ficticios únicamente.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [InlineKeyboardButton("⬅️ Volver", callback_data="tool_bots")],
+                    [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [public_menu_button("⬅️ Volver", callback_data="tool_bots")],
                 ]),
             )
 
@@ -8488,9 +8494,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "con NOVATO para que no sean NOVATO👻💸."
             ),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("💳 Pagar US$100", callback_data="pyp_pay")],
-                [InlineKeyboardButton("💬 Consultar y solicitar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver a Herramientas", callback_data="menu_tools")],
+                [public_menu_button("💳 Pagar US$100", callback_data="pyp_pay")],
+                [public_menu_button("💬 Consultar y solicitar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver a Herramientas", callback_data="menu_tools")],
             ]),
         )
         return
@@ -8513,13 +8519,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
                 [
-                    InlineKeyboardButton("➖", callback_data="pages_qty_minus"),
-                    InlineKeyboardButton(str(quantity), callback_data="pages_qty_display"),
-                    InlineKeyboardButton("➕", callback_data="pages_qty_plus"),
+                    public_menu_button("➖", callback_data="pages_qty_minus"),
+                    public_menu_button(str(quantity), callback_data="pages_qty_display"),
+                    public_menu_button("➕", callback_data="pages_qty_plus"),
                 ],
-                [InlineKeyboardButton("💳 ¡Pagar!", callback_data="pages_pay")],
-                [InlineKeyboardButton("📋 Solicitar selección", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver a Herramientas", callback_data="menu_tools")],
+                [public_menu_button("💳 ¡Pagar!", callback_data="pages_pay")],
+                [public_menu_button("📋 Solicitar selección", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver a Herramientas", callback_data="menu_tools")],
             ]),
         )
         return
@@ -8542,13 +8548,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
                 [
-                    InlineKeyboardButton("➖", callback_data="pages_qty_minus"),
-                    InlineKeyboardButton(str(quantity), callback_data="pages_qty_display"),
-                    InlineKeyboardButton("➕", callback_data="pages_qty_plus"),
+                    public_menu_button("➖", callback_data="pages_qty_minus"),
+                    public_menu_button(str(quantity), callback_data="pages_qty_display"),
+                    public_menu_button("➕", callback_data="pages_qty_plus"),
                 ],
-                [InlineKeyboardButton("💳 ¡Pagar!", callback_data="pages_pay")],
-                [InlineKeyboardButton("📋 Solicitar selección", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver a Herramientas", callback_data="menu_tools")],
+                [public_menu_button("💳 ¡Pagar!", callback_data="pages_pay")],
+                [public_menu_button("📋 Solicitar selección", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver a Herramientas", callback_data="menu_tools")],
             ]),
         )
         return
@@ -8626,10 +8632,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"🧾 Factura: {invoice_id}\n\n"
                 "Completa el pago desde WolvPay.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [InlineKeyboardButton("⬅️ Volver a Herramientas", callback_data="menu_tools")],
+                    [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [public_menu_button("⬅️ Volver a Herramientas", callback_data="menu_tools")],
                 ]),
             )
 
@@ -8744,8 +8750,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "2️⃣ ¿Qué debo enviar?\nNombre y apellido, Dirección, City, Estado y ZIP, cada uno en su propia línea y en ese orden.\n\n"
             "3️⃣ ¿Cuándo recibo respuesta?\nDespués de que el administrador revise y confirme la respuesta, la recibirás en este chat.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🔎 Buscar", callback_data="license_search")],
-                [InlineKeyboardButton("⬅️ Volver a LICENCIA", callback_data="license_menu_return")],
+                [public_menu_button("🔎 Buscar", callback_data="license_search")],
+                [public_menu_button("⬅️ Volver a LICENCIA", callback_data="license_menu_return")],
             ]),
         )
         return
@@ -8761,9 +8767,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(
                 "❌ Fondo insuficiente\n\nTu saldo no alcanza para enviar una solicitud de LICENCIA (US$10.00). Recarga primero.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("➕ Recargar saldo", callback_data="wallet_topup_start")],
-                    [InlineKeyboardButton("👤 Mi perfil", callback_data="license_status")],
-                    [InlineKeyboardButton("⬅️ Volver a LICENCIA", callback_data="license_menu_return")],
+                    [public_menu_button("➕ Recargar saldo", callback_data="wallet_topup_start")],
+                    [public_menu_button("👤 Mi perfil", callback_data="license_status")],
+                    [public_menu_button("⬅️ Volver a LICENCIA", callback_data="license_menu_return")],
                 ]),
             )
             return
@@ -8775,9 +8781,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Si falta un campo o el formato no coincide, el bot te pedirá corregirlo.\n\n"
             "Pulsa Continuar para recibir el formato.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("✅ Continuar", callback_data="license_assist_confirm")],
-                [InlineKeyboardButton("👤 Mi perfil / Recargar saldo", callback_data="license_status")],
-                [InlineKeyboardButton("⬅️ Volver a LICENCIA", callback_data="license_menu_return")],
+                [public_menu_button("✅ Continuar", callback_data="license_assist_confirm")],
+                [public_menu_button("👤 Mi perfil / Recargar saldo", callback_data="license_status")],
+                [public_menu_button("⬅️ Volver a LICENCIA", callback_data="license_menu_return")],
             ]),
         )
         return
@@ -8833,9 +8839,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             + "📋 MIS SOLICITUDES\n"
             + ("\n".join(request_lines) if request_lines else "Todavía no tienes solicitudes de LICENCIA."),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("➕ Recargar saldo", callback_data="wallet_topup_start")],
-                [InlineKeyboardButton("🔄 Actualizar perfil", callback_data="license_status")],
-                [InlineKeyboardButton("⬅️ Volver a LICENCIA", callback_data="license_menu_return")],
+                [public_menu_button("➕ Recargar saldo", callback_data="wallet_topup_start")],
+                [public_menu_button("🔄 Actualizar perfil", callback_data="license_status")],
+                [public_menu_button("⬅️ Volver a LICENCIA", callback_data="license_menu_return")],
             ]),
         )
         return
@@ -8860,8 +8866,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await query.answer()
         buttons = [
-            [InlineKeyboardButton("⬅️ Volver a bancos", callback_data="tool_route_account")],
-            [InlineKeyboardButton("⬅️ Centro de Herramientas", callback_data="menu_tools")],
+            [public_menu_button("⬅️ Volver a bancos", callback_data="tool_route_account")],
+            [public_menu_button("⬅️ Centro de Herramientas", callback_data="menu_tools")],
         ]
         await query.message.reply_text(
             f"🏦 UNARED | {bank_name}\n━━━━━━━━━━━━━━━━━━\n\n"
@@ -8880,10 +8886,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🪪 UNARED | SSN\n\n"
             "Selecciona una opción:",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🔎 Buscar", callback_data="ssn_search")],
-                [InlineKeyboardButton("❓ FAQ", callback_data="ssn_faq")],
-                [InlineKeyboardButton("👤 Perfil", callback_data="my_profile")],
-                [InlineKeyboardButton("⬅️ Volver a Mi perfil" if context.user_data.get("service_return_to_profile") else "⬅️ Volver al Centro de Herramientas", callback_data="my_profile" if context.user_data.get("service_return_to_profile") else "menu_tools")],
+                [public_menu_button("🔎 Buscar", callback_data="ssn_search")],
+                [public_menu_button("❓ FAQ", callback_data="ssn_faq")],
+                [public_menu_button("👤 Perfil", callback_data="my_profile")],
+                [public_menu_button("⬅️ Volver a Mi perfil" if context.user_data.get("service_return_to_profile") else "⬅️ Volver al Centro de Herramientas", callback_data="my_profile" if context.user_data.get("service_return_to_profile") else "menu_tools")],
             ]),
         )
         return
@@ -8906,9 +8912,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "4️⃣ ¿Cómo recibo el resultado?\n"
             "Cuando el administrador complete la solicitud, recibirás su respuesta aquí en Telegram.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🔎 Buscar", callback_data="ssn_search")],
-                [InlineKeyboardButton("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
-                [InlineKeyboardButton("⬅️ Centro de Herramientas", callback_data="menu_tools")],
+                [public_menu_button("🔎 Buscar", callback_data="ssn_search")],
+                [public_menu_button("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
+                [public_menu_button("⬅️ Centro de Herramientas", callback_data="menu_tools")],
             ]),
             disable_web_page_preview=True,
         )
@@ -8928,9 +8934,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "❌ Fondo insuficiente\n\n"
                 "Tu saldo no alcanza para solicitar este servicio (US$3.00). Debes recargar primero para poder Buscar 🔎.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("➕ Recargar saldo", callback_data="wallet_topup_start")],
-                    [InlineKeyboardButton("👤 Ver mi perfil", callback_data="ssn_status")],
-                    [InlineKeyboardButton("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
+                    [public_menu_button("➕ Recargar saldo", callback_data="wallet_topup_start")],
+                    [public_menu_button("👤 Ver mi perfil", callback_data="ssn_status")],
+                    [public_menu_button("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
                 ]),
             )
             return
@@ -8941,9 +8947,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "El equipo revisará los datos y te enviará el resultado por este mismo chat.\n\n"
             "Pulsa Continuar para recibir el formulario.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("✅ Continuar", callback_data="ssn_assist_confirm")],
-                [InlineKeyboardButton("👤 Mi perfil / Recargar saldo", callback_data="ssn_status")],
-                [InlineKeyboardButton("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
+                [public_menu_button("✅ Continuar", callback_data="ssn_assist_confirm")],
+                [public_menu_button("👤 Mi perfil / Recargar saldo", callback_data="ssn_status")],
+                [public_menu_button("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
             ]),
         )
         return
@@ -8964,7 +8970,7 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Envía únicamente la información.\n\n"
             "Escribe /cancel si deseas cancelar.",
             reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("⬅️ Cancelar", callback_data="tool_ssn_info")
+                public_menu_button("⬅️ Cancelar", callback_data="tool_ssn_info")
             ]]),
         )
         return
@@ -9039,9 +9045,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             + ("\n".join(topup_lines) if topup_lines else "Todavía no tienes recargas confirmadas.")
         )
         await query.message.reply_text(profile_text, reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("➕ Recargar saldo", callback_data="wallet_topup_start")],
-            [InlineKeyboardButton("🔄 Actualizar perfil", callback_data="ssn_status")],
-            [InlineKeyboardButton("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
+            [public_menu_button("➕ Recargar saldo", callback_data="wallet_topup_start")],
+            [public_menu_button("🔄 Actualizar perfil", callback_data="ssn_status")],
+            [public_menu_button("⬅️ Volver a SSN", callback_data="ssn_menu_return")],
         ]))
         return
 
@@ -9063,10 +9069,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Selecciona el servicio que necesitas:"
             ),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🛒 Amazon", callback_data="tool_amazon")],
-                [InlineKeyboardButton("🍏 iCloud", callback_data="tool_icloud")],
-                [InlineKeyboardButton("💰 Préstamos", callback_data="tool_loans")],
-                [InlineKeyboardButton("⬅️ Volver a Herramientas", callback_data="menu_tools")],
+                [public_menu_button("🛒 Amazon", callback_data="tool_amazon")],
+                [public_menu_button("🍏 iCloud", callback_data="tool_icloud")],
+                [public_menu_button("💰 Préstamos", callback_data="tool_loans")],
+                [public_menu_button("⬅️ Volver a Herramientas", callback_data="menu_tools")],
             ]),
         )
         return
@@ -9075,8 +9081,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_caption(
             caption="💚 UNARED | Amazon\n\nEste servicio estará disponible próximamente.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("⏳ Próximamente", callback_data="amazon_coming_soon")],
-                [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
+                [public_menu_button("⏳ Próximamente", callback_data="amazon_coming_soon")],
+                [public_menu_button("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
             ]),
         )
         return
@@ -9099,13 +9105,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"💵 Total: US${total}",
             reply_markup=InlineKeyboardMarkup([
                 [
-                    InlineKeyboardButton("➖", callback_data="loans_qty_minus"),
-                    InlineKeyboardButton(str(quantity), callback_data="loans_qty_display"),
-                    InlineKeyboardButton("➕", callback_data="loans_qty_plus"),
+                    public_menu_button("➖", callback_data="loans_qty_minus"),
+                    public_menu_button(str(quantity), callback_data="loans_qty_display"),
+                    public_menu_button("➕", callback_data="loans_qty_plus"),
                 ],
-                [InlineKeyboardButton("💳 ¡Pagar!", callback_data="loans_pay")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
+                [public_menu_button("💳 ¡Pagar!", callback_data="loans_pay")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
             ]),
         )
         return
@@ -9124,13 +9130,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"💵 Total: US${total}",
             reply_markup=InlineKeyboardMarkup([
                 [
-                    InlineKeyboardButton("➖", callback_data="icloud_qty_minus"),
-                    InlineKeyboardButton(str(quantity), callback_data="icloud_qty_display"),
-                    InlineKeyboardButton("➕", callback_data="icloud_qty_plus"),
+                    public_menu_button("➖", callback_data="icloud_qty_minus"),
+                    public_menu_button(str(quantity), callback_data="icloud_qty_display"),
+                    public_menu_button("➕", callback_data="icloud_qty_plus"),
                 ],
-                [InlineKeyboardButton("💳 ¡Pagar!", callback_data="icloud_pay")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
+                [public_menu_button("💳 ¡Pagar!", callback_data="icloud_pay")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
             ]),
         )
         return
@@ -9149,13 +9155,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"💵 Total: US${total}",
             reply_markup=InlineKeyboardMarkup([
                 [
-                    InlineKeyboardButton("➖", callback_data="loans_qty_minus"),
-                    InlineKeyboardButton(str(quantity), callback_data="loans_qty_display"),
-                    InlineKeyboardButton("➕", callback_data="loans_qty_plus"),
+                    public_menu_button("➖", callback_data="loans_qty_minus"),
+                    public_menu_button(str(quantity), callback_data="loans_qty_display"),
+                    public_menu_button("➕", callback_data="loans_qty_plus"),
                 ],
-                [InlineKeyboardButton("💳 ¡Pagar!", callback_data="loans_pay")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
+                [public_menu_button("💳 ¡Pagar!", callback_data="loans_pay")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
             ]),
         )
         return
@@ -9174,13 +9180,13 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"💵 Total: US${total}",
             reply_markup=InlineKeyboardMarkup([
                 [
-                    InlineKeyboardButton("➖", callback_data="icloud_qty_minus"),
-                    InlineKeyboardButton(str(quantity), callback_data="icloud_qty_display"),
-                    InlineKeyboardButton("➕", callback_data="icloud_qty_plus"),
+                    public_menu_button("➖", callback_data="icloud_qty_minus"),
+                    public_menu_button(str(quantity), callback_data="icloud_qty_display"),
+                    public_menu_button("➕", callback_data="icloud_qty_plus"),
                 ],
-                [InlineKeyboardButton("💳 ¡Pagar!", callback_data="icloud_pay")],
-                [InlineKeyboardButton("📩 Contactar", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
+                [public_menu_button("💳 ¡Pagar!", callback_data="icloud_pay")],
+                [public_menu_button("📩 Contactar", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
             ]),
         )
         return
@@ -9261,10 +9267,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"📦 Cantidad: {quantity}\n💵 Total: US${total}\n"
                 f"Factura: {invoice_id}\n\nCompleta el pago desde WolvPay.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
+                    [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [public_menu_button("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
                 ]),
             )
 
@@ -9319,10 +9325,10 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"📦 Cantidad: {quantity}\n💵 Total: US${total}\n"
                 f"Factura: {invoice_id}\n\nCompleta el pago desde WolvPay.",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [InlineKeyboardButton("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
+                    [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [public_menu_button("⬅️ Volver a Perfiles", callback_data="tool_profiles")],
                 ]),
             )
 
@@ -9419,9 +9425,9 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Después de pagar, pulsa «Ya Pagué» y envía el comprobante."
             ),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🛒 Comprar US$250", callback_data="edit_upload_buy")],
-                [InlineKeyboardButton("💳 Otro método de pago", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("ℹ️ Quiero Saber Más", url="https://t.me/flowmontana777")],
+                [public_menu_button("🛒 Comprar US$250", callback_data="edit_upload_buy")],
+                [public_menu_button("💳 Otro método de pago", url="https://t.me/flowmontana777")],
+                [public_menu_button("ℹ️ Quiero Saber Más", url="https://t.me/flowmontana777")],
             ]),
         )
         return
@@ -9487,11 +9493,11 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"🧾 Factura: {invoice_id}\n\n"
                 "Completa el pago desde WolvPay. La confirmación se enviará automáticamente cuando el proveedor verifique el pago.\n",
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🔐 PAGAR FACTURA", url=invoice_url)],
-                    [InlineKeyboardButton("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [InlineKeyboardButton("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
-                    [InlineKeyboardButton("💬 Contactar a UnaRed", url="https://t.me/flowmontana777")],
-                    [InlineKeyboardButton("⬅️ Volver a Herramientas", callback_data="menu_tools")],
+                    [public_menu_button("🔐 PAGAR FACTURA", url=invoice_url)],
+                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
+                    [public_menu_button("✅ Ya pagué", callback_data=f"ip:{invoice_id}")],
+                    [public_menu_button("💬 Contactar a UnaRed", url="https://t.me/flowmontana777")],
+                    [public_menu_button("⬅️ Volver a Herramientas", callback_data="menu_tools")],
                 ]),
             )
 
@@ -9507,8 +9513,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "📄 QUIERO COMPRAR PAPEL\n\n"
             "Para consultar la compra de papel, comunícate directamente con UnaRed.",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("📲 Contacto", url="https://t.me/flowmontana777")],
-                [InlineKeyboardButton("⬅️ Volver a Herramientas", callback_data="menu_tools")],
+                [public_menu_button("📲 Contacto", url="https://t.me/flowmontana777")],
+                [public_menu_button("⬅️ Volver a Herramientas", callback_data="menu_tools")],
             ]),
         )
         return
