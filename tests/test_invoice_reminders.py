@@ -65,6 +65,7 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
             self.db.execute(
                 "UPDATE unared_invoice_reminders SET next_at=datetime('now','-1 second')"
             )
+            self.db.commit()
             claim = claim_due_invoice_reminder(self.db)
             self.assertIsNotNone(claim)
             self.assertTrue(complete_invoice_reminder(
@@ -81,6 +82,7 @@ class InvoiceReminderLedgerTests(unittest.TestCase):
         self.db.execute(
             "UPDATE unared_invoice_reminders SET next_at=datetime('now','-1 second')"
         )
+        self.db.commit()
         claim = claim_due_invoice_reminder(self.db)
         self.assertTrue(defer_invoice_reminder(
             self.db, "INV-1", claim["claim_token"], "provider unavailable", 1
