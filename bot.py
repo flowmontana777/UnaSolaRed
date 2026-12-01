@@ -405,7 +405,7 @@ def public_menu_button(text, callback_data=None, url=None, style=None):
             pass
         else:
             label = "▸ " + label
-    return public_menu_button(
+    return InlineKeyboardButton(
         text=label,
         callback_data=callback_data,
         url=url,
