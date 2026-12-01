@@ -79,6 +79,27 @@ class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
         self.assertIn('callback_data=f"ip:{invoice_id}"', payments)
         self.assertIn('INSERT INTO bill_invoices', payments)
 
+    def test_public_tools_catalog_cards_use_terminal_frames(self):
+        tools_start = SOURCE.index('if choice == "tool_bots":')
+        tools_end = SOURCE.index("# DEMOS AISLADAS", tools_start)
+        tools = SOURCE[tools_start:tools_end]
+        for module in (
+            '"TOOLS // BOT CATALOG"', '"TOOLS // LICENCIA"',
+            '"TOOLS // BOT OTP FAQ"', 'f"TOOLS // {label} FAQ"',
+            '"TOOLS // OTP"', '"TOOLS // BOT SSN"',
+            '"TOOLS // BOT CHECK"', '"TOOLS // BOT BIN"',
+        ):
+            with self.subTest(module=module):
+                self.assertIn(f"public_terminal_message({module}", tools)
+        for callback in (
+            "botdemo_buy_template", "botdemo_buy_otp", "botdemo_buy_ssn",
+            "botdemo_buy_coming1", "botdemo_buy_check",
+            "bothelp_template", "bothelp_otp", "bothelp_ssn",
+            "bothelp_coming1", "bothelp_check", "tool_bots",
+        ):
+            with self.subTest(callback=callback):
+                self.assertIn(f'callback_data="{callback}"', tools)
+
 
 if __name__ == "__main__":
     unittest.main()
