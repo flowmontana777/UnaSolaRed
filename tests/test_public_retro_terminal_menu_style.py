@@ -48,6 +48,35 @@ class PublicRetroTerminalMenuStyleTests(unittest.TestCase):
             with self.subTest(module=marker):
                 self.assertIn(f'public_terminal_message({marker}', SOURCE)
 
+    def test_banking_and_bill_payment_status_screens_use_terminal_frame(self):
+        banking_start = SOURCE.index('if choice.startswith("banklimit_"):')
+        banking_end = SOURCE.index("# AMAZON", banking_start)
+        banking = SOURCE[banking_start:banking_end]
+        self.assertIn('public_terminal_message("BANKING // LIMIT"', banking)
+        self.assertIn('public_terminal_message("BANKING // RECEIVED"', banking)
+        self.assertIn('public_terminal_message("BANKING // ERROR"', banking)
+
+        payments_start = SOURCE.index("# PAGOS DE SERVICIOS")
+        payments_end = SOURCE.index("# MODO DIGITAL - MUSICA", payments_start)
+        payments = SOURCE[payments_start:payments_end]
+        for module in (
+            '"BILL PAYMENTS"', '"BILL AMOUNT"',
+            '"BILL PAYMENT METHOD"', '"BILL PAYMENT ERROR"',
+            '"BILL INVOICE ERROR"',
+        ):
+            with self.subTest(module=module):
+                self.assertIn(f"public_terminal_message({module}", payments)
+
+    def test_bill_invoice_and_reuse_flow_remains_present(self):
+        payments_start = SOURCE.index("# PAGOS DE SERVICIOS")
+        payments_end = SOURCE.index("# MODO DIGITAL - MUSICA", payments_start)
+        payments = SOURCE[payments_start:payments_end]
+        self.assertIn("reuse_pending_invoice_if_available(", payments)
+        self.assertIn("notify_invoice_pending(", payments)
+        self.assertIn('callback_data=f"iv:{invoice_id}"', payments)
+        self.assertIn('callback_data=f"ip:{invoice_id}"', payments)
+        self.assertIn('INSERT INTO bill_invoices', payments)
+
 
 if __name__ == "__main__":
     unittest.main()
