@@ -4235,6 +4235,20 @@ async def admin_customers(update: Update, context: ContextTypes.DEFAULT_TYPE):
         total = len(ordered)
         username_total = sum(1 for _, data in customers.items() if str(data.get("username") or "").strip())
         no_username_total = all_total - username_total
+        purchased_total = sum(
+            1 for _, data in customers.items() if int(data.get("paid_count", 0)) > 0
+        )
+        registered_total = all_total - purchased_total
+        attention_total = sum(
+            1 for _, data in customers.items()
+            if int(data.get("delivery_attention_count", 0)) > 0
+        )
+        followup_total = sum(
+            1 for _, data in customers.items()
+            if int(data.get("paid_count", 0)) > 0
+            and int(data.get("delivery_attention_count", 0)) == 0
+        )
+        normal_total = all_total - attention_total - followup_total
         page_size = 12
         total_pages = max(1, (total + page_size - 1) // page_size)
         page = min(page, total_pages)
