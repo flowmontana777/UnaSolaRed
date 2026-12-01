@@ -10156,13 +10156,68 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if choice == "wallet_topup_start":
+        await query.answer()
         context.user_data["wallet_topup_step"] = "amount"
         await query.message.reply_text(
-            "💚 UNARED | RECARGAR SALDO\n\nEscribe el monto que deseas recargar en USD.\n"
-            "Mínimo: US$5.00 · Máximo: US$5,000.00\n\n"
-            "La factura WolvPay se generará por el importe exacto. El saldo solo se acreditará "
-            "después de que WolvPay confirme el pago.\n\nEscribe /cancel para cancelar."
+            public_terminal_message(
+                "NOKIA // WALLET",
+                "UNARED\n\n"
+                "SELECCIONA EL MONTO\n"
+                "--------------------\n"
+                "MIN: USD 5.00\n"
+                "MAX: USD 5,000.00\n\n"
+                "Elige una cantidad o introduce un monto personalizado."
+            ),
+            reply_markup=InlineKeyboardMarkup([
+                [public_menu_button("[$5]", callback_data="wallet_topup_quick:5"),
+                 public_menu_button("[$10]", callback_data="wallet_topup_quick:10")],
+                [public_menu_button("[$20]", callback_data="wallet_topup_quick:20"),
+                 public_menu_button("[$50]", callback_data="wallet_topup_quick:50")],
+                [public_menu_button("[$100]", callback_data="wallet_topup_quick:100"),
+                 public_menu_button("[$250]", callback_data="wallet_topup_quick:250")],
+                [public_menu_button("⌨ OTRO MONTO", callback_data="wallet_topup_manual")],
+                [public_menu_button("✖ CANCELAR", callback_data="wallet_topup_cancel")],
+            ]),
         )
+        return
+
+    if choice == "wallet_topup_manual":
+        await query.answer()
+        context.user_data["wallet_topup_step"] = "amount"
+        await query.message.reply_text(
+            public_terminal_message(
+                "NOKIA // INPUT",
+                "INTRODUCE TU MONTO EN USD\n"
+                "MIN: 5.00 / MAX: 5000.00\n\n"
+                "Ejemplo: 25.00\n"
+                "Escribe /cancel para salir."
+            )
+        )
+        return
+
+    if choice == "wallet_topup_cancel":
+        await query.answer("Recarga cancelada.")
+        context.user_data.pop("wallet_topup_step", None)
+        await query.message.reply_text(
+            public_terminal_message("NOKIA // CANCEL", "OPERACION CANCELADA."),
+            reply_markup=InlineKeyboardMarkup([
+                [public_menu_button("◂ VOLVER A MI PERFIL", callback_data="ssn_status")]
+            ]),
+        )
+        return
+
+    if choice.startswith("wallet_topup_quick:"):
+        await query.answer("Preparando factura...")
+        try:
+            amount = Decimal(choice.split(":", 1)[1]).quantize(Decimal("0.01"))
+        except (InvalidOperation, ValueError):
+            await query.message.reply_text("Monto no válido.")
+            return
+        if amount < Decimal("5.00") or amount > Decimal("5000.00"):
+            await query.message.reply_text("El monto debe estar entre US$5.00 y US$5,000.00.")
+            return
+        context.user_data["wallet_topup_step"] = "amount"
+        await create_wallet_topup_invoice(query.message, context, update.effective_user, amount)
         return
 
     if choice == "tool_profiles":
@@ -11327,6 +11382,117 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
         )
 
 
+
+async def create_wallet_topup_invoice(message, context, user, amount):
+    """Create or safely reuse a WolvPay invoice for a wallet top-up."""
+    if not WOLVPAY_API_KEY:
+        context.user_data.pop("wallet_topup_step", None)
+        await message.reply_text("⚠️ WolvPay no está configurado. Contacta al equipo de UnaRed.")
+        return
+    amount_text = format(amount, ".2f")
+    progress_message = await message.reply_text(
+        public_terminal_message(
+            "NOKIA // RECARGA",
+            "UNARED\n\n"
+            f"MONTO: USD {amount_text}\n"
+            "ESTADO: CONECTANDO A WOLVPAY...\n\n"
+            "No envíes otra solicitud mientras se procesa."
+        )
+    )
+    topup_lock = get_wallet_topup_lock(user.id)
+    await topup_lock.acquire()
+    try:
+        if await reuse_pending_invoice_if_available(
+            message, user.id, "wallet_topup_invoices",
+            "Recarga de saldo UnaRed", amount_text
+        ):
+            await progress_message.delete()
+            return
+
+        await progress_message.edit_text(
+            public_terminal_message(
+                "NOKIA // GENERANDO",
+                "UNARED\n\n"
+                f"MONTO: USD {amount_text}\n"
+                "WOLVPAY: PROCESANDO...\n"
+                "NO CIERRES ESTA PANTALLA."
+            )
+        )
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                f"{WOLVPAY_API_URL}/invoices",
+                headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}", "Content-Type": "application/json"},
+                json={"amount": float(amount), "currency": "USD", "coin": "trc20_usdt",
+                      "description": "UnaRed | Recarga de saldo", "white_label": False},
+                timeout=aiohttp.ClientTimeout(total=25, connect=8),
+            ) as response:
+                payload = await response.json(content_type=None)
+                if response.status not in (200, 201) or not isinstance(payload, dict) or payload.get("success") is False:
+                    provider_message = payload.get("message") or payload.get("error") if isinstance(payload, dict) else None
+                    logger.error(
+                        "WolvPay rechazó la creación de recarga: HTTP %s; respuesta: %s",
+                        response.status, str(provider_message or payload)[:500]
+                    )
+                    raise RuntimeError(f"WolvPay invoice creation failed (HTTP {response.status})")
+        data = payload.get("data") or payload
+        invoice_id = data.get("invoice_id")
+        invoice_url = data.get("url") or data.get("payment_url")
+        if not invoice_id or not invoice_url:
+            logger.error("WolvPay respondió sin invoice_id o checkout URL para recarga: %s", str(payload)[:500])
+            raise RuntimeError("Incomplete WolvPay invoice response")
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            ensure_wallet_tables(db)
+            db.execute(
+                "INSERT INTO wallet_topup_invoices (invoice_id, telegram_id, amount, status) VALUES (?, ?, ?, 'PENDING')",
+                (invoice_id, user.id, amount_text),
+            )
+        context.user_data.pop("wallet_topup_step", None)
+        await progress_message.edit_text(
+            public_terminal_message(
+                "NOKIA // FACTURA LISTA",
+                "UNARED\n\n"
+                "RECARGA CREADA\n"
+                f"MONTO: USD {amount_text}\n"
+                f"REF: {invoice_id}\n"
+                "RED: USDT TRC20\n"
+                "ESTADO: PENDIENTE\n\n"
+                "El saldo se acredita únicamente cuando WolvPay confirma el pago."
+            ),
+            reply_markup=InlineKeyboardMarkup([
+                [public_menu_button("▣ ABRIR FACTURA", url=invoice_url, style="success")],
+                [public_menu_button("◉ VERIFICAR PAGO", callback_data=f"iv:{invoice_id}")],
+                [public_menu_button("◂ MI PERFIL", callback_data="ssn_status")],
+            ]),
+        )
+        try:
+            await notify_invoice_pending(
+                context.application, user.id, invoice_id, amount_text,
+                "Recarga de saldo UnaRed", "wallet_topup_invoices",
+                send_customer=False, send_admin=True, invoice_url=invoice_url
+            )
+        except Exception:
+            logger.exception(
+                "La factura de recarga %s se creó y se mostró al cliente, pero falló el aviso administrativo.",
+                invoice_id
+            )
+    except Exception:
+        logger.exception("No se pudo crear la factura de recarga de saldo.")
+        context.user_data.pop("wallet_topup_step", None)
+        try:
+            await progress_message.edit_text(
+                public_terminal_message(
+                    "NOKIA // ERROR",
+                    "NO SE PUDO CONFIRMAR LA FACTURA.\n\n"
+                    "No vuelvas a enviar el monto todavía. Contacta a UnaRed para comprobar "
+                    "si WolvPay llegó a crearla. Tu saldo no fue modificado."
+                )
+            )
+        except Exception:
+            logger.exception("No se pudo actualizar el mensaje de estado de la recarga para el cliente.")
+    finally:
+        topup_lock.release()
+
+
 async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Los mensajes de grupos/canales no son solicitudes de clientes.
     # La música de @Una1Red se procesa únicamente en channel_music_ingest.
@@ -11339,16 +11505,24 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if is_admin(user) and context.user_data.get("license_request_reply_id"):
         await receive_admin_profile_reply(update, context)
         return
-    if not should_track_customer(
+    track_customer = should_track_customer(
         update.effective_chat.type,
         user.id if user else None,
         BOT_OWNER_ID,
-    ):
+    )
+    # El propietario normalmente queda fuera del registro público, pero puede
+    # probar una recarga iniciada explícitamente desde su propia sesión.
+    owner_wallet_topup = (
+        context.user_data.get("wallet_topup_step") == "amount"
+        and bool(user)
+        and str(user.id) == str(BOT_OWNER_ID)
+    )
+    if not track_customer and not owner_wallet_topup:
         return
-    save_customer(user)
-
-    # Registrar la actividad sin guardar el contenido del mensaje del cliente.
-    log_customer_interaction(user, "message_received")
+    if track_customer:
+        save_customer(user)
+        # Registrar actividad sin guardar el contenido del mensaje.
+        log_customer_interaction(user, "message_received")
 
     if context.user_data.get("waiting_license_request"):
         raw_form = (update.message.text or "").strip()
@@ -11638,98 +11812,16 @@ async def receive_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     or amount < Decimal("5.00") or amount > Decimal("5000.00")):
                 raise InvalidOperation
         except (InvalidOperation, ValueError):
-            await update.message.reply_text("⚠️ Monto no válido. Escribe una cantidad entre US$5.00 y US$5,000.00, por ejemplo: 25.00.")
-            return
-        if not WOLVPAY_API_KEY:
-            context.user_data.pop("wallet_topup_step", None)
-            await update.message.reply_text("⚠️ WolvPay no está configurado. Contacta al equipo de UnaRed.")
-            return
-        user = update.effective_user
-        amount_text = format(amount, ".2f")
-        progress_message = await update.message.reply_text(
-            "⌛ UNARED | PROCESANDO RECARGA\n\n"
-            "Estamos comprobando si ya tienes una factura pendiente. "
-            "No envíes el monto otra vez."
-        )
-        topup_lock = get_wallet_topup_lock(user.id)
-        await topup_lock.acquire()
-        try:
-            if await reuse_pending_invoice_if_available(
-                update.message, user.id, "wallet_topup_invoices",
-                "Recarga de saldo UnaRed", amount_text
-            ):
-                await progress_message.delete()
-                return
-
-            await progress_message.edit_text(
-                "⌛ UNARED | GENERANDO FACTURA\n\n"
-                "WolvPay está preparando tu factura. No envíes el monto otra vez."
+            await update.message.reply_text(
+                public_terminal_message(
+                    "NOKIA // INVALID INPUT",
+                    "MONTO NO VALIDO.\n\n"
+                    "Introduce una cantidad entre USD 5.00 y USD 5,000.00.\n"
+                    "Ejemplo: 25.00"
+                )
             )
-            async with aiohttp.ClientSession() as session:
-                async with session.post(
-                    f"{WOLVPAY_API_URL}/invoices",
-                    headers={"Authorization": f"Bearer {WOLVPAY_API_KEY}", "Content-Type": "application/json"},
-                    json={"amount": float(amount), "currency": "USD", "coin": "trc20_usdt",
-                          "description": "UnaRed | Recarga de saldo", "white_label": False},
-                    timeout=aiohttp.ClientTimeout(total=25, connect=8),
-                ) as response:
-                    payload = await response.json(content_type=None)
-                    if response.status not in (200, 201) or not isinstance(payload, dict) or payload.get("success") is False:
-                        provider_message = payload.get("message") or payload.get("error") if isinstance(payload, dict) else None
-                        logger.error(
-                            "WolvPay rechazó la creación de recarga: HTTP %s; respuesta: %s",
-                            response.status, str(provider_message or payload)[:500]
-                        )
-                        raise RuntimeError(f"WolvPay invoice creation failed (HTTP {response.status})")
-            data = payload.get("data") or payload
-            invoice_id = data.get("invoice_id")
-            invoice_url = data.get("url") or data.get("payment_url")
-            if not invoice_id or not invoice_url:
-                logger.error("WolvPay respondió sin invoice_id o checkout URL para recarga: %s", str(payload)[:500])
-                raise RuntimeError("Incomplete WolvPay invoice response")
-            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-                ensure_wallet_tables(db)
-                db.execute(
-                    "INSERT INTO wallet_topup_invoices (invoice_id, telegram_id, amount, status) VALUES (?, ?, ?, 'PENDING')",
-                    (invoice_id, user.id, amount_text),
-                )
-            context.user_data.pop("wallet_topup_step", None)
-            await progress_message.edit_text(
-                "💚 UNARED | FACTURA DE RECARGA\n\n"
-                f"💵 Importe: US${amount_text}\n🧾 Factura: {invoice_id}\n"
-                "🌐 Método: USDT (TRC20) · WolvPay\n\n"
-                "Completa el pago desde la factura. El saldo se acreditará automáticamente "
-                "cuando WolvPay confirme el importe exacto.",
-                reply_markup=InlineKeyboardMarkup([
-                    [public_menu_button("💳 Abrir factura y pagar", url=invoice_url, style="success")],
-                    [public_menu_button("🔎 Verificar pago", callback_data=f"iv:{invoice_id}")],
-                    [public_menu_button("👤 Ver mi perfil", callback_data="ssn_status")],
-                ]),
-            )
-            try:
-                await notify_invoice_pending(
-                    context.application, user.id, invoice_id, amount_text,
-                    "Recarga de saldo UnaRed", "wallet_topup_invoices",
-                    send_customer=False, send_admin=True, invoice_url=invoice_url
-                )
-            except Exception:
-                logger.exception(
-                    "La factura de recarga %s se creó y se mostró al cliente, pero falló el aviso administrativo.",
-                    invoice_id
-                )
-        except Exception:
-            logger.exception("No se pudo crear la factura de recarga de saldo.")
-            context.user_data.pop("wallet_topup_step", None)
-            try:
-                await progress_message.edit_text(
-                    "❌ No pudimos confirmar la creación de tu factura. "
-                    "No vuelvas a enviar el monto todavía: contacta al equipo de UnaRed "
-                    "para comprobar si WolvPay llegó a crearla. Tu saldo no fue modificado."
-                )
-            except Exception:
-                logger.exception("No se pudo actualizar el mensaje de estado de la recarga para el cliente.")
-        finally:
-            topup_lock.release()
+            return
+        await create_wallet_topup_invoice(update.message, context, update.effective_user, amount)
         return
 
     # El administrador puede configurar la portada de Modo Digital
