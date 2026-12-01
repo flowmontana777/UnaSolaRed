@@ -1409,42 +1409,130 @@ def update_invoice_delivery_status(invoice_id, status, telegram_id, error=None):
         )
 
 
+def ensure_admin_delivery_notification_schema(db):
+    """Outbox persistente e idempotente para avisos administrativos."""
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS admin_delivery_notifications (
+            invoice_id TEXT PRIMARY KEY,
+            telegram_id INTEGER NOT NULL,
+            message_text TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'PENDING',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            next_attempt_at TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            sent_at TEXT,
+            last_error TEXT,
+            claimed_at TEXT
+        )
+    """)
+    columns = {row[1] for row in db.execute("PRAGMA table_info(admin_delivery_notifications)")}
+    if "claimed_at" not in columns:
+        db.execute("ALTER TABLE admin_delivery_notifications ADD COLUMN claimed_at TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_admin_delivery_notifications_queue ON admin_delivery_notifications(status, next_attempt_at)")
+
+
 async def notify_admin_delivery_completed(context, invoice_id, telegram_id, product_label):
-    """Avisa al panel administrativo después de confirmar el envío real al cliente."""
+    """Encola una sola notificación por factura tras confirmar la entrega al cliente."""
     try:
         with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute("PRAGMA busy_timeout=20000")
+            ensure_admin_delivery_notification_schema(db)
             customer = db.execute(
                 "SELECT username, full_name FROM unared_customers WHERE telegram_id=?",
                 (int(telegram_id),),
             ).fetchone()
-        username = (customer[0] or "").strip() if customer else ""
-        full_name = (customer[1] or "").strip() if customer else ""
-        admin_bot = context.application.bot_data.get("admin_bot") or context.application.bot
-        customer_name = full_name or "Cliente UnaRed"
-        username_line = f"\n🔗 Usuario: @{username}" if username else ""
-        await admin_bot.send_message(
-            chat_id=int(ADMIN_CHAT_ID),
-            text=(
-                "📦 UNARED | ENTREGA COMPLETADA\n"
-                "━━━━━━━━━━━━━━━━━━\n\n"
+            username = (customer[0] or "").strip() if customer else ""
+            full_name = (customer[1] or "").strip() if customer else ""
+            username_line = f"\n🔗 Usuario: @{username}" if username else ""
+            message_text = (
+                "📦 UNARED | ENTREGA COMPLETADA\n━━━━━━━━━━━━━━━━━━\n\n"
                 f"🛍 Producto: {product_label}\n"
-                f"👤 Cliente: {customer_name}{username_line}\n"
+                f"👤 Cliente: {full_name or 'Cliente UnaRed'}{username_line}\n"
                 f"🆔 Telegram ID: {int(telegram_id)}\n"
                 f"🧾 Factura: {invoice_id}\n\n"
                 "✅ Estado: ENVIADA AL CLIENTE"
-            ),
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("👤 VER FICHA DEL CLIENTE", callback_data=f"view_customer:{int(telegram_id)}")],
-                [InlineKeyboardButton("↗️ PERFIL DE TELEGRAM", url=f"tg://user?id={int(telegram_id)}")],
-            ]),
-            disable_web_page_preview=True,
-        )
+            )
+            db.execute(
+                """INSERT OR IGNORE INTO admin_delivery_notifications
+                   (invoice_id, telegram_id, message_text, status, attempts, next_attempt_at, created_at)
+                   VALUES (?, ?, ?, 'PENDING', 0, '', ?)""",
+                (str(invoice_id), int(telegram_id), message_text,
+                 datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")),
+            )
     except Exception:
-        # El aviso administrativo nunca debe revertir ni duplicar una entrega ya enviada.
-        logger.exception(
-            "No se pudo notificar al administrador la entrega %s para el cliente %s.",
-            invoice_id, telegram_id,
-        )
+        logger.exception("No se pudo encolar el aviso administrativo de entrega %s.", invoice_id)
+
+
+async def admin_delivery_notification_worker(application):
+    """Procesa avisos pendientes; no reenvía automáticamente resultados ambiguos."""
+    while True:
+        claim = None
+        try:
+            now = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("PRAGMA busy_timeout=20000")
+                ensure_admin_delivery_notification_schema(db)
+                db.execute("BEGIN IMMEDIATE")
+                # Un proceso interrumpido durante send_message queda en revisión:
+                # no se reenvía automáticamente porque Telegram pudo aceptar el aviso.
+                db.execute(
+                    """UPDATE admin_delivery_notifications
+                       SET status='REVIEW', last_error='Proceso interrumpido durante el envío; comprobar el chat administrativo.',
+                           claimed_at=NULL
+                       WHERE status='SENDING' AND claimed_at < datetime('now', '-5 minutes')"""
+                )
+                row = db.execute(
+                    """SELECT invoice_id, telegram_id, message_text, attempts
+                       FROM admin_delivery_notifications
+                       WHERE status='PENDING' AND (next_attempt_at='' OR next_attempt_at<=?)
+                       ORDER BY created_at LIMIT 1""", (now,)
+                ).fetchone()
+                if row:
+                    changed = db.execute(
+                        "UPDATE admin_delivery_notifications SET status='SENDING', attempts=attempts+1, claimed_at=CURRENT_TIMESTAMP WHERE invoice_id=? AND status='PENDING'",
+                        (str(row[0]),),
+                    ).rowcount
+                    if changed == 1:
+                        claim = {"invoice_id": str(row[0]), "telegram_id": int(row[1]),
+                                 "message_text": str(row[2]), "attempts": int(row[3]) + 1}
+                db.commit()
+            if claim is None:
+                await asyncio.sleep(10)
+                continue
+
+            admin_bot = application.bot_data.get("admin_bot") or application.bot
+            try:
+                await admin_bot.send_message(
+                    chat_id=int(ADMIN_CHAT_ID), text=claim["message_text"],
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("👤 VER FICHA DEL CLIENTE", callback_data=f"view_customer:{claim['telegram_id']}")],
+                        [InlineKeyboardButton("↗️ PERFIL DE TELEGRAM", url=f"tg://user?id={claim['telegram_id']}")],
+                    ]),
+                    disable_web_page_preview=True,
+                )
+            except Exception as exc:
+                # BadRequest/RetryAfter indican rechazo; NetworkError/timeout pueden ser ambiguos.
+                retryable = type(exc).__name__ in {"BadRequest", "RetryAfter"}
+                status = "PENDING" if retryable and claim["attempts"] < 3 else "REVIEW"
+                delay = min(300, 30 * (2 ** max(0, claim["attempts"] - 1)))
+                next_at = (datetime.now(ZoneInfo("America/Santo_Domingo")) + timedelta(seconds=delay)).isoformat(timespec="seconds") if status == "PENDING" else ""
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    db.execute(
+                        "UPDATE admin_delivery_notifications SET status=?, next_attempt_at=?, last_error=?, claimed_at=NULL WHERE invoice_id=? AND status='SENDING'",
+                        (status, next_at, f"{type(exc).__name__}: {str(exc)[:400]}", claim["invoice_id"]),
+                    )
+                logger.exception("Aviso de entrega %s quedó en estado %s.", claim["invoice_id"], status)
+            else:
+                with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                    db.execute(
+                        "UPDATE admin_delivery_notifications SET status='SENT', sent_at=?, last_error=NULL, next_attempt_at='', claimed_at=NULL WHERE invoice_id=? AND status='SENDING'",
+                        (datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds"), claim["invoice_id"]),
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Error en la cola persistente de avisos de entrega.")
+        await asyncio.sleep(2)
 
 
 def resolve_invoice_source(db, invoice_id, telegram_id=None, required_status=None):
@@ -12704,6 +12792,8 @@ async def main():
             )
         else:
             logger.warning("Invoice reminders are paused because WOLVPAY_API_KEY is not configured.")
+        app.create_task(admin_delivery_notification_worker(app), name="unared-admin-delivery-notifications")
+        logger.info("UnaRed persistent admin delivery notification worker started.")
 
         # Ambos bots comparten el mismo event loop; no se usan hilos ni señales del sistema.
         for current in applications:
