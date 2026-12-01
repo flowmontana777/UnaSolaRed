@@ -421,7 +421,7 @@ def public_menu_button(text, callback_data=None, url=None, style=None):
 
 def public_terminal_message(module, body):
     """Enmarca mensajes de atención pública con la identidad retro-terminal de UnaRed."""
-    module_label = str(module or "SYSTEM").strip().upper()[:22]
+    module_label = str(module or "SYSTEM").strip().upper()[:16]
     return (
         "╔════════════════════════════╗\n"
         f"║ UNARED // {module_label:<16} ║\n"
