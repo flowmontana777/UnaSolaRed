@@ -7943,6 +7943,8 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(public_terminal_message("DIGITAL // NO DISPONIBLE", "Esta canción ya no está disponible."))
             return
         file_id, title, performer, media_type, file_name = row
+        # Cierra el indicador de espera de Telegram antes de enviar el reproductor.
+        await query.answer()
         # Evita que pulsaciones rápidas sobre la misma pista envíen varios reproductores.
         playback_key = (update.effective_chat.id, query.message.message_id, song_id)
         pending_playbacks = context.user_data.setdefault("digital_playback_inflight", set())
