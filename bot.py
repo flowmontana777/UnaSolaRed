@@ -7982,44 +7982,60 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         file_id, title, performer, media_type, file_name = row
         # Evita que pulsaciones rápidas sobre la misma pista envíen varios reproductores.
-        playback_key = (update.effective_chat.id, query.message.message_id, song_id)
+        # Una sola reproducción simultánea por usuario/chat, aunque pulse pistas distintas.
+        playback_key = (update.effective_chat.id, "music_playback")
         pending_playbacks = context.user_data.setdefault("digital_playback_inflight", set())
         if playback_key in pending_playbacks:
-            return
-        pending_playbacks.add(playback_key)
-        try:
-            try:
-                if media_type == "document":
-                    await context.bot.send_document(
+            return                if media_type == "document":
+                    media_message = await context.bot.send_document(
                         chat_id=update.effective_chat.id,
                         document=file_id,
                         filename=file_name or None,
                         caption=public_terminal_message(
                             "DIGITAL // ARCHIVO MUSICAL",
-                            f"🎵 {str(title)[:70]}\n"
-                            f"👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
+                            f"🎵 {str(title)[:70]}\\n"
+                            f"👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\\n\\n"
                             "Este archivo se comparte como documento. "
                             "Si deseas los controles de audio de Telegram, envía la pista como «Audio».",
                         ),
                     )
                 else:
-                    audio_message = await context.bot.send_audio(
+                    media_message = await context.bot.send_audio(
                         chat_id=update.effective_chat.id,
                         audio=file_id,
                         title=title,
                         performer=performer or None,
                         caption=public_terminal_message(
                             "DIGITAL // REPRODUCTOR",
-                            f"🎧 REPRODUCTOR DISPONIBLE\n"
-                            "Pulsa ▶ en Telegram para iniciar el audio.\n\n"
-                            f"🎵 {str(title)[:70]}\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\n\n"
-                            "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\n"
-                            "▰▰▰ UNARED DIGITAL AUDIO\n\n"
+                            f"🎧 REPRODUCTOR DISPONIBLE\\n"
+                            "Pulsa ▶ en Telegram para iniciar el audio.\\n\\n"
+                            f"🎵 {str(title)[:70]}\\n👤 {(str(performer) if performer else 'UnaRed Digital')[:50]}\\n\\n"
+                            "▂▄▆█▆▄▂  ♫  ▂▄▆█▆▄▂\\n"
+                            "▰▰▰ UNARED DIGITAL AUDIO\\n\\n"
                             "UNARED AUDIO SYSTEM · READY",
                         ),
                     )
                     # El reproductor nativo de Telegram controla Play/Pause y el progreso real.
                     # No animamos una barra independiente que pueda aparentar un estado de reproducción.
+
+                # Retira el reproductor/archivo anterior solo después de enviar el nuevo.
+                # La lista del catálogo permanece visible para elegir otra canción.
+                previous_message_id = context.user_data.get("digital_last_media_message_id")
+                previous_chat_id = context.user_data.get("digital_last_media_chat_id")
+                current_chat_id = update.effective_chat.id
+                if previous_message_id and previous_chat_id == current_chat_id:
+                    try:
+                        await context.bot.delete_message(
+                            chat_id=current_chat_id,
+                            message_id=previous_message_id,
+                        )
+                    except Exception:
+                        logger.debug(
+                            "No se pudo retirar el reproductor anterior de Modo Digital.",
+                            exc_info=True,
+                        )
+                context.user_data["digital_last_media_message_id"] = media_message.message_id
+                context.user_data["digital_last_media_chat_id"] = current_chat_idamos una barra independiente que pueda aparentar un estado de reproducción.
             except Exception:
                 logger.exception("No se pudo reproducir la pista digital %s.", song_id)
                 await query.message.reply_text(
