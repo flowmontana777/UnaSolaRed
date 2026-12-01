@@ -6876,6 +6876,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 def build_username_profile_banner(username):
     """Crea la identidad del cliente sobre el arte oficial de UnaRed."""
+    from pathlib import Path
     from PIL import Image, ImageDraw, ImageFont
     from urllib.request import urlopen
 
@@ -6898,32 +6899,41 @@ def build_username_profile_banner(username):
 
     width, height = image.size
     draw = ImageDraw.Draw(image)
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 
-    # Área de escritura ampliada: el nombre debe llenar la pizarra del personaje.
-    board_left = int(width * 0.18)
-    board_right = int(width * 0.82)
-    board_top = int(height * 0.60)
-    board_bottom = int(height * 0.82)
-    padding_x = int(width * 0.025)
-    padding_y = int(height * 0.025)
+    # Buscar una fuente TrueType incluida con Pillow; no caer en la fuente bitmap diminuta.
+    pil_fonts = Path(ImageFont.__file__).resolve().parent / "fonts"
+    font_candidates = (
+        pil_fonts / "DejaVuSans-Bold.ttf",
+        pil_fonts / "DejaVuSans.ttf",
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"),
+    )
+    font_path = next((str(path) for path in font_candidates if path.is_file()), None)
+    if not font_path:
+        raise RuntimeError("No se encontró una fuente TrueType escalable para el banner de perfil")
+
+    # La pizarra visible ocupa casi todo el ancho central de la imagen.
+    board_left = int(width * 0.075)
+    board_right = int(width * 0.925)
+    board_top = int(height * 0.585)
+    board_bottom = int(height * 0.835)
+    padding_x = int(width * 0.035)
+    padding_y = int(height * 0.035)
     max_text_width = board_right - board_left - (padding_x * 2)
     max_text_height = board_bottom - board_top - (padding_y * 2)
 
-    if os.path.exists(font_path):
-        font_size = int(height * 0.19)
+    # Empezar grande y reducir solo lo necesario para que el username quepa completo.
+    font_size = int(height * 0.30)
+    font = ImageFont.truetype(font_path, font_size)
+    while font_size > 24:
+        bounds = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
+        text_width = bounds[2] - bounds[0]
+        text_height = bounds[3] - bounds[1]
+        if text_width <= max_text_width and text_height <= max_text_height:
+            break
+        font_size -= 2
         font = ImageFont.truetype(font_path, font_size)
-        while font_size > 20:
-            bounds = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
-            text_width = bounds[2] - bounds[0]
-            text_height = bounds[3] - bounds[1]
-            if text_width <= max_text_width and text_height <= max_text_height:
-                break
-            font_size -= 2
-            font = ImageFont.truetype(font_path, font_size)
-    else:
-        font = ImageFont.load_default()
-        bounds = draw.textbbox((0, 0), display_username, font=font)
 
     bounds = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
     text_width = bounds[2] - bounds[0]
@@ -6931,14 +6941,14 @@ def build_username_profile_banner(username):
     text_x = (width - text_width) // 2 - bounds[0]
     text_y = board_top + (board_bottom - board_top - text_height) // 2 - bounds[1]
 
-    # Contorno/sombra discretos; el nombre ocupa casi toda la pizarra.
-    draw.text((text_x + 3, text_y + 4), display_username, font=font, fill="#000000",
-              stroke_width=4, stroke_fill="#000000")
+    # Texto blanco grande, con sombra negra y borde verde fino.
+    draw.text((text_x + 5, text_y + 6), display_username, font=font, fill="#000000",
+              stroke_width=5, stroke_fill="#000000")
     draw.text((text_x, text_y), display_username, font=font, fill="#ffffff",
               stroke_width=2, stroke_fill="#a8e63a")
 
     photo = BytesIO()
-    image.save(photo, format="JPEG", quality=94, optimize=True)
+    image.save(photo, format="JPEG", quality=95, optimize=True)
     photo.name = "unared-profile.jpg"
     photo.seek(0)
     return photo
