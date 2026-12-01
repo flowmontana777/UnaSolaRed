@@ -1402,21 +1402,20 @@ async def public_bot_maintenance_gate(update: Update, context: ContextTypes.DEFA
 
     if update.callback_query:
         await update.callback_query.answer("UNARED // MANTENIMIENTO ACTIVO", show_alert=True)
-    else:
-        message = update.effective_message
-        if message:
-            await message.reply_text(
-                "╔════════════════════════════╗\n"
-                "║       UNARED // SYSTEM     ║\n"
-                "╚════════════════════════════╝\n\n"
-                "⚠ ACCESO TEMPORALMENTE SUSPENDIDO\n"
-                "▸ ESTADO: MANTENIMIENTO ACTIVO\n"
-                "▸ MÓDULO: BOT PRINCIPAL\n\n"
-                "Estamos actualizando el sistema para ofrecerte una mejor experiencia.\n"
-                "Tus solicitudes y compras estarán disponibles cuando el servicio vuelva a estar ONLINE.\n\n"
-                "⌁ INTENTA DE NUEVO MÁS TARDE\n"
-                "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-            )
+    message = update.effective_message
+    if message:
+        await message.reply_text(
+            "╔════════════════════════════╗\n"
+            "║       UNARED // SYSTEM     ║\n"
+            "╚════════════════════════════╝\n\n"
+            "⚠ ACCESO TEMPORALMENTE SUSPENDIDO\n"
+            "▸ ESTADO: MANTENIMIENTO ACTIVO\n"
+            "▸ MÓDULO: BOT PRINCIPAL\n\n"
+            "Estamos actualizando el sistema para ofrecerte una mejor experiencia.\n"
+            "Tus solicitudes y compras estarán disponibles cuando el servicio vuelva a estar ONLINE.\n\n"
+            "⌁ INTENTA DE NUEVO MÁS TARDE\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        )
     raise ApplicationHandlerStop
 
 
