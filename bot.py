@@ -6891,7 +6891,6 @@ def build_username_profile_banner(username):
                     template_file.write(response.read())
         image = Image.open(template_cache).convert("RGB")
     except Exception:
-        # Respaldo visual: si ImgBB no responde, se conserva una tarjeta de identidad legible.
         image = Image.new("RGB", (1280, 520), "#080b09")
         fallback_draw = ImageDraw.Draw(image)
         fallback_draw.rounded_rectangle((24, 24, 1256, 496), radius=20, outline="#a8e63a", width=4)
@@ -6899,31 +6898,47 @@ def build_username_profile_banner(username):
 
     width, height = image.size
     draw = ImageDraw.Draw(image)
-    mono_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
-    font_size = max(34, int(height * 0.105))
-    font = ImageFont.truetype(mono_path, font_size) if os.path.exists(mono_path) else ImageFont.load_default()
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 
-    # La placa vacía del robot ocupa la zona inferior central del arte.
-    plate_left, plate_right = int(width * 0.12), int(width * 0.88)
-    plate_top, plate_bottom = int(height * 0.59), int(height * 0.79)
-    max_text_width = plate_right - plate_left - int(width * 0.08)
-    while os.path.exists(mono_path) and draw.textbbox((0, 0), display_username, font=font)[2] > max_text_width and font_size > 28:
-        font_size -= 4
-        font = ImageFont.truetype(mono_path, font_size)
+    # Área de escritura ampliada: el nombre debe llenar la pizarra del personaje.
+    board_left = int(width * 0.18)
+    board_right = int(width * 0.82)
+    board_top = int(height * 0.60)
+    board_bottom = int(height * 0.82)
+    padding_x = int(width * 0.025)
+    padding_y = int(height * 0.025)
+    max_text_width = board_right - board_left - (padding_x * 2)
+    max_text_height = board_bottom - board_top - (padding_y * 2)
 
-    box = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
-    text_width, text_height = box[2] - box[0], box[3] - box[1]
-    text_x = (width - text_width) // 2
-    text_y = plate_top + ((plate_bottom - plate_top - text_height) // 2) - box[1]
+    if os.path.exists(font_path):
+        font_size = int(height * 0.19)
+        font = ImageFont.truetype(font_path, font_size)
+        while font_size > 20:
+            bounds = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
+            text_width = bounds[2] - bounds[0]
+            text_height = bounds[3] - bounds[1]
+            if text_width <= max_text_width and text_height <= max_text_height:
+                break
+            font_size -= 2
+            font = ImageFont.truetype(font_path, font_size)
+    else:
+        font = ImageFont.load_default()
+        bounds = draw.textbbox((0, 0), display_username, font=font)
 
-    # Sombra oscura y letras blancas con borde verde para máxima legibilidad.
-    draw.text((text_x + 4, text_y + 5), display_username, font=font, fill="#000000",
-              stroke_width=5, stroke_fill="#000000")
-    draw.text((text_x, text_y), display_username, font=font, fill="#f7fff0",
+    bounds = draw.textbbox((0, 0), display_username, font=font, stroke_width=2)
+    text_width = bounds[2] - bounds[0]
+    text_height = bounds[3] - bounds[1]
+    text_x = (width - text_width) // 2 - bounds[0]
+    text_y = board_top + (board_bottom - board_top - text_height) // 2 - bounds[1]
+
+    # Contorno/sombra discretos; el nombre ocupa casi toda la pizarra.
+    draw.text((text_x + 3, text_y + 4), display_username, font=font, fill="#000000",
+              stroke_width=4, stroke_fill="#000000")
+    draw.text((text_x, text_y), display_username, font=font, fill="#ffffff",
               stroke_width=2, stroke_fill="#a8e63a")
 
     photo = BytesIO()
-    image.save(photo, format="JPEG", quality=92, optimize=True)
+    image.save(photo, format="JPEG", quality=94, optimize=True)
     photo.name = "unared-profile.jpg"
     photo.seek(0)
     return photo
