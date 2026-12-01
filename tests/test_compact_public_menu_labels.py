@@ -15,7 +15,7 @@ class CompactPublicMenuLabelsTests(unittest.TestCase):
 
     def test_services_menu_label_is_clear_and_preserves_callback(self):
         start = SOURCE.index("def main_menu(user=None):")
-        end = SOURCE.index("\\n\\n# =====================================", start)
+        end = SOURCE.index("\n\n# =====================================", start)
         menu = SOURCE[start:end]
         self.assertIn('"💡 Pago de servicios"', menu)
         self.assertIn('callback_data="pagos"', menu)
