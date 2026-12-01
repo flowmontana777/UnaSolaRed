@@ -498,7 +498,7 @@ def main_menu(user=None):
         ],
         [
             public_menu_button(
-                "💸 APP REMESAS",
+                "💸 Remesas",
                 callback_data="remesas",
             ),
             public_menu_button(
