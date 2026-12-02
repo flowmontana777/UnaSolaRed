@@ -6162,15 +6162,40 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             # Usar el enlace directo proporcionado; no consultar la página HTML de ImgBB.
             alert_image_url = CUSTOMER_ALERT_IMAGE_URL
 
-            # No hacer fallback automático a texto: un timeout de send_photo no demuestra
-            # que Telegram haya rechazado la imagen y el segundo envío podría duplicar la alerta.
-            await main_bot.send_photo(
-                chat_id=telegram_id,
-                photo=alert_image_url,
-                caption=caption,
-                reply_markup=customer_keyboard,
-            )
-            delivery_mode = "con imagen"
+            # Si Telegram rechaza explícitamente la imagen (BadRequest), enviar el aviso
+            # como texto. No reintentar en timeouts/errores de red porque el envío pudo llegar.
+            try:
+                await main_bot.send_photo(
+                    chat_id=telegram_id,
+                    photo=alert_image_url,
+                    caption=caption,
+                    reply_markup=customer_keyboard,
+                )
+                delivery_mode = "con imagen"
+            except BadRequest as photo_exc:
+                photo_error_summary = f"{type(photo_exc).__name__}: {photo_exc}"[:500]
+                logger.warning(
+                    "Telegram rechazó la imagen de alerta para %s; se enviará como texto. Error: %s",
+                    telegram_id, photo_error_summary,
+                )
+                try:
+                    await main_bot.send_message(
+                        chat_id=telegram_id,
+                        text=caption,
+                        reply_markup=customer_keyboard,
+                        disable_web_page_preview=True,
+                    )
+                    delivery_mode = "solo texto (imagen rechazada)"
+                except Exception as text_exc:
+                    logger.exception(
+                        "Fallaron imagen y texto al enviar alerta a %s. Error de imagen: %s. Error de texto: %s",
+                        telegram_id, photo_error_summary,
+                        f"{type(text_exc).__name__}: {text_exc}",
+                    )
+                    raise RuntimeError(
+                        "Telegram rechazó la imagen y también falló el mensaje de texto: "
+                        f"{type(text_exc).__name__}: {text_exc}"
+                    ) from text_exc
 
             try:
                 finish_admin_customer_notification(
