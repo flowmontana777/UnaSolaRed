@@ -6210,7 +6210,25 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                         telegram_id, photo_error_summary,
                     )
 
-            if not image_bytes or not delivery_mode:
+            # Segundo intento: pedir a Telegram que descargue la imagen desde la URL pública.
+            # Esto cubre los casos en que el servidor de Railway no puede descargarla.
+            if not delivery_mode:
+                try:
+                    await main_bot.send_photo(
+                        chat_id=telegram_id,
+                        photo=alert_image_url,
+                        caption=caption,
+                        reply_markup=customer_keyboard,
+                    )
+                    delivery_mode = "con imagen (URL directa)"
+                except BadRequest as url_photo_exc:
+                    photo_error_summary = f"{type(url_photo_exc).__name__}: {url_photo_exc}"[:500]
+                    logger.warning(
+                        "Telegram rechazó también la URL directa de la imagen para %s: %s",
+                        telegram_id, photo_error_summary,
+                    )
+
+            if not delivery_mode:
                 try:
                     await main_bot.send_message(
                         chat_id=telegram_id,
