@@ -3371,7 +3371,7 @@ async def admin_broadcast_send(update: Update, context: ContextTypes.DEFAULT_TYP
     )
 
 
-def admin_notification_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def admin_notification_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Muestra el registro global de notificaciones; permite filtrar fallidas y solo lee datos."""
     if not is_admin(update.effective_user):
         return
