@@ -2017,7 +2017,6 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
             InlineKeyboardButton("◷ ACTIVIDAD", callback_data="admin_activity"),
         ],
         [InlineKeyboardButton("⌕ BUSCAR CLIENTE", callback_data="admin_search_help")],
-        [InlineKeyboardButton("📢 CENTRO DE NOTICIAS / DIFUSIÓN", callback_data="admin_broadcast", style="success")],
         [InlineKeyboardButton(review_label, callback_data="admin_delivery_reviews", style="danger")],
         [InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger")],
         [InlineKeyboardButton(health_label, callback_data="admin_system_health", style="danger" if health_alert_count else None)],
@@ -2025,6 +2024,7 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
         [InlineKeyboardButton("🚨 COLA PRIORITARIA", callback_data="admin_alert_priority", style="danger")],
         [InlineKeyboardButton("▧ CONCILIAR FACTURAS", callback_data="admin_invoice_reconciliation")],
         [InlineKeyboardButton("▤ HISTORIAL DE AVISOS", callback_data="admin_notification_history")],
+        [InlineKeyboardButton("📢 CENTRO DE NOTICIAS / DIFUSIÓN", callback_data="admin_broadcast", style="success")],
     ])
 
 
@@ -3241,24 +3241,44 @@ def admin_broadcast_preview_keyboard():
 
 
 async def admin_broadcast_screen(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Abre el centro de difusión sin depender de que la tabla de clientes ya exista."""
     if not is_admin(update.effective_user):
         return
-    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-        total = int(db.execute("SELECT COUNT(*) FROM unared_customers").fetchone()[0])
-    await update.effective_message.reply_text(
+
+    total = 0
+    customers_available = False
+    try:
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute("PRAGMA busy_timeout=20000")
+            table_exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unared_customers'"
+            ).fetchone()
+            if table_exists:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(unared_customers)")}
+                if "telegram_id" in columns:
+                    total = int(db.execute("SELECT COUNT(DISTINCT telegram_id) FROM unared_customers").fetchone()[0])
+                    customers_available = True
+    except (sqlite3.Error, OSError):
+        logger.exception("No se pudo consultar el total de clientes al abrir el Centro de Noticias.")
+
+    customer_line = (
+        f"👥 CLIENTES REGISTRADOS: {total}"
+        if customers_available
+        else "⚠️ LISTA DE CLIENTES: consulta temporalmente no disponible"
+    )
+    report = (
         "╔════════════════════════════╗\n"
         "║ UNARED // BROADCAST CENTER ║\n"
         "╚════════════════════════════╝\n"
         "📢 CENTRO DE NOTICIAS Y DIFUSIÓN\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"👥 CLIENTES REGISTRADOS: {total}\n\n"
+        + customer_line + "\n\n"
         "Desde aquí podrás preparar comunicados para los clientes de UnaRed. "
         "Cada campaña requiere una vista previa y confirmación manual.\n\n"
         "▸ Editor de texto disponible en esta primera etapa.\n"
-        "▸ Imágenes, enlaces y botones de canales se añadirán al editor multimedia.",
-        reply_markup=admin_broadcast_keyboard(),
-        disable_web_page_preview=True,
+        "▸ Imágenes, enlaces y botones de canales se añadirán al editor multimedia."
     )
+    await present_admin_text_report(update, report, admin_broadcast_keyboard())
 
 
 async def admin_broadcast_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
