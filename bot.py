@@ -2018,6 +2018,7 @@ def admin_dashboard_keyboard(paid_without_delivery=None, delivery_review_count=N
             InlineKeyboardButton("◷ ACTIVIDAD", callback_data="admin_activity"),
         ],
         [InlineKeyboardButton("⌕ BUSCAR CLIENTE", callback_data="admin_search_help")],
+        [InlineKeyboardButton("📢 CENTRO DE NOTICIAS / DIFUSIÓN", callback_data="admin_broadcast", style="success")],
         [InlineKeyboardButton(review_label, callback_data="admin_delivery_reviews", style="danger")],
         [InlineKeyboardButton(paid_label, callback_data="admin_paid_undelivered", style="danger")],
         [InlineKeyboardButton(health_label, callback_data="admin_system_health", style="danger" if health_alert_count else None)],
@@ -3224,7 +3225,154 @@ def _save_admin_health_history(overall, errors, warnings, details, checked_at):
         db.commit()
 
 
-async def admin_notification_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def admin_broadcast_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("✍️ REDACTAR NOTICIA", callback_data="admin_broadcast_write", style="success")],
+        [InlineKeyboardButton("📚 HISTORIAL DE CAMPAÑAS", callback_data="admin_broadcast_history")],
+        [InlineKeyboardButton("⌂ VOLVER AL PANEL", callback_data="admin_home")],
+    ])
+
+
+def admin_broadcast_preview_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚀 CONFIRMAR Y ENVIAR A TODOS", callback_data="admin_broadcast_confirm", style="success")],
+        [InlineKeyboardButton("✏️ EDITAR TEXTO", callback_data="admin_broadcast_write")],
+        [InlineKeyboardButton("✕ CANCELAR", callback_data="admin_broadcast_cancel", style="danger")],
+    ])
+
+
+async def admin_broadcast_screen(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user):
+        return
+    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+        total = int(db.execute("SELECT COUNT(*) FROM unared_customers").fetchone()[0])
+    await update.effective_message.reply_text(
+        "╔════════════════════════════╗\n"
+        "║ UNARED // BROADCAST CENTER ║\n"
+        "╚════════════════════════════╝\n"
+        "📢 CENTRO DE NOTICIAS Y DIFUSIÓN\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"👥 CLIENTES REGISTRADOS: {total}\n\n"
+        "Desde aquí podrás preparar comunicados para los clientes de UnaRed. "
+        "Cada campaña requiere una vista previa y confirmación manual.\n\n"
+        "▸ Editor de texto disponible en esta primera etapa.\n"
+        "▸ Imágenes, enlaces y botones de canales se añadirán al editor multimedia.",
+        reply_markup=admin_broadcast_keyboard(),
+        disable_web_page_preview=True,
+    )
+
+
+async def admin_broadcast_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user):
+        return
+    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='admin_broadcast_campaigns'"
+        ).fetchone()
+        rows = db.execute(
+            "SELECT campaign_id, body, total, sent, failed, created_at "
+            "FROM admin_broadcast_campaigns ORDER BY campaign_id DESC LIMIT 10"
+        ).fetchall() if exists else []
+    if not rows:
+        body = "Todavía no hay campañas enviadas."
+    else:
+        body = "\n\n".join(
+            f"#{row[0]} · {row[5]}\n{str(row[1])[:180]}\n"
+            f"Destinatarios: {row[2]} · Enviados: {row[3]} · Fallidos: {row[4]}"
+            for row in rows
+        )
+    await update.effective_message.reply_text(
+        "📚 UNARED // HISTORIAL DE CAMPAÑAS\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n" + body,
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("‹ VOLVER", callback_data="admin_broadcast"),
+            InlineKeyboardButton("⌂ PANEL", callback_data="admin_home"),
+        ]]),
+        disable_web_page_preview=True,
+    )
+
+
+async def admin_broadcast_send(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user):
+        return
+    draft = context.user_data.get("admin_broadcast_draft")
+    if not isinstance(draft, dict) or not draft.get("body"):
+        await update.effective_message.reply_text("⚠️ No hay una noticia preparada. Redacta el contenido primero.")
+        return
+    body = str(draft["body"])
+    with sqlite3.connect(DATABASE_PATH, timeout=30) as db:
+        db.execute("PRAGMA busy_timeout=30000")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS admin_broadcast_campaigns (
+                campaign_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                admin_id INTEGER NOT NULL,
+                body TEXT NOT NULL,
+                total INTEGER NOT NULL DEFAULT 0,
+                sent INTEGER NOT NULL DEFAULT 0,
+                failed INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )
+        """)
+        recipients = [
+            int(row[0]) for row in db.execute(
+                "SELECT telegram_id FROM unared_customers ORDER BY telegram_id"
+            ).fetchall()
+        ]
+        cursor = db.execute(
+            "INSERT INTO admin_broadcast_campaigns "
+            "(admin_id, body, total, sent, failed, created_at) VALUES (?, ?, ?, 0, 0, ?)",
+            (int(update.effective_user.id), body, len(recipients),
+             datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")),
+        )
+        campaign_id = int(cursor.lastrowid)
+    context.user_data.pop("admin_broadcast_draft", None)
+    await update.effective_message.reply_text(
+        f"⏳ CAMPAÑA #{campaign_id} INICIADA\nDestinatarios: {len(recipients)}\nEl envío se está procesando."
+    )
+    main_bot = context.application.bot_data.get("main_bot")
+    if not main_bot:
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            db.execute("UPDATE admin_broadcast_campaigns SET failed=? WHERE campaign_id=?",
+                       (len(recipients), campaign_id))
+        await update.effective_message.reply_text("⚠️ No está disponible la conexión con el bot principal. No se envió ningún mensaje.")
+        return
+    sent = failed = 0
+    for telegram_id in recipients:
+        try:
+            await main_bot.send_message(
+                chat_id=telegram_id,
+                text="📢 UNARED | NOTICIA IMPORTANTE\n\n" + body,
+                disable_web_page_preview=False,
+            )
+            sent += 1
+        except Exception as exc:
+            failed += 1
+            logger.info("Campaña %s: no se pudo enviar a %s (%s).",
+                        campaign_id, telegram_id, type(exc).__name__)
+        if (sent + failed) % 20 == 0:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute(
+                    "UPDATE admin_broadcast_campaigns SET sent=?, failed=? WHERE campaign_id=?",
+                    (sent, failed, campaign_id),
+                )
+            await asyncio.sleep(1.0)
+    with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+        db.execute(
+            "UPDATE admin_broadcast_campaigns SET sent=?, failed=? WHERE campaign_id=?",
+            (sent, failed, campaign_id),
+        )
+    await update.effective_message.reply_text(
+        f"✓ CAMPAÑA #{campaign_id} FINALIZADA\n"
+        f"👥 Destinatarios: {len(recipients)}\n"
+        f"✓ Enviados: {sent}\n✕ Fallidos: {failed}\n\n"
+        "Consulta el historial para revisar esta campaña.",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("📚 HISTORIAL", callback_data="admin_broadcast_history"),
+            InlineKeyboardButton("⌂ PANEL", callback_data="admin_home"),
+        ]]),
+    )
+
+
+def admin_notification_history(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Muestra el registro global de notificaciones; permite filtrar fallidas y solo lee datos."""
     if not is_admin(update.effective_user):
         return
@@ -5041,6 +5189,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
     if query.data in {
         "admin_home", "admin_maintenance_toggle", "admin_stats", "admin_stats_more", "admin_alert_priority", "admin_invoice_reconciliation", "admin_system_health", "admin_system_health_history", "admin_system_health_alerts", "admin_notification_history",
         "admin_customers", "admin_billing", "admin_activity", "admin_delivery_reviews", "admin_paid_undelivered",
+        "admin_broadcast", "admin_broadcast_write", "admin_broadcast_history", "admin_broadcast_confirm", "admin_broadcast_cancel",
         "admin_export_activity", "admin_search_help", "admin_search_prompt", "admin_search_cancel",
     } or str(query.data).startswith(("admin_customers:", "admin_customers_filter:", "admin_export_customers:", "admin_delivery_reviews:", "admin_paid_undelivered:", "admin_notification_history:", "admin_invoice_reconciliation:", "admin_invoice_reconciliation_export:")):
         await query.answer()
@@ -5066,6 +5215,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_system_health_history": admin_system_health_history,
                 "admin_system_health_alerts": admin_system_health_alerts,
                 "admin_notification_history": admin_notification_history,
+                "admin_broadcast": admin_broadcast_screen,
+                "admin_broadcast_history": admin_broadcast_history,
                 "admin_stats": admin_stats,
                 "admin_stats_more": admin_stats_more,
                 "admin_customers": admin_customers,
@@ -5074,7 +5225,25 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "admin_delivery_reviews": admin_delivery_reviews,
                 "admin_paid_undelivered": admin_paid_undelivered,
             }
-            if str(query.data).startswith("admin_invoice_reconciliation_export:"):
+            if query.data == "admin_broadcast_write":
+                context.user_data["admin_broadcast_waiting_text"] = True
+                await query.message.reply_text(
+                    "✍️ REDACTAR NOTICIA\n\nEscribe el texto que recibirán tus clientes (máximo 4,000 caracteres). "
+                    "Puedes incluir enlaces HTTPS. No se enviará hasta que confirmes la vista previa.",
+                    reply_markup=InlineKeyboardMarkup([[
+                        InlineKeyboardButton("✕ CANCELAR", callback_data="admin_broadcast_cancel")
+                    ]]),
+                )
+            elif query.data == "admin_broadcast_confirm":
+                await admin_broadcast_send(update, context)
+            elif query.data == "admin_broadcast_cancel":
+                context.user_data.pop("admin_broadcast_waiting_text", None)
+                context.user_data.pop("admin_broadcast_draft", None)
+                await query.message.reply_text(
+                    "✕ Borrador cancelado.",
+                    reply_markup=admin_broadcast_keyboard(),
+                )
+            elif str(query.data).startswith("admin_invoice_reconciliation_export:"):
                 filter_key = str(query.data).split(":", 1)[1].upper()
                 await export_admin_invoice_reconciliation(update, context, filter_key)
             elif query.data == "admin_export_activity":
@@ -11054,6 +11223,31 @@ async def channel_music_ingest(update: Update, context: ContextTypes.DEFAULT_TYP
 
 async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user):
+        return
+
+    if context.user_data.pop("admin_broadcast_waiting_text", False):
+        campaign_text = (update.message.text or "").strip() if update.message else ""
+        if not campaign_text or len(campaign_text) > 4000:
+            context.user_data["admin_broadcast_waiting_text"] = True
+            await update.effective_message.reply_text(
+                "⚠️ El texto debe tener entre 1 y 4,000 caracteres. Inténtalo de nuevo."
+            )
+            return
+        context.user_data["admin_broadcast_draft"] = {"body": campaign_text}
+        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+            recipient_count = int(db.execute("SELECT COUNT(*) FROM unared_customers").fetchone()[0])
+        await update.effective_message.reply_text(
+            "╔════════════════════════════╗\n"
+            "║ UNARED // VISTA PREVIA     ║\n"
+            "╚════════════════════════════╝\n"
+            "📢 UNARED | NOTICIA IMPORTANTE\n\n"
+            + campaign_text
+            + f"\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            + f"👥 DESTINATARIOS: {recipient_count}\n"
+            + "⚠️ El envío será a todos los clientes registrados.",
+            reply_markup=admin_broadcast_preview_keyboard(),
+            disable_web_page_preview=False,
+        )
         return
 
     if context.user_data.pop("admin_customer_search_pending", False):
