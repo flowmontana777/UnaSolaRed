@@ -86,6 +86,7 @@ GROUP_LINK = "https://t.me/+slI1SJL6HIQ4Nzcx"
 ADMIN_PANEL_PHOTO_URL = "https://i.ibb.co/mFzByN0p/Transform-this-image-into-a-1e85576e-2-K.jpg"
 # Archivo local incluido en el repositorio para enviar la alerta como foto adjunta.
 CUSTOMER_ALERT_IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Alerta.jpg")
+CUSTOMER_ALERT_IMAGE_URL = "https://i.ibb.co/L3WskDx/Alerta.jpg"
 
 # =====================================
 # UTILIDADES DE ADMINISTRACIÓN
@@ -6207,7 +6208,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 try:
                     await main_bot.send_photo(
                         chat_id=telegram_id,
-                        photo=alert_image_url,
+                        photo=CUSTOMER_ALERT_IMAGE_URL,
                         caption=caption,
                         reply_markup=customer_keyboard,
                     )
