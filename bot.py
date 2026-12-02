@@ -6255,9 +6255,11 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             except Exception:
                 logger.exception("La notificación se envió a %s, pero no se pudo guardar su auditoría.", telegram_id)
 
-            await query.message.reply_text(
-                f"✅ Notificación enviada correctamente al cliente: {delivery_mode}."
-            )
+            admin_result_text = f"✅ Notificación enviada correctamente al cliente: {delivery_mode}."
+            if delivery_mode.startswith("solo texto"):
+                diagnostic = photo_error_summary or image_fetch_error or "No se recibió detalle del error de imagen."
+                admin_result_text += f"\n\n⚠️ DETALLE DEL FALLO DE IMAGEN:\n{diagnostic[:700]}"
+            await query.message.reply_text(admin_result_text)
         except (ValueError, IndexError):
             await query.message.reply_text("⚠️ ID de cliente no válido.")
         except Exception as exc:
