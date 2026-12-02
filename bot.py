@@ -84,8 +84,7 @@ def get_wallet_topup_lock(telegram_id):
 
 GROUP_LINK = "https://t.me/+slI1SJL6HIQ4Nzcx"
 ADMIN_PANEL_PHOTO_URL = "https://i.ibb.co/mFzByN0p/Transform-this-image-into-a-1e85576e-2-K.jpg"
-# Archivo local incluido en el repositorio para enviar la alerta como foto adjunta.
-CUSTOMER_ALERT_IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Alerta.jpg")
+# Imagen oficial que recibe el cliente al enviar una alerta desde el panel admin.
 CUSTOMER_ALERT_IMAGE_URL = "https://i.ibb.co/L3WskDx/Alerta.jpg"
 
 # =====================================
@@ -6335,25 +6334,32 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "Pulsa el botón de abajo para contactar con nuestro administrador."
             )
 
-            # Leer la imagen desde el archivo incluido en el repositorio.
-            # Se envía como archivo adjunto; Telegram no necesita descargar ImgBB.
+            # Descargar siempre la imagen configurada en CUSTOMER_ALERT_IMAGE_URL.
+            # Así no se reutiliza por accidente un Alerta.jpg antiguo del repositorio.
             image_bytes = None
             image_fetch_error = None
             try:
-                with open(CUSTOMER_ALERT_IMAGE_PATH, "rb") as alert_image_file:
-                    image_bytes = alert_image_file.read()
+                timeout = aiohttp.ClientTimeout(total=25)
+                async with aiohttp.ClientSession(timeout=timeout) as image_session:
+                    async with image_session.get(CUSTOMER_ALERT_IMAGE_URL) as image_response:
+                        image_response.raise_for_status()
+                        content_type = image_response.headers.get("Content-Type", "").lower()
+                        if not content_type.startswith("image/"):
+                            raise RuntimeError(
+                                f"La URL de alerta no devolvió una imagen (Content-Type: {content_type or 'desconocido'})."
+                            )
+                        image_bytes = await image_response.read()
                 if not image_bytes:
-                    raise RuntimeError("El archivo Alerta.jpg está vacío.")
+                    raise RuntimeError("La imagen de alerta descargada está vacía.")
             except Exception as fetch_exc:
                 image_fetch_error = f"{type(fetch_exc).__name__}: {fetch_exc}"[:500]
                 photo_error_summary = image_fetch_error
                 logger.exception(
-                    "No se pudo leer la imagen local de alerta para %s desde %s.",
-                    telegram_id, CUSTOMER_ALERT_IMAGE_PATH,
+                    "No se pudo descargar la imagen de alerta desde %s para el cliente %s.",
+                    CUSTOMER_ALERT_IMAGE_URL, telegram_id,
                 )
 
-            # Si la descarga fue correcta, subir el archivo directamente.
-            # Solo hacer fallback a texto ante un rechazo explícito de Telegram.
+            # Enviar la imagen descargada como archivo adjunto a Telegram.
             if image_bytes:
                 photo_file = BytesIO(image_bytes)
                 photo_file.name = "Alerta.jpg"
@@ -6364,15 +6370,15 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                         caption=caption,
                         reply_markup=customer_keyboard,
                     )
-                    delivery_mode = "con imagen"
+                    delivery_mode = "con la imagen oficial actualizada"
                 except BadRequest as photo_exc:
                     photo_error_summary = f"{type(photo_exc).__name__}: {photo_exc}"[:500]
                     logger.warning(
-                        "Telegram rechazó el archivo de imagen para %s; se enviará como texto. Error: %s",
+                        "Telegram rechazó la imagen descargada para %s: %s",
                         telegram_id, photo_error_summary,
                     )
 
-            # Si Telegram rechaza el adjunto, se informa el fallo y se conserva el aviso en texto.
+            # Último intento: entregar la misma URL directa; si falla, enviar el aviso en texto.
             if not delivery_mode:
                 try:
                     await main_bot.send_photo(
@@ -6381,11 +6387,11 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                         caption=caption,
                         reply_markup=customer_keyboard,
                     )
-                    delivery_mode = "con imagen (URL directa)"
+                    delivery_mode = "con la imagen oficial (URL directa)"
                 except BadRequest as url_photo_exc:
                     photo_error_summary = f"{type(url_photo_exc).__name__}: {url_photo_exc}"[:500]
                     logger.warning(
-                        "Telegram rechazó también la URL directa de la imagen para %s: %s",
+                        "Telegram rechazó también la URL directa de alerta para %s: %s",
                         telegram_id, photo_error_summary,
                     )
 
