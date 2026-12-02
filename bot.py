@@ -4251,8 +4251,9 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
                     alert_image_url, telegram_id,
                 )
 
-            # Si la descarga fue correcta, subir el archivo directamente.
-            # Solo hacer fallback a texto ante un rechazo explícito de Telegram.
+            # Primero intentamos subir los bytes descargados. Si ImgBB no responde
+            # desde Railway, damos una segunda oportunidad usando la URL directa:
+            # Telegram descarga la imagen desde sus propios servidores.
             if image_bytes:
                 photo_file = BytesIO(image_bytes)
                 photo_file.name = "Alerta.jpg"
@@ -4267,11 +4268,30 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
                 except BadRequest as photo_exc:
                     photo_error_summary = f"{type(photo_exc).__name__}: {photo_exc}"[:500]
                     logger.warning(
-                        "Telegram rechazó el archivo de imagen para %s; se enviará como texto. Error: %s",
+                        "Telegram rechazó la imagen subida como archivo para %s: %s",
                         telegram_id, photo_error_summary,
                     )
 
-            if not image_bytes or not delivery_mode:
+            # Segundo intento: URL pública directa. Solo un rechazo explícito
+            # permite pasar a texto; los timeouts se registran como fallo para
+            # evitar duplicar mensajes si Telegram ya alcanzó a entregarlos.
+            if not delivery_mode:
+                try:
+                    await main_bot.send_photo(
+                        chat_id=telegram_id,
+                        photo=alert_image_url,
+                        caption=caption,
+                        reply_markup=customer_keyboard,
+                    )
+                    delivery_mode = "con imagen (URL directa)"
+                except BadRequest as url_photo_exc:
+                    photo_error_summary = f"{type(url_photo_exc).__name__}: {url_photo_exc}"[:500]
+                    logger.warning(
+                        "Telegram también rechazó la URL de imagen para %s: %s",
+                        telegram_id, photo_error_summary,
+                    )
+
+            if not delivery_mode:
                 try:
                     await main_bot.send_message(
                         chat_id=telegram_id,
@@ -4279,7 +4299,7 @@ async def admin_notification_history(update: Update, context: ContextTypes.DEFAU
                         reply_markup=customer_keyboard,
                         disable_web_page_preview=True,
                     )
-                    delivery_mode = "solo texto (imagen no disponible)"
+                    delivery_mode = "solo texto (Telegram rechazó la imagen)"
                 except Exception as text_exc:
                     logger.exception(
                         "Fallaron imagen y texto al enviar alerta a %s. Error de imagen: %s. Error de texto: %s",
