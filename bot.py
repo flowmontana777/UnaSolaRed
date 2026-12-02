@@ -84,8 +84,8 @@ def get_wallet_topup_lock(telegram_id):
 
 GROUP_LINK = "https://t.me/+slI1SJL6HIQ4Nzcx"
 ADMIN_PANEL_PHOTO_URL = "https://i.ibb.co/mFzByN0p/Transform-this-image-into-a-1e85576e-2-K.jpg"
-# Enlace directo de la imagen aprobada para las alertas a clientes.
-CUSTOMER_ALERT_IMAGE_URL = "https://i.ibb.co/L3WskDx/Alerta.jpg"
+# Archivo local incluido en el repositorio para enviar la alerta como foto adjunta.
+CUSTOMER_ALERT_IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Alerta.jpg")
 
 # =====================================
 # UTILIDADES DE ADMINISTRACIÓN
@@ -6165,29 +6165,21 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 "Pulsa el botón de abajo para contactar con nuestro administrador."
             )
 
-            # Descargar la imagen en el servidor y subir sus bytes a Telegram.
-            # Así evitamos que Telegram tenga que resolver ImgBB por su cuenta.
-            alert_image_url = CUSTOMER_ALERT_IMAGE_URL
+            # Leer la imagen desde el archivo incluido en el repositorio.
+            # Se envía como archivo adjunto; Telegram no necesita descargar ImgBB.
             image_bytes = None
             image_fetch_error = None
             try:
-                timeout = aiohttp.ClientTimeout(total=20, connect=8, sock_read=12)
-                async with aiohttp.ClientSession(timeout=timeout) as image_session:
-                    async with image_session.get(alert_image_url) as image_response:
-                        if image_response.status != 200:
-                            raise RuntimeError(f"ImgBB respondió HTTP {image_response.status}")
-                        content_type = str(image_response.headers.get("Content-Type", "")).lower()
-                        if not content_type.startswith("image/"):
-                            raise RuntimeError(f"ImgBB no devolvió una imagen (Content-Type: {content_type or 'ausente'})")
-                        image_bytes = await image_response.content.read(10 * 1024 * 1024 + 1)
-                        if not image_bytes or len(image_bytes) > 10 * 1024 * 1024:
-                            raise RuntimeError("La imagen está vacía o supera el límite de 10 MB.")
+                with open(CUSTOMER_ALERT_IMAGE_PATH, "rb") as alert_image_file:
+                    image_bytes = alert_image_file.read()
+                if not image_bytes:
+                    raise RuntimeError("El archivo Alerta.jpg está vacío.")
             except Exception as fetch_exc:
                 image_fetch_error = f"{type(fetch_exc).__name__}: {fetch_exc}"[:500]
                 photo_error_summary = image_fetch_error
                 logger.exception(
-                    "No se pudo descargar la imagen de alerta desde %s para %s.",
-                    alert_image_url, telegram_id,
+                    "No se pudo leer la imagen local de alerta para %s desde %s.",
+                    telegram_id, CUSTOMER_ALERT_IMAGE_PATH,
                 )
 
             # Si la descarga fue correcta, subir el archivo directamente.
@@ -6210,8 +6202,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                         telegram_id, photo_error_summary,
                     )
 
-            # Segundo intento: pedir a Telegram que descargue la imagen desde la URL pública.
-            # Esto cubre los casos en que el servidor de Railway no puede descargarla.
+            # Si Telegram rechaza el adjunto, se informa el fallo y se conserva el aviso en texto.
             if not delivery_mode:
                 try:
                     await main_bot.send_photo(
