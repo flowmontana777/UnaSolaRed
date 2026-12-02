@@ -3224,7 +3224,7 @@ def _save_admin_health_history(overall, errors, warnings, details, checked_at):
         db.commit()
 
 
-async def admin_broadcast_keyboard():
+def admin_broadcast_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("✍️ REDACTAR NOTICIA", callback_data="admin_broadcast_write", style="success")],
         [InlineKeyboardButton("📚 HISTORIAL DE CAMPAÑAS", callback_data="admin_broadcast_history")],
@@ -6662,7 +6662,8 @@ def build_admin_application():
         admin_bot_callbacks,
         pattern=r"^(admin_|av:|ap:|delivery_review:|delivery_retry_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|notify_retry_confirm:|customer_details:|view_customer:|contact_admin$)",
     ))
-    admin_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_admin_profile_reply))
+    # Captura primero los textos del editor de difusión y de las respuestas administrativas.
+    admin_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_admin_profile_reply), group=-1)
     admin_app.add_error_handler(error_handler)
     return admin_app
 
@@ -11253,15 +11254,29 @@ async def receive_admin_profile_reply(update: Update, context: ContextTypes.DEFA
 
     if context.user_data.pop("admin_broadcast_waiting_text", False):
         campaign_text = (update.message.text or "").strip() if update.message else ""
+        logger.info(
+            "Centro de difusión: texto recibido del administrador %s (caracteres=%s).",
+            update.effective_user.id, len(campaign_text)
+        )
         if not campaign_text or len(campaign_text) > 4000:
             context.user_data["admin_broadcast_waiting_text"] = True
             await update.effective_message.reply_text(
                 "⚠️ El texto debe tener entre 1 y 4,000 caracteres. Inténtalo de nuevo."
             )
             return
+        try:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("PRAGMA busy_timeout=20000")
+                recipient_count = int(db.execute("SELECT COUNT(DISTINCT telegram_id) FROM unared_customers").fetchone()[0])
+        except (sqlite3.Error, OSError):
+            logger.exception("No se pudo preparar la vista previa de la campaña de difusión.")
+            context.user_data["admin_broadcast_waiting_text"] = True
+            await update.effective_message.reply_text(
+                "⚠️ Recibí el texto, pero no pude consultar los destinatarios. "
+                "El borrador no se perdió; vuelve a intentarlo en unos segundos."
+            )
+            return
         context.user_data["admin_broadcast_draft"] = {"body": campaign_text}
-        with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
-            recipient_count = int(db.execute("SELECT COUNT(*) FROM unared_customers").fetchone()[0])
         await update.effective_message.reply_text(
             "╔════════════════════════════╗\n"
             "║ UNARED // VISTA PREVIA     ║\n"
