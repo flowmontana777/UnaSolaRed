@@ -6073,7 +6073,12 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                         await query.message.reply_text("⌛ WolvPay todavía muestra esta factura como no pagada. Sigue pendiente.")
                         return
                     if provider_amount != expected_decimal or provider_currency != "USD":
-                        logger.warning("WolvPay amount/currency mismatch for invoice %s", invoice_id)
+                        logger.warning(
+                            "WolvPay admin verify mismatch for %s: expected_amount=%s "
+                            "provider_amount=%s provider_currency=%s provider_status=%s",
+                            invoice_id, expected_decimal, provider_amount,
+                            provider_currency, provider_status,
+                        )
                         await query.message.reply_text("⛔ El importe o la moneda de WolvPay no coincide con el registro (USD). No se confirmó el pago.")
                         return
                 except (aiohttp.ClientError, asyncio.TimeoutError, InvalidOperation, ValueError, TypeError):
@@ -7981,8 +7986,14 @@ async def select_option(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if provider_status != "PAID":
                 await query.message.reply_text(public_terminal_message("PAYMENT PENDING", "WolvPay todavía no confirma el pago. Espera unos minutos y vuelve a verificar."))
                 return
-            if provider_amount != Decimal(str(expected_amount)) or provider_currency != "USD":
-                logger.warning("WolvPay customer verification mismatch for invoice %s", invoice_id)
+            expected_decimal = Decimal(str(expected_amount))
+            if provider_amount != expected_decimal or provider_currency != "USD":
+                logger.warning(
+                    "WolvPay customer verify mismatch for %s: expected_amount=%s "
+                    "provider_amount=%s provider_currency=%s provider_status=%s",
+                    invoice_id, expected_decimal, provider_amount,
+                    provider_currency, provider_status,
+                )
                 await query.message.reply_text(public_terminal_message("SECURITY CHECK", "El importe o la moneda no coinciden con el registro. No se confirmó el pago; contacta a UnaRed."))
                 return
             with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
