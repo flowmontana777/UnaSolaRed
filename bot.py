@@ -5787,17 +5787,6 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     if query.data.startswith("cancel_delivery:"):
         invoice_id = query.data.split(":", 1)[1]
-        try:
-            resolved, resolve_error = resolve_invoice_source(
-                sqlite3.connect(DATABASE_PATH, timeout=20), invoice_id
-            )
-        except Exception:
-            resolved, resolve_error = None, "ERROR"
-        if not resolved:
-            await query.message.reply_text(
-                "⚠️ No se puede cancelar: la factura no existe o su identidad es ambigua."
-            )
-            return
         await query.message.reply_text(
             "⚠️ CONFIRMAR CANCELACIÓN DE ENTREGA\n\n"
             f"Factura: {invoice_id}\n\n"
