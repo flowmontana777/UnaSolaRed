@@ -12898,13 +12898,35 @@ async def wolvpay_webhook(request):
         verified_amount = Decimal(str(invoice.get("amount", "0")))
         provider_status = normalize_wolvpay_provider_status(invoice.get("status"))
         event_amount = event.get("amount")
-        if (
-            str(invoice.get("invoice_id", invoice_id)) != invoice_id
-            or verified_amount != Decimal(expected_amount)
-            or str(invoice.get("currency") or "USD").upper() != "USD"
-            or (event_amount is not None and Decimal(str(event_amount)) != Decimal(expected_amount))
-        ):
-            logger.warning("WolvPay invoice verification mismatch for %s", invoice_id)
+        verified_invoice_id = str(invoice.get("invoice_id", invoice_id))
+        verified_currency = str(invoice.get("currency") or "USD").upper()
+        expected_amount_decimal = Decimal(str(expected_amount))
+        event_amount_decimal = (
+            Decimal(str(event_amount)) if event_amount is not None else None
+        )
+        mismatch_reasons = []
+        if verified_invoice_id != invoice_id:
+            mismatch_reasons.append("invoice_id")
+        if verified_amount != expected_amount_decimal:
+            mismatch_reasons.append("verified_amount")
+        if verified_currency != "USD":
+            mismatch_reasons.append("currency")
+        if event_amount_decimal is not None and event_amount_decimal != expected_amount_decimal:
+            mismatch_reasons.append("event_amount")
+        if mismatch_reasons:
+            logger.warning(
+                "WolvPay invoice verification mismatch for %s: reasons=%s "
+                "expected_amount=%s verified_amount=%s event_amount=%s "
+                "verified_invoice_id_matches=%s currency=%s invoice_type=%s",
+                invoice_id,
+                ",".join(mismatch_reasons),
+                expected_amount_decimal,
+                verified_amount,
+                event_amount_decimal,
+                verified_invoice_id == invoice_id,
+                verified_currency,
+                invoice_type,
+            )
             return web.Response(status=400, text="Invoice verification mismatch.")
 
         if provider_status != "PAID":
