@@ -1387,15 +1387,27 @@ def delivery_review_keyboard(invoice_id):
         InlineKeyboardButton(
             "🔎 REVISAR / AUTORIZAR REINTENTO",
             callback_data=f"delivery_review:{invoice_id}",
-            
         )
     ]])
+
+
+def delivery_cancel_keyboard(invoice_id, rows=None):
+    """Añade la acción administrativa para cancelar una entrega sin tocar el pago."""
+    keyboard_rows = list(rows or [])
+    keyboard_rows.append([
+        InlineKeyboardButton(
+            "❌ CANCELAR ENTREGA",
+            callback_data=f"cancel_delivery:{invoice_id}",
+            style="danger",
+        )
+    ])
+    return InlineKeyboardMarkup(keyboard_rows)
 
 
 def update_invoice_delivery_status(invoice_id, status, telegram_id, error=None):
     """Actualiza el estado solo para la factura y el cliente de la reserva original."""
     status = str(status).upper()
-    if status not in ("SENT", "FAILED", "REVIEW", "SENDING", "RETRY_READY"):
+    if status not in ("SENT", "FAILED", "REVIEW", "SENDING", "RETRY_READY", "CANCELLED"):
         raise ValueError("Estado de entrega no permitido.")
     now = datetime.now(ZoneInfo("America/Santo_Domingo")).isoformat(timespec="seconds")
     safe_error = str(error)[:500] if error else None
@@ -5773,6 +5785,120 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
             await query.message.reply_text("⚠️ No se pudo autorizar el reintento. No se envió ningún mensaje.")
         return
 
+    if query.data.startswith("cancel_delivery:"):
+        invoice_id = query.data.split(":", 1)[1]
+        try:
+            resolved, resolve_error = resolve_invoice_source(
+                sqlite3.connect(DATABASE_PATH, timeout=20), invoice_id
+            )
+        except Exception:
+            resolved, resolve_error = None, "ERROR"
+        if not resolved:
+            await query.message.reply_text(
+                "⚠️ No se puede cancelar: la factura no existe o su identidad es ambigua."
+            )
+            return
+        await query.message.reply_text(
+            "⚠️ CONFIRMAR CANCELACIÓN DE ENTREGA\n\n"
+            f"Factura: {invoice_id}\n\n"
+            "Esta acción quitará la entrega de la lista de pendientes. "
+            "No enviará nada al cliente, no marcará la factura como pagada "
+            "y no cancelará ni reembolsará el cobro de WolvPay.\n\n"
+            "¿Deseas continuar?",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(
+                    "❌ SÍ, CANCELAR ENTREGA",
+                    callback_data=f"cancel_delivery_confirm:{invoice_id}",
+                    style="danger",
+                )],
+                [InlineKeyboardButton("↩️ VOLVER", callback_data=f"delivered:{invoice_id}")],
+            ]),
+        )
+        return
+
+    if query.data.startswith("cancel_delivery_confirm:"):
+        invoice_id = query.data.split(":", 1)[1]
+        try:
+            with sqlite3.connect(DATABASE_PATH, timeout=20) as db:
+                db.execute("BEGIN IMMEDIATE")
+                resolved, resolve_error = resolve_invoice_source(db, invoice_id)
+                if not resolved:
+                    db.rollback()
+                    await query.message.reply_text(
+                        "⚠️ No se canceló: la factura no existe o su identidad es ambigua."
+                    )
+                    return
+                source_table, source_invoice = resolved
+                if str(source_invoice.get("status") or "").upper() != "PAID":
+                    db.rollback()
+                    await query.message.reply_text(
+                        "⌛ No se canceló la entrega: la factura no figura como pagada. "
+                        "El pago y su estado permanecen sin cambios."
+                    )
+                    return
+                telegram_id = int(source_invoice.get("telegram_id"))
+                ensure_invoice_delivery_schema(db)
+                existing = db.execute(
+                    "SELECT telegram_id, status FROM invoice_delivery_status WHERE invoice_id=?",
+                    (invoice_id,),
+                ).fetchone()
+                if existing:
+                    current_state = str(existing[1] or "").upper()
+                    if int(existing[0]) != telegram_id:
+                        db.rollback()
+                        await query.message.reply_text(
+                            "⛔ No se canceló: el cliente del registro no coincide con la factura."
+                        )
+                        return
+                    if current_state in ("SENT", "SENDING"):
+                        db.rollback()
+                        await query.message.reply_text(
+                            "⛔ No se puede cancelar: la entrega ya fue enviada o está en proceso."
+                        )
+                        return
+                    if current_state == "CANCELLED":
+                        db.rollback()
+                        await query.message.reply_text("ℹ️ Esta entrega ya estaba cancelada.")
+                        return
+                    cursor = db.execute(
+                        """UPDATE invoice_delivery_status
+                           SET status='CANCELLED', delivered_at='', last_error='Cancelada manualmente por administrador'
+                           WHERE invoice_id=? AND telegram_id=? AND status NOT IN ('SENT','SENDING','CANCELLED')""",
+                        (invoice_id, telegram_id),
+                    )
+                else:
+                    cursor = db.execute(
+                        """INSERT INTO invoice_delivery_status
+                           (invoice_id, telegram_id, delivered_by, delivered_at, status, last_error)
+                           VALUES (?, ?, ?, '', 'CANCELLED', 'Cancelada manualmente por administrador')""",
+                        (invoice_id, telegram_id, int(update.effective_user.id)),
+                    )
+                if cursor.rowcount != 1:
+                    db.rollback()
+                    await query.message.reply_text(
+                        "ℹ️ La entrega cambió de estado. Actualiza el panel antes de intentarlo otra vez."
+                    )
+                    return
+                db.commit()
+            for key in ("invoice_delivery_request", "admin_delivery_prompt",
+                        "bot_license_delivery_request", "bot_check_delivery_request",
+                        "bot_otp_delivery_request", "bot_ssn_delivery_request"):
+                pending = context.user_data.get(key)
+                if isinstance(pending, dict) and str(pending.get("invoice_id")) == invoice_id:
+                    context.user_data.pop(key, None)
+            await query.message.edit_text(
+                "❌ ENTREGA CANCELADA\n\n"
+                f"Factura: {invoice_id}\n"
+                "La entrega ya no aparecerá en la lista de pendientes.\n"
+                "El estado del pago permanece PAGADO; no se hizo ningún envío ni reembolso."
+            )
+        except Exception:
+            logger.exception("No se pudo cancelar la entrega %s.", invoice_id)
+            await query.message.reply_text(
+                "⚠️ No se pudo cancelar la entrega. No se modificó el estado del pago."
+            )
+        return
+
     if query.data.startswith("delivered:"):
         invoice_id = query.data.split(":", 1)[1]
         try:
@@ -5832,7 +5958,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 if demo_product == "check":
                     await query.message.reply_text(
                         "💚 UNARED | BOT CHECK\n\nSelecciona la opción que deseas preparar. Después podrás pegar el enlace de Telegram correspondiente; no se enviará ningún enlace automáticamente.",
-                        reply_markup=InlineKeyboardMarkup([
+                        reply_markup=delivery_cancel_keyboard(invoice_id, [
                             [InlineKeyboardButton("1️⃣ OPCIÓN 1", callback_data=f"deliver_choice:check:{invoice_id}:1")],
                             [InlineKeyboardButton("2️⃣ OPCIÓN 2", callback_data=f"deliver_choice:check:{invoice_id}:2")],
                         ]),
@@ -5841,7 +5967,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 if demo_product == "template":
                     await query.message.reply_text(
                         "💚 UNARED | BOT LICENCIA\n\nSelecciona la opción de orientación que deseas preparar. Después pega el enlace de Telegram correspondiente; no se enviará ningún enlace automáticamente.",
-                        reply_markup=InlineKeyboardMarkup([
+                        reply_markup=delivery_cancel_keyboard(invoice_id, [
                             [InlineKeyboardButton("1️⃣ OPCIÓN 1", callback_data=f"deliver_choice:license:{invoice_id}:1")],
                             [InlineKeyboardButton("2️⃣ OPCIÓN 2", callback_data=f"deliver_choice:license:{invoice_id}:2")],
                         ]),
@@ -5850,7 +5976,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 if demo_product == "ssn":
                     await query.message.reply_text(
                         "💚 UNARED | ORIENTACIÓN SSN\n\nSelecciona el recurso oficial que deseas enviar al cliente para gestionar su propio SSN.",
-                        reply_markup=InlineKeyboardMarkup([
+                        reply_markup=delivery_cancel_keyboard(invoice_id, [
                             [InlineKeyboardButton("1️⃣ Forest🌲", callback_data=f"deliver_choice:ssn:{invoice_id}:1")],
                             [InlineKeyboardButton("2️⃣ Astra", callback_data=f"deliver_choice:ssn:{invoice_id}:2")],
                         ]),
@@ -5859,7 +5985,7 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                 if demo_product == "otp":
                     await query.message.reply_text(
                         "📦 UNARED | SELECCIONAR ENTREGA\n\nElige una opción. Solo se enviará el enlace seleccionado al cliente.",
-                        reply_markup=InlineKeyboardMarkup([
+                        reply_markup=delivery_cancel_keyboard(invoice_id, [
                             [InlineKeyboardButton("1️⃣ GHOST OTP", callback_data=f"deliver_choice:otp:{invoice_id}:1")],
                             [InlineKeyboardButton("2️⃣ WORLD CALL", callback_data=f"deliver_choice:otp:{invoice_id}:2")],
                         ]),
@@ -5875,7 +6001,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
                     f"🆔 Cliente: {telegram_id}\n\n"
                     "Escribe ahora el mensaje, instrucciones o enlace que debe recibir el cliente. "
                     "El contenido se enviará directamente al cliente y la factura solo quedará "
-                    "marcada como entregada después de que Telegram acepte el envío."
+                    "marcada como entregada después de que Telegram acepte el envío.",
+                    reply_markup=delivery_cancel_keyboard(invoice_id),
                 )
                 context.user_data["admin_delivery_prompt"] = {
                     "chat_id": prompt_message.chat_id,
@@ -6660,7 +6787,7 @@ def build_admin_application():
     ))
     admin_app.add_handler(CallbackQueryHandler(
         admin_bot_callbacks,
-        pattern=r"^(admin_|av:|ap:|delivery_review:|delivery_retry_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|notify_retry_confirm:|customer_details:|view_customer:|contact_admin$)",
+        pattern=r"^(admin_|av:|ap:|delivery_review:|delivery_retry_confirm:|cancel_delivery:|cancel_delivery_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:|copy_id:|notify_customer:|notify_retry_confirm:|customer_details:|view_customer:|contact_admin$)",
     ))
     # Captura primero los textos del editor de difusión y de las respuestas administrativas.
     admin_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_admin_profile_reply), group=-1)
@@ -13172,7 +13299,7 @@ def build_main_application():
     # y entregas que requieren sus propios callbacks administrativos.
     app.add_handler(CallbackQueryHandler(
         admin_bot_callbacks,
-        pattern=r"^(av:|ap:|delivery_review:|delivery_retry_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:)",
+        pattern=r"^(av:|ap:|delivery_review:|delivery_retry_confirm:|cancel_delivery:|cancel_delivery_confirm:|delivered:|deliver_choice:(ssn|otp|check|license):|ssn_process:|ssn_complete:|profile_req_process:|profile_req_reply:|license_req_process:|license_req_reply:)",
     ))
     app.add_handler(CallbackQueryHandler(select_option))
     app.add_handler(MessageHandler(filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome_new_members))
