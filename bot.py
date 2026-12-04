@@ -5585,7 +5585,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         await query.message.reply_text(
             f"🔗 BOT LICENCIA | OPCIÓN {choice} seleccionada.\n\n"
             "Pega el enlace legítimo de orientación para trámites de tu propia licencia, "
-            "en formato https://t.me/.... Solo se aceptan enlaces HTTPS de Telegram."
+            "en formato https://t.me/.... Solo se aceptan enlaces HTTPS de Telegram.",
+            reply_markup=delivery_cancel_keyboard(invoice_id),
         )
         return
 
@@ -5617,7 +5618,8 @@ async def admin_bot_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE
         await query.message.reply_text(
             f"🔗 BOT CHECK | OPCIÓN {choice} seleccionada.\n\n"
             "Envía ahora el enlace legítimo del bot en formato https://t.me/.... "
-            "Solo se aceptarán enlaces de Telegram y no se enviará nada hasta que pegues el enlace."
+            "Solo se aceptarán enlaces de Telegram y no se enviará nada hasta que pegues el enlace.",
+            reply_markup=delivery_cancel_keyboard(invoice_id),
         )
         return
 
